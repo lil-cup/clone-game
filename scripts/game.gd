@@ -275,12 +275,12 @@ func try_enter() -> void:
 	# между ними проскакивает пушка, едущая на новый круг.
 	var pair_next := s.partner != null and pending.size() > 1 and pending[1] == s.partner
 	if s != paired_entry:
-		# Не заезжаем, если кто-то заканчивает круг прямо у въезда.
+		# Ждём, если пушка у въезда продолжит движение по ленте.
 		var room := SPACING + belt_speed * MOVE_TIME
 		if pair_next:
 			room = (SPACING + belt_speed * MOVE_TIME) * 2.0
 		for b in belt:
-			if b.distance > conveyor.length - room:
+			if b.distance > conveyor.length - room and starts_another_lap(b):
 				return
 	paired_entry = s.partner if pair_next else null
 
@@ -343,7 +343,7 @@ func move_on_belt(s: Shooter, delta: float) -> void:
 		if s.distance >= conveyor.length:
 			# Напарница уже ушла в слот — едем за ней, а не на новый круг: иначе пара разорвана,
 			# ту, что в слоте, не отправить без напарницы, и уровень застревал навсегда.
-			if (columns_empty() or endgame()) and not partner_parked(s):
+			if starts_another_lap(s):
 				s.distance -= conveyor.length  # последние стрелки — едет ещё круг, а не в слот
 			else:
 				finish_lap(s)
@@ -399,6 +399,11 @@ func vanish(s: Shooter) -> void:
 	var t := create_tween()
 	t.tween_property(s, "scale", Vector3.ZERO, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	t.tween_callback(s.queue_free)
+
+
+# Только пушка, которая остаётся на ленте, может вклиниться между въезжающими.
+func starts_another_lap(s: Shooter) -> bool:
+	return columns_empty() and not partner_parked(s)
 
 
 func partner_parked(s: Shooter) -> bool:
