@@ -5,6 +5,7 @@ class_name Progress
 
 const PATH := "user://progress.cfg"
 const WEB_KEY := "clone-game.progress"
+const REVISION_KEY := "revision"
 
 # Сколько монет даём за пройденный уровень.
 const LEVEL_REWARD := 40
@@ -41,7 +42,8 @@ static func add_coins(amount: int) -> void:
 # Сколько недавно полученных монет ещё не показано на главном экране (и забывает о них).
 static func take_coins_to_show() -> int:
 	var amount := read("coins_to_show")
-	write("coins_to_show", 0)
+	if amount > 0:
+		write("coins_to_show", 0)
 	return amount
 
 
@@ -148,26 +150,50 @@ static func write(key: String, value: int) -> void:
 	var cfg := load_config()
 	cfg.set_value("progress", key, value)
 	if OS.has_feature("web"):
+		var revision := int(cfg.get_value("save", REVISION_KEY, 0))
+		cfg.set_value("save", REVISION_KEY, revision + 1)
 		save_browser_config(cfg)
 	if cfg.save(PATH) != OK:
 		push_warning("Не удалось записать progress.cfg")
 
 
 static func load_config() -> ConfigFile:
-	var cfg := ConfigFile.new()
-	if OS.has_feature("web"):
-		# В iframe браузер может запретить доступ к хранилищу и бросить исключение.
-		var saved: Variant = JavaScriptBridge.eval(
-			"try { localStorage.getItem(%s) } catch (_) { null }" % JSON.stringify(WEB_KEY)
-		)
-		if saved is String and cfg.parse(saved) == OK and cfg.has_section("progress"):
-			return cfg
-		cfg.clear()
-		if cfg.load(PATH) == OK and cfg.has_section("progress"):
-			save_browser_config(cfg)
-	else:
-		cfg.load(PATH)
+	var disk := ConfigFile.new()
+	if disk.load(PATH) != OK:
+		disk.clear()
+	if not OS.has_feature("web"):
+		return disk
+
+	# В iframe доступ к localStorage может быть запрещён.
+	var saved: Variant = JavaScriptBridge.eval(
+		"try { localStorage.getItem(%s) } catch (_) { null }" % JSON.stringify(WEB_KEY)
+	)
+	var browser := ConfigFile.new()
+	if saved is String and browser.parse(saved) != OK:
+		browser.clear()
+	var cfg := newest_config(disk, browser)
+	if cfg.has_section("progress") and (not saved is String or cfg.encode_to_text() != saved):
+		save_browser_config(cfg)
 	return cfg
+
+
+static func newest_config(disk: ConfigFile, browser: ConfigFile) -> ConfigFile:
+	if not browser.has_section("progress"):
+		return disk
+	if not disk.has_section("progress"):
+		return browser
+	var disk_revision := int(disk.get_value("save", REVISION_KEY, 0))
+	var browser_revision := int(browser.get_value("save", REVISION_KEY, 0))
+	if disk_revision > browser_revision:
+		return disk
+	if disk_revision == 0 and browser_revision == 0:
+		# Старые копии без номера записи: восстанавливаем уровни, сохраняя остальные данные браузера.
+		var browser_completed := int(browser.get_value("progress", "completed", 0))
+		var disk_completed := int(disk.get_value("progress", "completed", 0))
+		if disk_completed > browser_completed:
+			browser.set_value("progress", "completed", disk_completed)
+			browser.set_value("save", REVISION_KEY, 1)
+	return browser
 
 
 static func save_browser_config(cfg: ConfigFile) -> void:

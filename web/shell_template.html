@@ -27,13 +27,13 @@ body {
 	outline: none;
 }
 
-/* Заставка — фон на весь экран с обрезкой краёв: без полос и на телефоне, и на компьютере.
-   Картинка встроена прямо в страницу (WebP), отдельно не скачивается. */
+/* Браузер загружает WebP для текущей ориентации экрана. */
 #status {
 	position: fixed;
 	inset: 0;
 	background-color: $GODOT_SPLASH_COLOR;
-	background-image: url("data:image/webp;base64,$SPLASH_WEBP");
+	--splash-image: url("splash-desktop.webp");
+	background-image: var(--splash-image);
 	background-size: cover;
 	background-position: center;
 	display: flex;
@@ -42,6 +42,22 @@ body {
 	align-items: center;
 	visibility: hidden;
 	transition: opacity 0.35s;
+}
+
+@media (orientation: portrait) {
+	#status {
+		--splash-image: url("splash-mobile.webp");
+	}
+}
+
+/* На узких телефонах оставляем логотип целиком. */
+@media (max-aspect-ratio: 1/2) {
+	#status {
+		background-color: transparent;
+		background-image: var(--splash-image), linear-gradient(#0298b8, #03a5c5 45%, #68a51c 85%);
+		background-size: auto min(100%, 180vw), cover;
+		background-repeat: no-repeat;
+	}
 }
 
 #status-progress, #status-notice {

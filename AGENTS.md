@@ -27,11 +27,12 @@
 ## Веб-сборка и заставка
 
 - Экспорт без отладки: `Godot --headless --path . --export-release "Web" ../clone-game-web/index.html`
-  (репозиторий `clone-game-web` = GitHub Pages, коммитит пользователь). Если открыт редактор Godot,
+  (репозиторий `clone-game-web` = GitHub Pages, коммитит пользователь). После обновления заставки
+  скопируй `web/splash-desktop.webp` и `web/splash-mobile.webp` рядом с `index.html`. Если открыт редактор Godot,
   он при своём экспорте перезаписывает `export_presets.cfg` своей копией — правки пресета делать при закрытом.
 - Заставка: `Godot --path . --rendering-method forward_plus -s tools/make_splash.gd` → `splash.png` (исходник)
-  и `web/shell.html` — своя страница загрузки (из `web/shell_template.html`), картинка встроена в WebP.
-  Движок свою заставку не показывает (`boot_splash/show_image=false`), в сборку не идут `splash.png`, `tools/`, `web/`.
+  и `web/shell.html` из `web/shell_template.html`, а также две WebP-картинки. Веб-страница выбирает
+  версию по ориентации экрана. В игровой пакет PCK не входят `splash.png`, `tools/`, `web/`.
 - Шрифт `fonts/Nunito.ttf` урезан (fonttools): латиница, кириллица, знаки, толщина 800–900. Новые символы
   (другой язык) — пересобрать из оригинала Nunito.
 

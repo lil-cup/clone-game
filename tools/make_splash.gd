@@ -6,7 +6,7 @@ extends SceneTree
 # на игру это не влияет):
 #   Godot --path . --rendering-method forward_plus -s tools/make_splash.gd
 # → splash.png в корне проекта (исходник) и web/shell.html — страница загрузки
-# для веб-экспорта, в неё картинка встроена в WebP: так она весит в разы меньше PNG.
+# и две WebP-заставки в web/. При экспорте Web скопируй обе WebP рядом с index.html.
 #
 # Картинка широкая (под экран компьютера), а загрузка растягивает её на весь экран
 # с обрезкой краёв (stretch_mode Cover, в вебе — object-fit: cover из head_include).
@@ -21,6 +21,8 @@ const OUT := "res://splash.png"
 const SHELL_TEMPLATE := "res://web/shell_template.html"
 const SHELL := "res://web/shell.html"
 const WEBP_QUALITY := 0.8
+const WEB_DESKTOP := "res://web/splash-desktop.webp"
+const WEB_MOBILE := "res://web/splash-mobile.webp"
 const PANDA := preload("res://models/panda.glb")
 
 const SKY_TOP := Color("1f63e8")
@@ -53,10 +55,13 @@ func _initialize() -> void:
 	img.resize(SIZE.x, SIZE.y, Image.INTERPOLATE_LANCZOS)
 	img.save_png(ProjectSettings.globalize_path(OUT))
 	print("written ", OUT, " ", img.get_size())
-	var webp := img.save_webp_to_buffer(true, WEBP_QUALITY)
-	var shell := FileAccess.get_file_as_string(SHELL_TEMPLATE).replace("$SPLASH_WEBP", Marshalls.raw_to_base64(webp))
-	FileAccess.open(SHELL, FileAccess.WRITE).store_string(shell)
-	print("written ", SHELL, ", splash webp ", webp.size() / 1024, " KB")
+	img.save_webp(WEB_DESKTOP, true, WEBP_QUALITY)
+	var crop_width := roundi(img.get_height() * 0.7)
+	var mobile := img.get_region(Rect2i((img.get_width() - crop_width) / 2, 0, crop_width, img.get_height()))
+	mobile.resize(520, roundi(520.0 * mobile.get_height() / crop_width), Image.INTERPOLATE_LANCZOS)
+	mobile.save_webp(WEB_MOBILE, true, WEBP_QUALITY)
+	FileAccess.open(SHELL, FileAccess.WRITE).store_string(FileAccess.get_file_as_string(SHELL_TEMPLATE))
+	print("written ", SHELL, ", ", WEB_DESKTOP, " and ", WEB_MOBILE)
 	quit()
 
 
