@@ -197,14 +197,26 @@ func draw_shooter(c: CanvasItem, center: Vector2, box: Vector2, color: Color) ->
 	c.draw_line(center + box * Vector2(-0.25, -0.37), center + box * Vector2(0.13, -0.37), color.lightened(0.52), box.y * 0.04, true)
 
 	for side in [-1, 1]:
-		var eye := center + Vector2(box.x * 0.195 * side, -box.y * 0.015)
-		c.draw_set_transform(eye, -side * 0.22, box * Vector2(0.132, 0.19))
-		c.draw_circle(Vector2.ZERO, 1.0, color.darkened(0.57), true, -1.0, true)
-		c.draw_circle(Vector2(0.12, -0.04), 0.49, ink, true, -1.0, true)
-		c.draw_circle(Vector2(0.03, -0.21), 0.16, Color.WHITE, true, -1.0, true)
-		c.draw_set_transform(Vector2.ZERO)
+		var eye := center + box * Vector2(0.195 * side, -0.035)
+		draw_face_oval(c, eye, box * Vector2(0.115, 0.158), -side * 0.22, color.darkened(0.57))
+		c.draw_circle(eye, box.y * 0.055, ink, true, -1.0, true)
+		c.draw_circle(eye + box * Vector2(-0.02, -0.025), box.y * 0.020, Color.WHITE, true, -1.0, true)
 
-	c.draw_set_transform(center + box * Vector2(0, 0.22), 0, box * Vector2(0.20, 0.15))
-	c.draw_circle(Vector2.ZERO, 1.0, color.lightened(0.43), true, -1.0, true)
-	c.draw_circle(Vector2(0, -0.18), 0.32, ink, true, -1.0, true)
-	c.draw_set_transform(Vector2.ZERO)
+	var muzzle := center + box * Vector2(0, 0.21)
+	draw_face_oval(c, muzzle, box * Vector2(0.18, 0.13), 0.0, color.lightened(0.47))
+	draw_face_oval(c, muzzle - box * Vector2(0, 0.04), box * Vector2(0.053, 0.034), 0.0, ink)
+	var smile := PackedVector2Array([
+		muzzle + box * Vector2(-0.043, 0.028), muzzle + box * Vector2(-0.023, 0.052),
+		muzzle + box * Vector2(0, 0.060), muzzle + box * Vector2(0.023, 0.052),
+		muzzle + box * Vector2(0.043, 0.028),
+	])
+	c.draw_polyline(smile, ink, box.y * 0.014, true)
+
+
+# Рисуем овал сразу нужного размера, чтобы сглаживание не растягивалось вместе с ним.
+func draw_face_oval(c: CanvasItem, center: Vector2, radii: Vector2, angle: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 32:
+		var offset := Vector2.from_angle(TAU * i / 32.0) * radii
+		points.append(center + offset.rotated(angle))
+	UI.smooth_polygon(c, points, color, 1.0)
