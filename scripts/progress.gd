@@ -4,6 +4,7 @@ class_name Progress
 # пройденные закрыты, открыт только следующий за ними.
 
 const PATH := "user://progress.cfg"
+const WEB_KEY := "clone-game.progress"
 
 # Сколько монет даём за пройденный уровень.
 const LEVEL_REWARD := 40
@@ -140,13 +141,38 @@ static func reset() -> void:
 
 
 static func read(key: String) -> int:
-	var cfg := ConfigFile.new()
-	cfg.load(PATH)
-	return cfg.get_value("progress", key, 0)
+	return load_config().get_value("progress", key, 0)
 
 
 static func write(key: String, value: int) -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(PATH)
+	var cfg := load_config()
 	cfg.set_value("progress", key, value)
-	cfg.save(PATH)
+	if OS.has_feature("web"):
+		save_browser_config(cfg)
+	if cfg.save(PATH) != OK:
+		push_warning("Не удалось записать progress.cfg")
+
+
+static func load_config() -> ConfigFile:
+	var cfg := ConfigFile.new()
+	if OS.has_feature("web"):
+		# В iframe браузер может запретить доступ к хранилищу и бросить исключение.
+		var saved: Variant = JavaScriptBridge.eval(
+			"try { localStorage.getItem(%s) } catch (_) { null }" % JSON.stringify(WEB_KEY)
+		)
+		if saved is String and cfg.parse(saved) == OK and cfg.has_section("progress"):
+			return cfg
+		cfg.clear()
+		if cfg.load(PATH) == OK and cfg.has_section("progress"):
+			save_browser_config(cfg)
+	else:
+		cfg.load(PATH)
+	return cfg
+
+
+static func save_browser_config(cfg: ConfigFile) -> void:
+	# Записываем снимок сразу, пока вкладка открыта и не ждёт синхронизации IndexedDB.
+	JavaScriptBridge.eval(
+		"try { localStorage.setItem(%s, %s) } catch (_) {}"
+		% [JSON.stringify(WEB_KEY), JSON.stringify(cfg.encode_to_text())]
+	)
