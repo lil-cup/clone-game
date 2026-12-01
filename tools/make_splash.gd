@@ -56,7 +56,7 @@ func _initialize() -> void:
 	img.save_png(ProjectSettings.globalize_path(OUT))
 	print("written ", OUT, " ", img.get_size())
 	var desktop := img.duplicate() as Image
-	desktop.resize(1450, roundi(1450.0 * img.get_height() / img.get_width()), Image.INTERPOLATE_LANCZOS)
+	desktop.resize(1709, roundi(1709.0 * img.get_height() / img.get_width()), Image.INTERPOLATE_LANCZOS)
 	desktop.save_webp(WEB_DESKTOP, true, WEBP_QUALITY)
 	FileAccess.open(SHELL, FileAccess.WRITE).store_string(FileAccess.get_file_as_string(SHELL_TEMPLATE))
 	print("written ", SHELL, " and ", WEB_DESKTOP)

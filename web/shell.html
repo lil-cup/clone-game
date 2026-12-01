@@ -31,11 +31,12 @@ body {
 #status {
 	position: fixed;
 	inset: 0;
-	background-color: $GODOT_SPLASH_COLOR;
 	--splash-image: url("splash-desktop.webp");
-	background-image: var(--splash-image);
-	background-size: cover;
-	background-position: center;
+	--frame-width: min(1180px, calc(100vw - 48px), calc(185vh - 140px));
+	--frame-width: min(1180px, calc(100vw - 48px), calc(185dvh - 140px));
+	--frame-ratio: 1709 / 920;
+	gap: 14px;
+	background: radial-gradient(ellipse at 50% 20%, #245cc5, #101e55 70%, #111535);
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
@@ -44,17 +45,26 @@ body {
 	transition: opacity 0.35s;
 }
 
+/* Рамка сохраняет пропорции и ограничивает масштаб исходной картинки. */
+#status::before {
+	content: '';
+	flex: none;
+	width: var(--frame-width);
+	aspect-ratio: var(--frame-ratio);
+	background: var(--splash-image) center / contain no-repeat;
+	border-radius: 22px;
+	outline: 1px solid rgba(204, 226, 255, 0.55);
+	box-shadow: 0 10px 36px rgba(8, 12, 49, 0.5);
+}
+
 #status-progress, #status-notice {
 	display: none;
 }
 
 #status-progress {
 	--loading-fill: linear-gradient(180deg, #edfff9 0%, #aaffed 22%, #45e8d1 58%, #24b9e8 100%);
-	position: absolute;
-	bottom: 7%;
-	left: 0;
-	right: 0;
-	width: min(60%, 420px);
+	flex: none;
+	width: min(64vw, 360px, var(--frame-width));
 	height: 18px;
 	margin: 0 auto;
 	box-sizing: border-box;
@@ -82,6 +92,7 @@ body {
 }
 
 #status-notice {
+	position: absolute;
 	background-color: #5b3943;
 	border-radius: 0.5rem;
 	border: 1px solid #9b3943;
@@ -95,34 +106,16 @@ body {
 	z-index: 1;
 }
 
-/* Портретная заставка целиком помещается в рамку, даже на коротком экране. */
 @media (orientation: portrait) {
 	#status {
+		--splash-image: url("splash-mobile.webp");
 		--frame-width: min(440px, calc(100vw - 28px), calc(51.28vh - 31px));
 		--frame-width: min(440px, calc(100vw - 28px), calc(51.28dvh - 31px));
-		gap: 14px;
-		background: radial-gradient(ellipse at 50% 20%, #245cc5, #101e55 70%, #111535);
-	}
-
-	#status::before {
-		content: '';
-		flex: none;
-		width: var(--frame-width);
-		aspect-ratio: 760 / 1482;
-		background: url("splash-mobile.webp") center / contain no-repeat;
-		border-radius: 22px;
-		outline: 1px solid rgba(204, 226, 255, 0.55);
-		box-shadow: 0 10px 36px rgba(8, 12, 49, 0.5);
+		--frame-ratio: 760 / 1482;
 	}
 
 	#status-progress {
-		position: static;
-		flex: none;
 		width: min(64vw, 280px, var(--frame-width));
-	}
-
-	#status-notice {
-		position: absolute;
 	}
 }
 		</style>

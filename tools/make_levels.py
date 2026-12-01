@@ -565,8 +565,13 @@ def bozhya_korovka():
     ]
 
 def morkovka():
+    body = poly((0.32, 0.3), (0.68, 0.3), (0.52, 0.98), (0.48, 0.98))
     return [
-        ("O", poly((0.32, 0.3), (0.68, 0.3), (0.52, 0.98), (0.48, 0.98))),
+        ("O", body),
+        ("S", both(body, stripes(everywhere, 11))),
+        ("Y", both(body, ellipse(0.50, 0.43, 0.10, 0.12))),
+        ("L", both(body, ellipse(0.51, 0.65, 0.08, 0.10))),
+        ("R", both(body, anyof(circle(0.57, 0.38, 0.052), circle(0.42, 0.53, 0.061), circle(0.54, 0.70, 0.049)))),
         ("K", anyof(line(0.38, 0.45, 0.48, 0.45, 0.02), line(0.52, 0.6, 0.6, 0.6, 0.02), line(0.42, 0.75, 0.5, 0.75, 0.02))),
         ("G", anyof(ellipse(0.4, 0.17, 0.07, 0.14), ellipse(0.6, 0.17, 0.07, 0.14), ellipse(0.5, 0.12, 0.07, 0.16))),
         ("D", anyof(rect(0.48, 0.12, 0.52, 0.3), rect(0.39, 0.14, 0.41, 0.28), rect(0.59, 0.14, 0.61, 0.28))),
@@ -649,6 +654,326 @@ def limon():
     ]
 
 
+# ---------- аркада, путешествия и принты ----------
+
+
+def donut_print():
+    pastry = circle(0.5, 0.52, 0.38)
+    icing = circle(0.5, 0.48, 0.33)
+    hole = circle(0.50, 0.51, 0.10)
+    return [
+        ("P", everywhere), ("B", stripes(everywhere, 4)),
+        ("O", pastry), ("S", icing), ("K", hole),
+        ("Y", anyof(line(0.26, 0.40, 0.33, 0.36, 0.07), line(0.58, 0.26, 0.65, 0.31, 0.07), line(0.69, 0.58, 0.75, 0.53, 0.07))),
+        ("W", anyof(line(0.37, 0.25, 0.43, 0.23, 0.06), line(0.27, 0.61, 0.34, 0.64, 0.07), line(0.54, 0.69, 0.62, 0.68, 0.06))),
+        ("B", anyof(line(0.58, 0.39, 0.65, 0.42, 0.06), line(0.39, 0.72, 0.44, 0.75, 0.06), line(0.70, 0.44, 0.74, 0.40, 0.07))),
+    ]
+
+
+def arcade():
+    cabinet = poly((0.24, 0.12), (0.75, 0.12), (0.75, 0.53), (0.82, 0.64), (0.82, 0.91), (0.18, 0.91), (0.18, 0.64), (0.24, 0.53))
+    return [
+        ("D", everywhere), ("G", stripes(everywhere, 5)), ("P", cabinet),
+        ("N", rect(0.30, 0.26, 0.70, 0.55)), ("B", rect(0.34, 0.30, 0.66, 0.51)),
+        ("Y", anyof(rect(0.27, 0.16, 0.73, 0.22), star(0.5, 0.41, 0.12))),
+        ("S", rect(0.19, 0.62, 0.81, 0.73)), ("R", circle(0.65, 0.65, 0.07)),
+        ("W", anyof(circle(0.37, 0.63, 0.065), rect(0.42, 0.80, 0.58, 0.87))),
+    ]
+
+
+def cactus_desert():
+    arms = anyof(rect(0.43, 0.27, 0.60, 0.75), rect(0.24, 0.41, 0.43, 0.57), rect(0.24, 0.29, 0.33, 0.55),
+                 rect(0.59, 0.36, 0.77, 0.49), rect(0.69, 0.22, 0.77, 0.46), circle(0.515, 0.26, 0.085))
+    return [
+        ("S", everywhere), ("O", rect(0, 0.56, 1, 1)), ("L", ellipse(0.48, 1.06, 0.61, 0.35)),
+        ("Y", circle(0.18, 0.18, 0.12)), ("D", arms), ("G", both(arms, stripes(everywhere, 8))),
+        ("R", anyof(circle(0.72, 0.21, 0.075), circle(0.52, 0.22, 0.05))),
+        ("K", poly((0.34, 0.72), (0.67, 0.72), (0.61, 0.94), (0.40, 0.94))),
+        ("Y", rect(0.33, 0.71, 0.68, 0.77)),
+    ]
+
+
+def sushi_plate():
+    pattern = lambda x, y: (int(x * 8) + int(y * 8)) % 2 == 0
+    roll = anyof(ellipse(0.32, 0.42, 0.22, 0.19), ellipse(0.67, 0.60, 0.22, 0.19))
+    return [
+        ("R", everywhere), ("S", pattern), ("B", ellipse(0.50, 0.55, 0.46, 0.38)),
+        ("A", ellipse(0.50, 0.58, 0.39, 0.31)), ("N", roll),
+        ("W", anyof(ellipse(0.32, 0.39, 0.17, 0.14), ellipse(0.67, 0.57, 0.17, 0.14))),
+        ("O", anyof(circle(0.32, 0.39, 0.085), circle(0.66, 0.56, 0.08))),
+        ("G", anyof(circle(0.38, 0.44, 0.047), circle(0.73, 0.61, 0.046))),
+        ("Y", anyof(line(0.15, 0.12, 0.63, 0.28, 0.054), line(0.24, 0.07, 0.70, 0.23, 0.054))),
+    ]
+
+
+def robot():
+    head = rect(0.18, 0.26, 0.82, 0.75)
+    return [
+        ("P", everywhere), ("B", stripes(everywhere, 4)),
+        ("A", anyof(rect(0.09, 0.43, 0.91, 0.61), line(0.52, 0.28, 0.52, 0.13, 0.08))),
+        ("Y", circle(0.52, 0.13, 0.09)), ("W", head), ("S", rect(0.18, 0.66, 0.82, 0.75)),
+        ("N", rect(0.26, 0.36, 0.74, 0.57)),
+        ("G", anyof(rect(0.32, 0.41, 0.43, 0.51), rect(0.57, 0.41, 0.68, 0.51))),
+        ("O", anyof(circle(0.29, 0.68, 0.06), circle(0.71, 0.68, 0.06), rect(0.42, 0.79, 0.58, 0.92))),
+    ]
+
+
+def coral_reef():
+    fish = ellipse(0.58, 0.47, 0.24, 0.17)
+    coral = anyof(line(0.19, 0.94, 0.19, 0.65, 0.09), line(0.19, 0.78, 0.09, 0.66, 0.07), line(0.19, 0.83, 0.30, 0.67, 0.065),
+                  line(0.74, 0.99, 0.75, 0.73, 0.10), line(0.75, 0.84, 0.88, 0.70, 0.075), line(0.75, 0.90, 0.64, 0.80, 0.075))
+    return [
+        ("P", everywhere), ("B", lambda x, y: y < 0.57 + 0.08 * math.sin(x * 8)),
+        ("D", ellipse(0.50, 1.20, 0.79, 0.37)), ("S", coral),
+        ("Y", anyof(fish, poly((0.26, 0.30), (0.41, 0.46), (0.25, 0.58)))),
+        ("O", both(fish, stripes(everywhere, 8))), ("N", circle(0.70, 0.43, 0.052)),
+        ("W", anyof(circle(0.75, 0.23, 0.052), circle(0.84, 0.14, 0.037), circle(0.60, 0.16, 0.041))),
+        ("G", anyof(ellipse(0.45, 0.90, 0.28, 0.073), ellipse(0.92, 0.91, 0.16, 0.084))),
+    ]
+
+
+def capybara():
+    body = anyof(ellipse(0.45, 0.63, 0.30, 0.18), ellipse(0.65, 0.47, 0.23, 0.18))
+    return [
+        ("G", everywhere), ("D", stripes(everywhere, 4)), ("B", ellipse(0.52, 0.91, 0.54, 0.15)),
+        ("K", anyof(ellipse(0.32, 0.78, 0.065, 0.11), ellipse(0.54, 0.77, 0.065, 0.11), circle(0.54, 0.31, 0.076))),
+        ("L", body), ("K", both(body, rect(0.13, 0.62, 0.88, 0.82))),
+        ("O", ellipse(0.73, 0.52, 0.15, 0.12)), ("N", anyof(circle(0.68, 0.41, 0.045), ellipse(0.84, 0.51, 0.052, 0.043))),
+        ("Y", circle(0.61, 0.22, 0.11)), ("R", circle(0.63, 0.20, 0.065)),
+    ]
+
+
+def cassette():
+    case = rect(0.10, 0.27, 0.90, 0.78)
+    wheels = anyof(circle(0.30, 0.51, 0.10), circle(0.70, 0.51, 0.10))
+    return [
+        ("P", everywhere), ("S", rect(0, 0.66, 1, 1)), ("B", case),
+        ("Y", rect(0.14, 0.31, 0.86, 0.42)), ("W", rect(0.20, 0.43, 0.80, 0.62)),
+        ("N", wheels), ("P", rect(0.41, 0.47, 0.59, 0.54)),
+        ("S", poly((0.33, 0.64), (0.67, 0.64), (0.73, 0.78), (0.27, 0.78))),
+        ("Y", star(0.13, 0.14, 0.12)),
+    ]
+
+
+def neon_city():
+    buildings = anyof(rect(0.06, 0.48, 0.24, 0.96), rect(0.28, 0.30, 0.47, 0.96), rect(0.53, 0.42, 0.71, 0.96), rect(0.75, 0.20, 0.94, 0.96))
+    windows = lambda x, y: int(x * 18) % 3 != 0 and int(y * 16) % 3 == 0
+    return [
+        ("P", everywhere), ("S", rect(0, 0.41, 1, 0.71)), ("O", circle(0.48, 0.36, 0.23)),
+        ("N", buildings), ("B", both(buildings, windows)),
+        ("Y", both(buildings, both(windows, lambda x, y: 0.26 < x < 0.48 or x > 0.72))),
+        ("D", rect(0, 0.85, 1, 1)), ("G", stripes(rect(0, 0.91, 1, 0.96), 10)),
+    ]
+
+
+def astronaut():
+    helmet = circle(0.50, 0.47, 0.32)
+    return [
+        ("N", everywhere), ("P", stripes(everywhere, 5)),
+        ("Y", anyof(star(0.13, 0.20, 0.10), star(0.87, 0.31, 0.09), star(0.84, 0.79, 0.12))),
+        ("A", anyof(rect(0.32, 0.61, 0.68, 0.91), circle(0.18, 0.51, 0.09), circle(0.82, 0.51, 0.09))),
+        ("W", helmet), ("B", ellipse(0.50, 0.47, 0.25, 0.19)),
+        ("D", ellipse(0.55, 0.52, 0.16, 0.10)),
+        ("S", anyof(circle(0.40, 0.39, 0.065), rect(0.40, 0.79, 0.60, 0.86))),
+        ("O", rect(0.31, 0.68, 0.69, 0.74)),
+    ]
+
+
+def checker_stickers():
+    checks = lambda x, y: (int(x * 6) + int(y * 6)) % 2 == 0
+    return [
+        ("W", everywhere), ("P", checks),
+        ("Y", circle(0.30, 0.34, 0.20)), ("N", anyof(circle(0.23, 0.28, 0.045), circle(0.37, 0.28, 0.045), ellipse(0.30, 0.39, 0.085, 0.047))),
+        ("S", star(0.72, 0.29, 0.23)), ("R", star(0.72, 0.29, 0.13)),
+        ("B", anyof(circle(0.57, 0.70, 0.15), circle(0.77, 0.70, 0.12))),
+        ("G", anyof(circle(0.22, 0.76, 0.12), circle(0.87, 0.87, 0.09))),
+    ]
+
+
+def flying_saucer():
+    beam = poly((0.41, 0.56), (0.59, 0.56), (0.80, 1), (0.20, 1))
+    return [
+        ("P", everywhere), ("N", rect(0, 0, 1, 0.32)), ("B", beam),
+        ("G", both(beam, rect(0.41, 0.63, 0.59, 1))),
+        ("W", ellipse(0.50, 0.40, 0.23, 0.18)), ("G", ellipse(0.50, 0.39, 0.14, 0.12)),
+        ("S", ellipse(0.50, 0.56, 0.39, 0.15)), ("O", ellipse(0.50, 0.52, 0.35, 0.09)),
+        ("Y", anyof(circle(0.23, 0.57, 0.055), circle(0.50, 0.62, 0.06), circle(0.77, 0.57, 0.055))),
+    ]
+
+
+def jellyfish():
+    arms = anyof(*[line(x, 0.48, x + sway, 0.85, 0.09) for x, sway in ((0.33, -0.08), (0.44, 0.07), (0.56, -0.03), (0.66, 0.12))])
+    cap = both(ellipse(0.50, 0.44, 0.34, 0.27), rect(0, 0, 1, 0.52))
+    return [
+        ("D", everywhere), ("B", lambda x, y: y < 0.73 + 0.10 * math.sin(x * 14)),
+        ("P", arms), ("S", cap), ("R", both(cap, rect(0, 0.45, 1, 0.55))),
+        ("W", anyof(ellipse(0.37, 0.32, 0.11, 0.05), circle(0.80, 0.22, 0.065), circle(0.13, 0.60, 0.05))),
+        ("N", anyof(circle(0.40, 0.43, 0.05), circle(0.61, 0.43, 0.05))),
+        ("Y", anyof(star(0.16, 0.81, 0.11), star(0.85, 0.78, 0.10))),
+    ]
+
+
+def surf_wave():
+    wave = lambda x, y: y > 0.60 + 0.13 * math.sin(x * 8)
+    board = poly((0.16, 0.72), (0.32, 0.43), (0.63, 0.26), (0.77, 0.28), (0.69, 0.41), (0.38, 0.72))
+    return [
+        ("S", everywhere), ("O", circle(0.20, 0.24, 0.14)),
+        ("B", wave), ("D", lambda x, y: y > 0.79 + 0.09 * math.sin(x * 8)),
+        ("W", both(wave, lambda x, y: y < 0.65 + 0.13 * math.sin(x * 8))),
+        ("Y", board), ("R", both(board, stripes(everywhere, 4))),
+    ]
+
+
+def dinosaur():
+    animal = anyof(ellipse(0.48, 0.61, 0.26, 0.19), ellipse(0.70, 0.38, 0.19, 0.14), rect(0.61, 0.42, 0.75, 0.63),
+                   poly((0.10, 0.45), (0.41, 0.59), (0.30, 0.67)), rect(0.39, 0.66, 0.48, 0.87), rect(0.59, 0.65, 0.71, 0.84))
+    return [
+        ("O", everywhere), ("L", rect(0, 0.62, 1, 1)), ("R", circle(0.18, 0.24, 0.14)),
+        ("D", ellipse(0.48, 0.99, 0.52, 0.13)), ("G", animal),
+        ("Y", both(animal, ellipse(0.54, 0.63, 0.19, 0.11))),
+        ("B", anyof(poly((0.24, 0.55), (0.29, 0.42), (0.36, 0.55)), poly((0.36, 0.51), (0.43, 0.37), (0.52, 0.52)))),
+        ("N", anyof(circle(0.74, 0.34, 0.052), line(0.74, 0.43, 0.87, 0.43, 0.055))),
+    ]
+
+
+def disco():
+    ball = circle(0.50, 0.52, 0.35)
+    mirrors = lambda x, y: (int(x * 11) + int(y * 11)) % 2 == 0
+    return [
+        ("P", everywhere), ("N", stripes(everywhere, 6)),
+        ("Y", anyof(star(0.14, 0.19, 0.11), star(0.87, 0.27, 0.12), star(0.18, 0.83, 0.10))),
+        ("W", line(0.50, 0, 0.50, 0.24, 0.055)), ("B", ball), ("S", both(ball, mirrors)),
+        ("A", both(ellipse(0.41, 0.40, 0.20, 0.15), ball)),
+        ("W", anyof(star(0.36, 0.36, 0.14), star(0.68, 0.63, 0.11))),
+        ("G", circle(0.88, 0.76, 0.09)),
+    ]
+
+
+def dragon():
+    head = poly((0.28, 0.29), (0.44, 0.22), (0.73, 0.28), (0.71, 0.46), (0.87, 0.57), (0.78, 0.73), (0.43, 0.72), (0.23, 0.58))
+    return [
+        ("D", everywhere), ("B", stripes(everywhere, 4)), ("G", head),
+        ("Y", anyof(poly((0.35, 0.38), (0.26, 0.10), (0.48, 0.30)), poly((0.55, 0.32), (0.65, 0.12), (0.69, 0.34)))),
+        ("S", poly((0.24, 0.48), (0.10, 0.34), (0.15, 0.61), (0.29, 0.67))),
+        ("L", ellipse(0.67, 0.61, 0.20, 0.10)), ("N", anyof(circle(0.53, 0.46, 0.07), circle(0.75, 0.58, 0.04))),
+        ("R", star(0.22, 0.82, 0.13)), ("O", star(0.90, 0.29, 0.11)),
+    ]
+
+
+# ---------- вторая серия рисунков ----------
+
+
+def penguin():
+    body = ellipse(0.52, 0.55, 0.30, 0.38)
+    return [
+        ("B", everywhere), ("P", stripes(rect(0, 0, 1, 0.66), 4)),
+        ("A", rect(0, 0.75, 1, 1)), ("W", ellipse(0.53, 0.91, 0.46, 0.15)),
+        ("O", anyof(ellipse(0.39, 0.89, 0.12, 0.067), ellipse(0.65, 0.89, 0.12, 0.067))),
+        ("N", body), ("W", ellipse(0.53, 0.62, 0.22, 0.26)),
+        ("G", rect(0.27, 0.44, 0.80, 0.55)), ("Y", poly((0.43, 0.36), (0.65, 0.36), (0.54, 0.48))),
+        ("W", anyof(circle(0.40, 0.32, 0.057), circle(0.67, 0.32, 0.057))),
+    ]
+
+
+def fox_camp():
+    head = poly((0.17, 0.26), (0.37, 0.42), (0.63, 0.42), (0.84, 0.24), (0.81, 0.63), (0.50, 0.86), (0.19, 0.64))
+    return [
+        ("D", everywhere), ("G", stripes(everywhere, 4)), ("P", rect(0, 0.75, 1, 1)),
+        ("Y", circle(0.16, 0.15, 0.11)), ("O", head),
+        ("R", both(head, rect(0, 0, 1, 0.44))),
+        ("W", both(head, anyof(ellipse(0.33, 0.69, 0.22, 0.13), ellipse(0.67, 0.69, 0.22, 0.13)))),
+        ("N", anyof(circle(0.37, 0.56, 0.05), circle(0.63, 0.56, 0.05), circle(0.51, 0.75, 0.065))),
+    ]
+
+
+def comic_lightning():
+    bolt = poly((0.61, 0.09), (0.23, 0.57), (0.47, 0.57), (0.38, 0.91), (0.80, 0.42), (0.55, 0.42))
+    return [
+        ("B", everywhere), ("P", stripes(everywhere, 4)),
+        ("R", star(0.51, 0.51, 0.49, inner=0.76, n=9)),
+        ("S", star(0.51, 0.51, 0.40, inner=0.76, n=9)),
+        ("Y", bolt), ("W", both(bolt, lambda x, y: x + y < 0.95)),
+        ("O", anyof(star(0.15, 0.18, 0.12), star(0.85, 0.82, 0.12))),
+    ]
+
+
+def octopus():
+    tentacles = anyof(*[line(x, 0.54, x + sway, 0.87, 0.11) for x, sway in ((0.29, -0.16), (0.4, -0.06), (0.58, 0.07), (0.72, 0.16))])
+    return [
+        ("P", everywhere), ("B", lambda x, y: y < 0.65 + 0.07 * math.sin(x * 13)),
+        ("D", ellipse(0.50, 1.06, 0.70, 0.22)), ("R", tentacles),
+        ("S", ellipse(0.52, 0.46, 0.33, 0.27)),
+        ("W", anyof(circle(0.38, 0.42, 0.085), circle(0.63, 0.43, 0.085))),
+        ("N", anyof(circle(0.39, 0.44, 0.048), circle(0.63, 0.45, 0.048))),
+        ("Y", anyof(star(0.16, 0.20, 0.10), star(0.86, 0.26, 0.12), circle(0.52, 0.62, 0.055))),
+    ]
+
+
+def sneaker():
+    shoe = poly((0.13, 0.54), (0.30, 0.53), (0.43, 0.30), (0.68, 0.35), (0.72, 0.54), (0.90, 0.66), (0.87, 0.79), (0.12, 0.79))
+    return [
+        ("D", everywhere), ("G", stripes(everywhere, 4)), ("N", rect(0, 0.78, 1, 1)),
+        ("P", shoe), ("W", both(shoe, rect(0, 0.70, 1, 0.80))), ("S", both(shoe, stripes(everywhere, 5))),
+        ("Y", anyof(line(0.43, 0.44, 0.57, 0.47, 0.055), line(0.37, 0.52, 0.53, 0.57, 0.055), star(0.79, 0.19, 0.12))),
+    ]
+
+
+def monster_badges():
+    return [
+        ("B", everywhere), ("A", lambda x, y: x + y < 0.79),
+        ("S", rect(0, 0.76, 1, 1)), ("G", circle(0.33, 0.34, 0.23)),
+        ("P", circle(0.64, 0.64, 0.24)),
+        ("W", anyof(circle(0.34, 0.32, 0.12), circle(0.64, 0.61, 0.12))),
+        ("N", anyof(circle(0.35, 0.34, 0.065), circle(0.65, 0.63, 0.065))),
+        ("Y", anyof(star(0.79, 0.19, 0.12), star(0.18, 0.77, 0.12))),
+    ]
+
+
+def ramen():
+    bowl = ellipse(0.50, 0.65, 0.39, 0.29)
+    top = ellipse(0.50, 0.54, 0.39, 0.17)
+    return [
+        ("P", everywhere), ("B", stripes(everywhere, 5)), ("S", rect(0, 0.71, 1, 1)),
+        ("R", bowl), ("O", top), ("Y", both(top, stripes(everywhere, 9))),
+        ("W", circle(0.42, 0.52, 0.11)), ("D", rect(0.63, 0.39, 0.72, 0.55)),
+        ("K", anyof(line(0.49, 0.47, 0.78, 0.13, 0.06), line(0.62, 0.50, 0.89, 0.21, 0.06))),
+    ]
+
+
+def bubble_tea():
+    cup = poly((0.24, 0.31), (0.76, 0.31), (0.65, 0.92), (0.36, 0.92))
+    return [
+        ("P", everywhere), ("B", stripes(everywhere, 4)), ("S", line(0.51, 0.38, 0.65, 0.07, 0.10)),
+        ("L", cup), ("O", both(cup, rect(0, 0.57, 1, 1))),
+        ("K", anyof(circle(0.43, 0.71, 0.06), circle(0.56, 0.77, 0.07), circle(0.47, 0.86, 0.062))),
+        ("W", ellipse(0.50, 0.32, 0.29, 0.067)), ("Y", star(0.17, 0.18, 0.12)), ("R", star(0.85, 0.61, 0.11)),
+    ]
+
+
+def stained_glass():
+    return [
+        ("N", everywhere),
+        ("B", poly((0, 0.05), (0.49, 0.05), (0.31, 0.43), (0.05, 0.51))),
+        ("P", poly((0.52, 0.05), (0.94, 0.11), (0.94, 0.54), (0.58, 0.37))),
+        ("S", poly((0.06, 0.56), (0.31, 0.46), (0.44, 0.91), (0.05, 0.93))),
+        ("D", poly((0.92, 0.60), (0.66, 0.48), (0.52, 0.95), (0.95, 0.92))),
+        ("Y", star(0.50, 0.50, 0.34)), ("W", circle(0.50, 0.50, 0.10)),
+        ("O", anyof(circle(0.16, 0.20, 0.07), circle(0.78, 0.73, 0.075))),
+    ]
+
+
+def festival_mask():
+    mask = poly((0.10, 0.34), (0.20, 0.20), (0.50, 0.36), (0.80, 0.20), (0.90, 0.34), (0.81, 0.68),
+                (0.63, 0.79), (0.50, 0.66), (0.37, 0.79), (0.19, 0.68))
+    return [
+        ("D", everywhere), ("B", stripes(everywhere, 4)),
+        ("P", mask), ("S", both(mask, lambda x, y: x > 0.51)),
+        ("Y", anyof(circle(0.21, 0.29, 0.08), circle(0.5, 0.42, 0.08), circle(0.79, 0.29, 0.08))),
+        ("N", anyof(ellipse(0.32, 0.52, 0.14, 0.085), ellipse(0.68, 0.52, 0.14, 0.085))),
+        ("W", anyof(star(0.15, 0.83, 0.12), star(0.85, 0.84, 0.11))),
+    ]
+
+
 # Уровни-фигуры: без фона и без деталей на нём.
 FIGURES = {"Яблоко", "Груша", "Клубника", "Арбуз", "Виноград", "Ананас", "Морковка", "Вишня", "Лимон"}
 
@@ -657,16 +982,34 @@ FIGURES = {"Яблоко", "Груша", "Клубника", "Арбуз", "Ви
 # Сложность уровня от списка не зависит — см. Level.difficulty_of.
 LEVELS = [
     ("Колобок", kolobok), ("Мухомор", muhomor), ("Снеговик", snegovik), ("Ёлка", yolka),
-    ("Яблоко", yabloko), ("Матрёшка", matreshka), ("Берёза", bereza), ("Избушка", izbushka),
-    ("Самовар", samovar), ("Груша", grusha),
-    ("Боровик", borovik), ("Рябина", ryabina), ("Снегирь", snegir), ("Ушанка", ushanka),
-    ("Клубника", klubnika), ("Лиса", lisa), ("Петушок", petushok), ("Ракета", raketa),
-    ("Башня", bashnya), ("Арбуз", arbuz),
-    ("Собор", sobor), ("Хохлома", hohloma), ("Гжель", gzhel), ("Ёжик", yozhik), ("Виноград", vinograd),
-    ("Филин", filin), ("Маяк", mayak), ("Тигр", tigr), ("Корабль", korabl), ("Ананас", ananas),
-    ("Подсолнух", podsolnuh), ("Божья коровка", bozhya_korovka), ("Морковка", morkovka), ("Вишня", vishnya),
-    ("Кит", kit), ("Панда", panda), ("Балалайка", balalaika), ("Бабочка", babochka), ("Кот", kot), ("Лимон", limon),
+    ("Яблоко", yabloko), ("Донат", donut_print), ("Аркада", arcade), ("Кактус", cactus_desert),
+    ("Суши", sushi_plate), ("Груша", grusha),
+    ("Робот", robot), ("Коралловый риф", coral_reef), ("Пингвин", penguin), ("Капибара", capybara),
+    ("Клубника", klubnika), ("Лиса в кемпинге", fox_camp), ("Кассета", cassette), ("Комикс с молнией", comic_lightning),
+    ("Неоновый город", neon_city), ("Арбуз", arbuz),
+    ("Космонавт", astronaut), ("Принт со стикерами", checker_stickers), ("НЛО", flying_saucer), ("Осьминог", octopus), ("Виноград", vinograd),
+    ("Медуза", jellyfish), ("Сёрфинг", surf_wave), ("Кроссовок", sneaker), ("Динозавр", dinosaur), ("Ананас", ananas),
+    ("Диско", disco), ("Значки-монстрики", monster_badges), ("Морковка", morkovka), ("Вишня", vishnya),
+    ("Рамэн", ramen), ("Бабл-ти", bubble_tea), ("Дракон", dragon), ("Витраж", stained_glass), ("Карнавальная маска", festival_mask), ("Лимон", limon),
 ]
+
+# Цветовые циклы меняют рисунок, сохраняя маску, соседство цветов и порядок их перебора.
+# Это важно для обучающих раскладок и сохраняет силуэты фигур.
+ART_PALETTES = {
+    "Колобок": ("BP", "SR"),
+    "Мухомор": ("GD", "RS"),
+    "Снеговик": ("BA", "RS"),
+    "Ёлка": ("BP", "YO"),
+    "Яблоко": ("SL", "GD"),
+    "Груша": ("OL", "WA"),
+    "Клубника": ("WL",),
+    "Арбуз": ("RS",),
+    "Виноград": ("BA", "RS"),
+    "Ананас": ("LW",),
+    "Морковка": ("SL",),
+    "Вишня": ("SL",),
+    "Лимон": ("OL",),
+}
 
 # Размер сетки по десяткам уровней.
 SIZES = [18, 20, 24, 24, 24, 24, 24, 24, 24, 24]
@@ -805,11 +1148,17 @@ def main():
             rows = render(fit(fn()), FIGURE_SIZES[i // 10], name)
         else:
             rows = render(fn(), SIZES[i // 10], name)
+        translation = str.maketrans({ch: cycle[(j + 1) % len(cycle)]
+                                     for cycle in ART_PALETTES.get(name, ()) for j, ch in enumerate(cycle)})
+        rows = [row.translate(translation) for row in rows]
         rendered.append((name, rows))
         out.append("\t{")
         out.append('\t\t"name": "%s",' % name)
         if name in FIGURES:
             out.append('\t\t"figure": true,')
+        if translation:
+            order = ", ".join('"%s"' % ch.translate(translation) for ch in PALETTE)
+            out.append('\t\t"color_order": [%s],' % order)
         out.append('\t\t"map": [')
         out.extend('\t\t\t"%s",' % r for r in rows)
         out.append("\t\t],")

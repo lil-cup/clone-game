@@ -10,7 +10,7 @@ const BOX_SIZE := Vector2(250, 210)
 # Что показываем: скрытого стрелка или связанную пару.
 const HIDDEN := 0
 const LINKED := 1
-const PAIR := [Level.COLORS["B"], Level.COLORS["S"]]
+const PAIR := [Level.COLORS["P"], Level.COLORS["Y"]]
 
 var kind := HIDDEN
 
@@ -138,19 +138,44 @@ func draw_mystery(c: CanvasItem) -> void:
 		c.draw_string(font, at, "?", HORIZONTAL_ALIGNMENT_CENTER, 120, size, Color(1, 1, 1, 0.85))
 
 
-# Две панды соединяет цветная глянцевая дуга.
+# У пары виден общий соединитель, а мордочки остаются открытыми.
 func draw_pair(c: CanvasItem) -> void:
-	var box := BOX_SIZE * 0.78
-	var left := Vector2(-box.x * 0.52, 10)
-	var right := Vector2(box.x * 0.52, 30)
-	var tube_center := (left + right) / 2.0 + Vector2(0, -box.y / 2.0 - 30)
-	var radius := (right.x - left.x) / 2.0
-	c.draw_arc(tube_center, radius, PI, TAU, 32, ResultScreen.OUTLINE, 34, true)
-	c.draw_arc(tube_center, radius, PI, PI * 1.5, 16, PAIR[0].lightened(0.15), 22, true)
-	c.draw_arc(tube_center, radius, PI * 1.5, TAU, 16, PAIR[1].lightened(0.15), 22, true)
-	c.draw_arc(tube_center, radius + 5.0, PI * 1.15, PI * 1.77, 20, Color(1, 1, 1, 0.62), 5, true)
-	draw_shooter(c, left, box, PAIR[0])
-	draw_shooter(c, right, box, PAIR[1])
+	var left := Vector2(-108, -15)
+	var right := Vector2(108, 24)
+	var joint := PackedVector2Array()
+	var from := left + Vector2(32, -55)
+	var to := right + Vector2(-30, -55)
+	var control := Vector2(4, -150)
+	for i in 25:
+		var t := i / 24.0
+		joint.append(from.lerp(control, t).lerp(control.lerp(to, t), t))
+	c.draw_polyline(joint, ResultScreen.OUTLINE, 31, true)
+	c.draw_polyline(joint, Color("8851db"), 22, true)
+	c.draw_polyline(UI.shift(joint, Vector2(0, -4)), Color("d8a7ff"), 6, true)
+	var clasp := joint[12]
+	c.draw_circle(clasp, 18, ResultScreen.OUTLINE, true, -1.0, true)
+	c.draw_circle(clasp, 13, Color("ffc942"), true, -1.0, true)
+	c.draw_circle(clasp + Vector2(-3, -4), 4, Color("fff3b1"), true, -1.0, true)
+
+	draw_linked_panda(c, left, PAIR[0])
+	draw_linked_panda(c, right, PAIR[1])
+
+
+func draw_linked_panda(c: CanvasItem, center: Vector2, color: Color) -> void:
+	var box := Vector2(166, 148)
+	var shadow := StyleBoxFlat.new()
+	shadow.bg_color = color.darkened(0.30)
+	shadow.border_color = ResultScreen.OUTLINE
+	shadow.set_border_width_all(5)
+	shadow.set_corner_radius_all(40)
+	shadow.anti_aliasing = true
+	c.draw_style_box(shadow, Rect2(center - box / 2.0 + Vector2(6, 14), box))
+	for side in [-1, 1]:
+		var paw := center + Vector2(42 * side, 79)
+		c.draw_circle(paw, 21, ResultScreen.OUTLINE, true, -1.0, true)
+		c.draw_circle(paw, 16, color.darkened(0.14), true, -1.0, true)
+		c.draw_circle(paw + Vector2(-2, -3), 9, color.lightened(0.32), true, -1.0, true)
+	draw_shooter(c, center, box, color)
 
 
 func draw_shooter(c: CanvasItem, center: Vector2, box: Vector2, color: Color) -> void:

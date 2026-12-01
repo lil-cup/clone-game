@@ -22,10 +22,11 @@ const COLORS := {
 	"L": Color("ffd1a0"),  # персиковый
 }
 
-# Обучение (уровни 1–4, см. INTRO_TWISTS) всегда обычное. После него уровни идут циклами
-# по 9: семь обычных, потом «сложный» и сразу за ним «очень сложный» — 12 и 13, 21 и 22…
+# После четырёх обучающих уровней в каждом цикле из девяти уровней идут
+# пять обычных, три сложных и одно очень сложное.
 const CYCLE := 9
-const HARD_AT := 7  # место сложного в цикле (с нуля), очень сложный — следующий
+const HARD_AT := 5
+const VERY_HARD_AT := 8
 const DIFFICULTY_NAMES := ["Обычный", "Сложный", "Очень сложный"]
 const HARD_LINKS := [0, 2, 4]       # сколько пар добавить к обычному набору (см. twist())
 const HARD_HIDDEN := [0.0, 0.5, 0.8]  # не меньше такой доли скрытых
@@ -71,8 +72,8 @@ const MIN_AMMO := 10
 # min_ammo — меньше скольких патронов стрелков не делаем (см. MIN_AMMO)
 # target  — какую долю игр должен выигрывать бот, жмущий наугад (подбирается tools/calibrate_levels.gd)
 const DIFFICULTIES := [
-	{"caps": [20, 30, 40], "spread": 0.4, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.15},
-	{"caps": [25, 40, 50], "spread": 0.25, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.03},
+	{"caps": [20, 30, 40], "spread": 0.4, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.125},
+	{"caps": [25, 40, 50], "spread": 0.25, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.025},
 	{"caps": [40, 60, 80], "spread": 0.1, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.01},
 ]
 
@@ -81,6 +82,7 @@ var size := 0
 var cells: Array[String] = []  # "" = пусто, иначе буква цвета
 var name := ""
 var difficulty := 0
+var color_order := COLORS.keys()
 var settings: Dictionary
 
 
@@ -99,7 +101,8 @@ static func seed_for(index: int) -> int:
 static func difficulty_of(index: int) -> int:
 	if index < INTRO_TWISTS.size():
 		return 0
-	return clampi((index - INTRO_TWISTS.size()) % CYCLE - HARD_AT + 1, 0, 2)
+	var stage := (index - INTRO_TWISTS.size()) % CYCLE
+	return int(stage >= HARD_AT) + int(stage >= VERY_HARD_AT)
 
 
 static func load_map(index: int) -> Level:
@@ -107,6 +110,7 @@ static func load_map(index: int) -> Level:
 	var data: Dictionary = Levels.LIST[index]
 	var map: Array = data.map
 	level.name = data.name
+	level.color_order = data.get("color_order", level.color_order)
 	level.index = index
 	level.difficulty = difficulty_of(index)
 	level.settings = DIFFICULTIES[level.difficulty]
@@ -194,7 +198,7 @@ func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
 		var cap: int = caps[rng.randi() % caps.size()]
 		var gains := {}
 		var best := 0
-		for color in COLORS:
+		for color in color_order:
 			if not sim.cells.has(color):
 				continue
 			var test := Level.new()
