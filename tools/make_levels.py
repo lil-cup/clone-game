@@ -13,9 +13,9 @@ import sys
 
 # Цвета должны совпадать с Level.COLORS в scripts/level.gd
 PALETTE = {
-    "R": "f43b62", "W": "fff9f0", "Y": "ffdb35", "G": "55e077", "B": "37bdfb",
-    "P": "b669f7", "O": "ff8d36", "K": "ae6338", "N": "242137", "D": "169c58",
-    "S": "ff8ccc", "A": "aebbd2", "L": "ffd1a0",
+    "R": "ff3654", "W": "fff9f0", "Y": "ffe020", "G": "3ce85f", "B": "26c7ff",
+    "P": "b650ff", "O": "ff8a20", "K": "ae6338", "N": "242137", "D": "12a755",
+    "S": "ff70c3", "A": "aebbd2", "L": "ffd1a0",
 }
 
 

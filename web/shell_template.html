@@ -4,7 +4,7 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>$GODOT_PROJECT_NAME</title>
+		<title>Панда Болл</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -47,16 +47,7 @@ body {
 @media (orientation: portrait) {
 	#status {
 		--splash-image: url("splash-mobile.webp");
-	}
-}
-
-/* На узких телефонах оставляем логотип целиком. */
-@media (max-aspect-ratio: 1/2) {
-	#status {
-		background-color: transparent;
-		background-image: var(--splash-image), linear-gradient(#0298b8, #03a5c5 45%, #68a51c 85%);
-		background-size: auto min(100%, 180vw), cover;
-		background-repeat: no-repeat;
+		background-position: center 27%;
 	}
 }
 

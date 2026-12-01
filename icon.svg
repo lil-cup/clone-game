@@ -1,1 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="124" height="124" x="2" y="2" fill="#363d52" stroke="#212532" stroke-width="4" rx="14"/><g fill="#fff" transform="translate(12.322 12.322)scale(.101)"><path d="M105 673v33q407 354 814 0v-33z"/><path fill="#478cbf" d="m105 673 152 14q12 1 15 14l4 67 132 10 8-61q2-11 15-15h162q13 4 15 15l8 61 132-10 4-67q3-13 15-14l152-14V427q30-39 56-81-35-59-83-108-43 20-82 47-40-37-88-64 7-51 8-102-59-28-123-42-26 43-46 89-49-7-98 0-20-46-46-89-64 14-123 42 1 51 8 102-48 27-88 64-39-27-82-47-48 49-83 108 26 42 56 81zm0 33v39c0 276 813 276 814 0v-39l-134 12-5 69q-2 10-14 13l-162 11q-12 0-16-11l-10-65H446l-10 65q-4 11-16 11l-162-11q-12-3-14-13l-5-69z"/><path d="M483 600c0 34 58 34 58 0v-86c0-34-58-34-58 0z"/><circle cx="725" cy="526" r="90"/><circle cx="299" cy="526" r="90"/></g><g fill="#414042" transform="translate(12.322 12.322)scale(.101)"><circle cx="307" cy="532" r="60"/><circle cx="717" cy="532" r="60"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#1257df"/>
+      <stop offset="1" stop-color="#23bdf4"/>
+    </linearGradient>
+    <linearGradient id="fur" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#c783ff"/>
+      <stop offset="1" stop-color="#783bf0"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="122" height="122" rx="27" fill="url(#sky)"/>
+  <path d="M10 104c20-12 38-17 55-17 24 0 42 5 54 13v5c0 11-8 17-20 17H30c-10 0-17-7-20-18Z" fill="#4c91f8"/>
+  <g stroke="#36206b" stroke-width="5" stroke-linejoin="round">
+    <circle cx="30" cy="38" r="13" fill="#9f63fc"/>
+    <circle cx="96" cy="38" r="13" fill="#9f63fc"/>
+    <path d="M34 34h57c14 0 20 9 20 24v24c0 16-9 24-23 24H36c-15 0-24-9-24-24V58c0-15 8-24 22-24Z" fill="url(#fur)"/>
+  </g>
+  <ellipse cx="41" cy="65" rx="13" ry="17" transform="rotate(17 41 65)" fill="#533093"/>
+  <ellipse cx="83" cy="65" rx="13" ry="17" transform="rotate(-17 83 65)" fill="#533093"/>
+  <ellipse cx="62" cy="84" rx="22" ry="15" fill="#d5a5ff"/>
+  <circle cx="43" cy="65" r="6" fill="#170d36"/>
+  <circle cx="81" cy="65" r="6" fill="#170d36"/>
+  <circle cx="45" cy="63" r="2" fill="#fff"/>
+  <circle cx="83" cy="63" r="2" fill="#fff"/>
+  <path d="M55 80q7-5 14 0-2 7-7 7t-7-7Z" fill="#27134d"/>
+  <circle cx="101" cy="97" r="14" fill="#ff84cb" stroke="#532368" stroke-width="4"/>
+  <circle cx="97" cy="92" r="4" fill="#ffd2ee"/>
+</svg>
