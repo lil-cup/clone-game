@@ -18,13 +18,13 @@ const KINDS := [
 	{"id": "shuffle", "level": 15},
 ]
 
-# Цвета значков.
-const DISC_TOP := Color("e4edff")
-const DISC_SIDE := Color("8ea7e6")
-const DISC_MARK := Color("27357f")
-const GLOVE := Color("eef3ff")
-const GLOVE_SHADE := Color("a9bdf0")
-const CUFF := Color("5b4fd6")
+# Цвета значков закреплены за действиями: золото, розовый и мятный.
+const DISC_TOP := Color("ffdc42")
+const DISC_SIDE := Color("f48b22")
+const DISC_MARK := Color("8a3d20")
+const PAW := Color("ff73ce")
+const PAW_SHADE := Color("a638ac")
+const PAW_PAD := Color("ffe1f6")
 
 var game: Game
 var buttons := {}  # id -> {button, badge, label}
@@ -231,12 +231,13 @@ func draw_lock(c: Control) -> void:
 	c.draw_arc(Vector2(0, -6), 13, PI, TAU, 16, o, 12, true)
 	c.draw_arc(Vector2(0, -6), 13, PI, TAU, 16, Color("c9d2ee"), 6, true)
 	var body := StyleBoxFlat.new()
-	body.bg_color = Color("c9d2ee")
+	body.bg_color = Color("bdabf9")
 	body.border_color = o
 	body.set_border_width_all(4)
 	body.set_corner_radius_all(8)
 	c.draw_style_box(body, Rect2(-20, -8, 40, 32))
-	c.draw_circle(Vector2(0, 6), 4, o)
+	c.draw_line(Vector2(-12, -1), Vector2(-4, -1), Color("edddff"), 3, true)
+	c.draw_circle(Vector2(0, 6), 4, o, true, -1.0, true)
 
 
 # Значок «+1 место»: стопка из трёх дисков, на верхнем — плюс.
@@ -258,42 +259,28 @@ static func draw_slot_icon(c: CanvasItem, center: Vector2, r: float) -> void:
 		ellipse(c, top, r, flat, DISC_TOP)
 	# Плюс лежит на верхнем диске, поэтому сплющен так же.
 	var top := center + Vector2(0, -step)
+	c.draw_arc(top + Vector2(0, -r * 0.08), r * 0.49, -2.72, -2.05, 10, Color("fff3ad"), r * 0.08, true)
 	c.draw_set_transform(top, 0, Vector2(1, flat))
 	c.draw_rect(Rect2(-r * 0.5, -r * 0.14, r, r * 0.28), DISC_MARK)
 	c.draw_rect(Rect2(-r * 0.14, -r * 0.5, r * 0.28, r), DISC_MARK)
 	c.draw_set_transform(Vector2.ZERO)
 
 
-# Значок «любой стрелок»: перчатка с поднятым большим пальцем и манжетой.
+# Лапка панды выделяет бустер выбора любой пушки.
 static func draw_pick_icon(c: CanvasItem, center: Vector2, r: float) -> void:
-	var line := maxf(r * 0.1, 3.0)
-	var s := r / 40.0
-	var palm := Rect2(center + Vector2(-30, -6) * s, Vector2(52, 42) * s)
-	var cuff := Rect2(center + Vector2(-34, 30) * s, Vector2(46, 16) * s)
-	var thumb_from := center + Vector2(8, -4) * s
-	var thumb_to := center + Vector2(14, -26) * s
-	for layer in 2:
-		var grow := line if layer == 0 else 0.0
-		var skin := ResultScreen.OUTLINE if layer == 0 else GLOVE
-		var dark := ResultScreen.OUTLINE if layer == 0 else GLOVE_SHADE
-		capsule(c, thumb_from, thumb_to, 12 * s + grow, skin)
-		var box := StyleBoxFlat.new()
-		box.bg_color = dark
-		box.set_corner_radius_all(int(16 * s + grow))
-		box.anti_aliasing = true
-		c.draw_style_box(box, palm.grow(grow))
-		if layer == 1:
-			box.bg_color = skin
-			c.draw_style_box(box, Rect2(palm.position, palm.size - Vector2(0, 8 * s)))
-			# Поджатые пальцы — полоски поперёк ладони.
-			for k in 3:
-				var y := palm.position.y + (8 + k * 11) * s
-				c.draw_line(Vector2(palm.position.x + 4 * s, y), Vector2(palm.position.x + 24 * s, y), GLOVE_SHADE, 3 * s, true)
-		box.bg_color = ResultScreen.OUTLINE if layer == 0 else CUFF
-		box.set_corner_radius_all(int(6 * s + grow))
-		c.draw_style_box(box, cuff.grow(grow))
-	# Блик на пальце.
-	c.draw_line(thumb_to + Vector2(-4, 6) * s, thumb_to + Vector2(-6, 16) * s, Color.WHITE, 4 * s, true)
+	var ink := ResultScreen.OUTLINE
+	var palm := center + Vector2(0, 0.34) * r
+	var toes := [Vector2(-0.67, -0.22), Vector2(-0.25, -0.55), Vector2(0.25, -0.55), Vector2(0.67, -0.22)]
+	for toe: Vector2 in toes:
+		var at := center + toe * r
+		ellipse(c, at + Vector2(0, r * 0.06), r * 0.24, 1.13, ink)
+		ellipse(c, at, r * 0.17, 1.18, PAW)
+		ellipse(c, at - Vector2(r * 0.035, r * 0.06), r * 0.075, 0.65, PAW_PAD)
+	ellipse(c, palm + Vector2(0, r * 0.09), r * 0.69, 0.73, ink)
+	ellipse(c, palm + Vector2(0, r * 0.06), r * 0.60, 0.72, PAW_SHADE)
+	ellipse(c, palm - Vector2(0, r * 0.025), r * 0.59, 0.70, PAW)
+	ellipse(c, palm + Vector2(0, r * 0.015), r * 0.36, 0.72, PAW_PAD)
+	ellipse(c, palm + Vector2(-0.10, -0.11) * r, r * 0.13, 0.40, Color.WHITE)
 
 
 # Значок «перемешать»: две толстые дуги-стрелки по кругу, навстречу друг другу.
@@ -302,9 +289,9 @@ static func draw_shuffle_icon(c: CanvasItem, center: Vector2, r: float) -> void:
 	var width := r * 0.36
 	var line := maxf(r * 0.09, 3.0)
 	for layer in 2:
-		var color := ResultScreen.OUTLINE if layer == 0 else Color("c8d8ff")
 		var grow := line * 2.4 if layer == 0 else 0.0
 		for half in 2:
+			var color := ResultScreen.OUTLINE if layer == 0 else (Color("63f5c2") if half == 0 else Color("d288ff"))
 			var start := PI * half + 0.35
 			var finish := start + PI - 0.9
 			c.draw_arc(center, ring, start, finish, 24, color, width + grow, true)
@@ -317,15 +304,9 @@ static func draw_shuffle_icon(c: CanvasItem, center: Vector2, r: float) -> void:
 				tip + along * head,
 				tip + out * head * 0.95 - along * head * 0.15,
 				tip - out * head * 0.95 - along * head * 0.15]), color)
-	# Тень снизу на дугах.
-	c.draw_arc(center, ring - width * 0.3, 0.5, PI - 0.6, 20, DISC_SIDE, width * 0.25, true)
-
-
-static func capsule(c: CanvasItem, a: Vector2, b: Vector2, r: float, color: Color) -> void:
-	var side := (b - a).normalized().orthogonal() * r
-	c.draw_colored_polygon(PackedVector2Array([a + side, b + side, b - side, a - side]), color)
-	c.draw_circle(a, r, color, true, -1.0, true)
-	c.draw_circle(b, r, color, true, -1.0, true)
+	# Короткие блики повторяют изгиб дуг.
+	c.draw_arc(center, ring + width * 0.12, 0.48, 1.3, 12, Color("caffed"), width * 0.18, true)
+	c.draw_arc(center, ring + width * 0.12, 3.65, 4.45, 12, Color("f2d4ff"), width * 0.18, true)
 
 
 static func ellipse(c: CanvasItem, at: Vector2, r: float, flat: float, color: Color) -> void:

@@ -16,6 +16,7 @@ const LIFE_SECONDS := 24 * 60 * 60  # за сколько восстанавли
 const FREE_LEVELS := 1         # на обучении (первом уровне) жизни не тратятся
 const LIFE_PRICE := 800        # жизнь можно купить за монеты
 const BOOSTER_PRICE := 400     # любой бустер тоже
+const BOOSTER_GIFT_AMOUNT := 3
 
 
 # Сколько уровней пройдено. Он же — номер (с нуля) единственного открытого уровня.
@@ -71,8 +72,15 @@ static func booster_gift_taken(id: String) -> bool:
 
 
 static func take_booster_gift(id: String) -> void:
-	write(booster_key("booster_gift", id), 1)
-	write(booster_key("boosters", id), boosters(id) + 1)
+	var cfg := load_config()
+	var gift_key := booster_key("booster_gift", id)
+	if cfg.get_value("progress", gift_key, 0) == 1:
+		return
+	var count_key := booster_key("boosters", id)
+	var count := int(cfg.get_value("progress", count_key, 0))
+	cfg.set_value("progress", gift_key, 1)
+	cfg.set_value("progress", count_key, count + BOOSTER_GIFT_AMOUNT)
+	save_config(cfg)
 
 
 static func booster_key(key: String, id: String) -> String:
@@ -149,6 +157,10 @@ static func read(key: String) -> int:
 static func write(key: String, value: int) -> void:
 	var cfg := load_config()
 	cfg.set_value("progress", key, value)
+	save_config(cfg)
+
+
+static func save_config(cfg: ConfigFile) -> void:
 	if OS.has_feature("web"):
 		var revision := int(cfg.get_value("save", REVISION_KEY, 0))
 		cfg.set_value("save", REVISION_KEY, revision + 1)

@@ -19,7 +19,7 @@ const SLOT_COLOR := Color("2a2942")
 const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
-const WEB_3D_WIDTH := 600.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
+const WEB_3D_WIDTH := 640.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
 
@@ -73,11 +73,13 @@ func _ready() -> void:
 	bullet_mesh.radial_segments = 12
 	bullet_mesh.rings = 6
 	piece_mesh = RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1)
-	# Только телефоны: на компьютере видеокарта тянет полное разрешение, а 600 точек
-	# на большом экране выглядят мыльно.
+	# Ограничиваем ширину 3D только на телефонах, на компьютере оставляем полное разрешение.
 	if OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		fit_3d_resolution()
 		get_window().size_changed.connect(fit_3d_resolution)
+	elif not OS.has_feature("mobile"):
+		# На ПК сглаживаем контуры сильнее, сохраняя разрешение и геометрию модели.
+		get_viewport().msaa_3d = Viewport.MSAA_4X
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
@@ -169,8 +171,8 @@ func steady_delta(delta: float) -> float:
 
 # На айфоне (экран 1170 точек в ширину) 3D в 75% разрешения видеокарта не успевала
 # дорисовывать: FPS ровные 60, а пушки на ленте ехали рывками — часть кадров не доходила
-# до экрана. При ~600 точках по ширине всё плавно. Долю считаем от экрана, а не ставим
-# 50% всем: на экранах попроще картинка была бы мыльной без нужды.
+# до экрана. При ~600 точках по ширине было плавно. Пробуем 640 для более чётких панд,
+# сохраняя исходные пределы масштаба для разных размеров экрана.
 func fit_3d_resolution() -> void:
 	get_viewport().scaling_3d_scale = clampf(WEB_3D_WIDTH / get_window().size.x, 0.5, 1.0)
 
@@ -314,9 +316,12 @@ func columns_empty() -> bool:
 	return columns.all(func(col): return col.is_empty())
 
 
-# Последние стрелки: в колонках и в запасных слотах никого, на ленте ENDGAME_SHOOTERS или меньше.
+# Ускоряем ленту, когда на всём уровне осталось не больше пяти пушек.
 func endgame() -> bool:
-	return columns_empty() and slots.all(func(s): return s == null) and on_belt_count() <= ENDGAME_SHOOTERS
+	var remaining := on_belt_count() + slots.size() - slots.count(null)
+	for col in columns:
+		remaining += col.size()
+	return remaining <= ENDGAME_SHOOTERS
 
 
 # Обновляется и в _process, и отдельно: на паузе (подарок, обучение) _process стоит.
@@ -528,8 +533,9 @@ func tube_material(color: String) -> StandardMaterial3D:
 	var key := "tube_" + color
 	if not materials.has(key):
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Level.COLORS[color].lightened(0.15)
-		mat.roughness = 0.3
+		mat.albedo_color = Level.COLORS[color].lightened(0.24)
+		mat.roughness = 0.25
+		mat.metallic_specular = 0.4
 		materials[key] = mat
 	return materials[key]
 

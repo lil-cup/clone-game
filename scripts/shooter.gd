@@ -134,7 +134,8 @@ static func material_for(c: Color) -> StandardMaterial3D:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = c
 		mat.vertex_color_use_as_albedo = true
-		mat.roughness = 0.35
+		mat.roughness = 0.29
+		mat.metallic_specular = 0.4
 		materials[c] = mat
 	return materials[c]
 

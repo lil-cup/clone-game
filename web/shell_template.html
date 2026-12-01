@@ -44,30 +44,26 @@ body {
 	transition: opacity 0.35s;
 }
 
-@media (orientation: portrait) {
-	#status {
-		--splash-image: url("splash-mobile.webp");
-		background-position: center 27%;
-	}
-}
-
 #status-progress, #status-notice {
 	display: none;
 }
 
 #status-progress {
+	--loading-fill: linear-gradient(180deg, #edfff9 0%, #aaffed 22%, #45e8d1 58%, #24b9e8 100%);
 	position: absolute;
 	bottom: 7%;
 	left: 0;
 	right: 0;
 	width: min(60%, 420px);
-	height: 22px;
+	height: 18px;
 	margin: 0 auto;
+	box-sizing: border-box;
 	appearance: none;
 	-webkit-appearance: none;
-	border: 4px solid #1d1b4f;
-	border-radius: 15px;
-	background-color: rgba(255, 255, 255, 0.45);
+	border: 2px solid #c8c0ff;
+	border-radius: 999px;
+	background: linear-gradient(#241955, #44308b);
+	box-shadow: 0 3px 0 #21164c, 0 7px 18px #13144766;
 	overflow: hidden;
 }
 
@@ -76,13 +72,13 @@ body {
 }
 
 #status-progress::-webkit-progress-value {
-	background-color: #ffc93a;
-	border-radius: 11px;
+	background: var(--loading-fill);
+	border-radius: 999px;
 }
 
 #status-progress::-moz-progress-bar {
-	background-color: #ffc93a;
-	border-radius: 11px;
+	background: var(--loading-fill);
+	border-radius: 999px;
 }
 
 #status-notice {
@@ -98,6 +94,37 @@ body {
 	text-align: center;
 	z-index: 1;
 }
+
+/* Портретная заставка целиком помещается в рамку, даже на коротком экране. */
+@media (orientation: portrait) {
+	#status {
+		--frame-width: min(440px, calc(100vw - 28px), calc(51.28vh - 31px));
+		--frame-width: min(440px, calc(100vw - 28px), calc(51.28dvh - 31px));
+		gap: 14px;
+		background: radial-gradient(ellipse at 50% 20%, #245cc5, #101e55 70%, #111535);
+	}
+
+	#status::before {
+		content: '';
+		flex: none;
+		width: var(--frame-width);
+		aspect-ratio: 760 / 1482;
+		background: url("splash-mobile.webp") center / contain no-repeat;
+		border-radius: 22px;
+		outline: 1px solid rgba(204, 226, 255, 0.55);
+		box-shadow: 0 10px 36px rgba(8, 12, 49, 0.5);
+	}
+
+	#status-progress {
+		position: static;
+		flex: none;
+		width: min(64vw, 280px, var(--frame-width));
+	}
+
+	#status-notice {
+		position: absolute;
+	}
+}
 		</style>
 		$GODOT_HEAD_INCLUDE
 	</head>
@@ -111,7 +138,7 @@ body {
 		</noscript>
 
 		<div id="status">
-			<progress id="status-progress"></progress>
+			<progress id="status-progress" aria-label="Загрузка игры"></progress>
 			<div id="status-notice"></div>
 		</div>
 

@@ -30,7 +30,7 @@ static func booster_gift(id: String, claimed: Callable) -> CardScreen:
 	var screen := CardScreen.new()
 	screen.title_text = "Новый бустер"
 	screen.caption_text = BoosterBar.caption(id)
-	screen.button_text = "Забрать!"
+	screen.button_text = "Забрать %d" % Progress.BOOSTER_GIFT_AMOUNT
 	screen.painter = func(c: CanvasItem): BoosterBar.draw_icon(id, c, Vector2.ZERO, 92.0)
 	screen.on_ok = claimed
 	screen.build()

@@ -20,10 +20,10 @@ static func number_font() -> Font:
 # сглаженной линией своего же цвета — иначе на маленьком сердце края идут ступеньками.
 # width — ширина сердца в пикселях; cracked — с трещиной посередине.
 static func draw_heart(c: CanvasItem, center: Vector2, width: float, cracked := false) -> void:
-	const RED := Color("ff3b55")
-	const RED_LIGHT := Color("ff7a8a")
-	const RED_DARK := Color("b0102a")
-	const INK := Color("10224d")
+	const RED := Color("ff3c73")
+	const RED_LIGHT := Color("ff9db7")
+	const RED_DARK := Color("bf1958")
+	const INK := Color("3b1755")
 	var k := width / 32.0
 	var line := maxf(width * 0.075, 2.5)
 	var depth := Vector2(0, width * 0.07)
@@ -33,8 +33,8 @@ static func draw_heart(c: CanvasItem, center: Vector2, width: float, cracked := 
 	smooth_polygon(c, shift(shape, depth), RED_DARK, 1.5)
 	smooth_polygon(c, shape, RED, 1.5)
 	# Светлая фаска: сердце поменьше и чуть выше.
-	smooth_polygon(c, heart_shape(center - Vector2(0, 3.5 * k + width * 0.05), k * 0.78), RED_LIGHT.lerp(RED, 0.45), 1.5)
-	smooth_polygon(c, heart_shape(center - Vector2(0, 3.5 * k + width * 0.02), k * 0.72), RED, 1.5)
+	smooth_polygon(c, heart_shape(center - Vector2(0, 3.5 * k + width * 0.05), k * 0.84), RED_LIGHT.lerp(RED, 0.28), 1.5)
+	smooth_polygon(c, heart_shape(center - Vector2(0, 3.5 * k + width * 0.02), k * 0.73), RED.lerp(RED_LIGHT, 0.12), 1.5)
 	# Блики: вытянутый овал на левой половинке и точка рядом.
 	c.draw_set_transform(center + Vector2(-8.5, -8.5) * k, -0.7, Vector2(4.2, 2.4) * k)
 	c.draw_circle(Vector2.ZERO, 1.0, Color(1, 1, 1, 0.8), true, -1.0, true)
