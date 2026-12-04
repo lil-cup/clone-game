@@ -42,6 +42,8 @@ var coins_burst_sound: AudioStreamPlayer
 var settings_panel: ColorRect
 var settings_buttons: VBoxContainer
 var settings_title: Label
+var install_bridge: JavaScriptObject
+var install_row: MarginContainer
 var settings_text: Label
 var settings_coins: VBoxContainer  # подпись с монетками вместо settings_text, когда в ней цена
 
@@ -91,7 +93,7 @@ func _ready() -> void:
 		play.add_theme_constant_override("outline_size", 16)
 		play.add_theme_constant_override("shadow_offset_y", 0)
 		play.size_flags_horizontal = SIZE_SHRINK_CENTER
-		layout.add_child(padded(play, 12, 64))
+		layout.add_child(padded(play, 12, 12))
 		# Самый первый запуск: рука подсказывает, куда жать.
 		if completed == 0:
 			var hand := PointerHand.make()
@@ -105,6 +107,19 @@ func _ready() -> void:
 		done.grow_horizontal = GROW_DIRECTION_BOTH
 		done.grow_vertical = GROW_DIRECTION_BOTH
 		map.add_child(done)
+
+	if OS.has_feature("web"):
+		install_bridge = JavaScriptBridge.get_interface("gameInstall")
+		if install_bridge != null:
+			var install := UI.button("Установить игру", UI.PURPLE, install_game, Vector2(280, 62), 30, 22)
+			install.size_flags_horizontal = SIZE_SHRINK_CENTER
+			install_row = padded(install, 0, 12)
+			layout.add_child(install_row)
+			update_install_button()
+	if completed < Level.count():
+		var bottom_space := Control.new()
+		bottom_space.custom_minimum_size.y = 52
+		layout.add_child(bottom_space)
 
 	lives_panel = make_lives_counter()
 	add_child(lives_panel)
@@ -335,6 +350,7 @@ func _process(delta: float) -> void:
 	if lives_wait <= 0.0:
 		lives_wait = 0.5
 		update_lives()
+		update_install_button()
 
 
 # ---------- Монеты ----------
@@ -494,6 +510,21 @@ func show_settings_card(title: String, text: String, actions: Array) -> void:
 		settings_panel.show()
 		settings_panel.modulate.a = 0.0
 		settings_panel.create_tween().tween_property(settings_panel, "modulate:a", 1.0, 0.3)
+
+
+func update_install_button() -> void:
+	if install_row != null:
+		install_row.visible = install_bridge.mode() != ""
+
+
+func install_game() -> void:
+	match install_bridge.mode():
+		"prompt":
+			install_bridge.prompt()
+		"ios":
+			show_settings_card("Установить игру",
+				"Открой игру в Safari и нажми «Поделиться».\nВыбери «На экран Домой», включи\n«Открывать как веб-приложение»\nи нажми «Добавить».",
+				[["Понятно", UI.PURPLE, settings_panel.hide]])
 
 
 func show_settings() -> void:

@@ -141,6 +141,45 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 const engine = new Engine(GODOT_CONFIG);
 
+const installedDisplay = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+	(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installPrompt = null;
+let installedHere = false;
+let installPending = false;
+
+window.addEventListener('beforeinstallprompt', (event) => {
+	event.preventDefault();
+	installPrompt = event;
+});
+window.addEventListener('appinstalled', () => {
+	installedHere = true;
+	installPrompt = null;
+});
+
+window.gameInstall = {
+	mode() {
+		if (installedHere || installedDisplay.matches || navigator.standalone || installPending) return '';
+		if (installPrompt) return 'prompt';
+		return isIOS && window.isSecureContext ? 'ios' : '';
+	},
+	async prompt() {
+		if (!installPrompt || this.mode() !== 'prompt') return;
+		const prompt = installPrompt;
+		installPrompt = null;
+		installPending = true;
+		try {
+			const choice = await prompt.prompt();
+			installedHere ||= choice.outcome === 'accepted';
+		} catch (error) {
+			console.warn('Unable to open the install prompt:', error);
+		} finally {
+			installPending = false;
+		}
+	},
+};
+
+
 (function () {
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
