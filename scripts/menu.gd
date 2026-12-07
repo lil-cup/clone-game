@@ -462,82 +462,109 @@ func coin_arrived(coin: CoinIcon, value: int) -> void:
 
 func make_shop_button() -> Button:
 	var locked := completed + 1 < SHOP_FROM
-	var button := UI.button("", Color("393f64") if locked else Color("5753aa"), show_shop,
-		Vector2(108, 108), 36, 54)
+	var button := UI.button("", UI.PURPLE, show_shop, Vector2(208, 208))
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	button.disabled = locked
+	button.mouse_entered.connect(button.queue_redraw)
+	button.mouse_exited.connect(button.queue_redraw)
+	button.focus_entered.connect(button.queue_redraw)
+	button.focus_exited.connect(button.queue_redraw)
+	button.button_down.connect(button.queue_redraw)
+	button.button_up.connect(button.queue_redraw)
+	button.draw.connect(func():
+		var highlighted := not locked and (button.is_hovered() or button.has_focus())
+		draw_shop(button, locked, highlighted))
 	button.position = lives_panel.position + Vector2(0, lives_panel.get_combined_minimum_size().y + 22)
 	button.tooltip_text = "Магазин с 15-го уровня" if locked else "Магазин"
 	button.accessibility_name = button.tooltip_text
 
-	var shop := Control.new()
-	shop.position = Vector2(54, 50)
-	shop.mouse_filter = MOUSE_FILTER_IGNORE
-	shop.draw.connect(draw_shop.bind(shop, locked))
-	button.add_child(shop)
 	if locked:
 		var caption := HBoxContainer.new()
-		caption.position = Vector2(0, -8)
-		caption.size = Vector2(108, 30)
+		caption.position = Vector2(0, 84)
+		caption.size = Vector2(208, 40)
 		caption.alignment = BoxContainer.ALIGNMENT_CENTER
-		caption.add_theme_constant_override("separation", 4)
+		caption.add_theme_constant_override("separation", 7)
 		caption.mouse_filter = MOUSE_FILTER_IGNORE
 		button.add_child(caption)
 
 		var lock_slot := Control.new()
-		lock_slot.custom_minimum_size = Vector2(16, 30)
+		lock_slot.custom_minimum_size = Vector2(27, 40)
 		lock_slot.mouse_filter = MOUSE_FILTER_IGNORE
 		caption.add_child(lock_slot)
 		var lock := Control.new()
-		lock.position = Vector2(8, 15)
-		lock.scale = Vector2.ONE * 0.39
+		lock.position = Vector2(13.5, 20)
+		lock.scale = Vector2.ONE * 0.60
 		lock.mouse_filter = MOUSE_FILTER_IGNORE
 		lock.draw.connect(BoosterBar.draw_lock.bind(lock))
 		lock_slot.add_child(lock)
 
-		var level_label := UI.label("Ур. %d" % SHOP_FROM, 15)
+		var level_label := UI.label("Ур. %d" % SHOP_FROM, 25)
 		level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		level_label.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
-		level_label.add_theme_constant_override("outline_size", 4)
+		level_label.add_theme_constant_override("outline_size", 8)
 		level_label.mouse_filter = MOUSE_FILTER_IGNORE
 		caption.add_child(level_label)
 	return button
 
 
-func draw_shop(canvas: Control, locked: bool) -> void:
+func draw_shop(canvas: Button, locked: bool, highlighted: bool) -> void:
 	var ink := ResultScreen.OUTLINE
-	var ring := Color("9c9fb0") if locked else Color("c3b4ff")
-	var inset := Color("53576e") if locked else Color("444994")
-	canvas.draw_circle(Vector2.ZERO, 48, ink, true, -1.0, true)
-	canvas.draw_circle(Vector2.ZERO, 45, ring, true, -1.0, true)
-	canvas.draw_circle(Vector2.ZERO, 40, inset, true, -1.0, true)
-	canvas.draw_arc(Vector2.ZERO, 43, -2.7, -1.75, 12, Color(1, 1, 1, 0.68), 2, true)
+	var ring := Color("878993") if locked else Color("bcaaff")
+	var inset := Color("555761") if locked else Color("474394")
+	if highlighted:
+		ring = ring.lightened(0.18)
+		inset = inset.lightened(0.12)
+	var center := Vector2(104, 115)
+	canvas.draw_circle(center + Vector2(0, 9), 83, ink, true, -1.0, true)
+	canvas.draw_circle(center, 83, ink, true, -1.0, true)
+	canvas.draw_circle(center, 78, ring, true, -1.0, true)
+	canvas.draw_circle(center, 69, inset.darkened(0.25), true, -1.0, true)
+	canvas.draw_circle(center + Vector2(0, 2), 64, inset, true, -1.0, true)
+	canvas.draw_arc(center, 75, -2.85, -1.75, 18, ring.lightened(0.32), 3, true)
+
+	# Крыша приподнята над ободком, боковая стенка и карниз дают витрине глубину.
+	var rise := 3.0 if canvas.button_pressed else 0.0
+	canvas.draw_set_transform(Vector2(102, 110 + rise), 0.0, Vector2.ONE * 2.9)
+	var plaster := Color("9b9ba0") if locked else Color("ffe4bc")
+	var side := PackedVector2Array([Vector2(19, -10), Vector2(33, -17), Vector2(33, 18), Vector2(19, 28)])
+	UI.smooth_polygon(canvas, side, ink, 3.5)
+	var side_face := PackedVector2Array([Vector2(22, -9), Vector2(31, -14), Vector2(31, 17), Vector2(22, 23)])
+	UI.smooth_polygon(canvas, side_face, plaster.darkened(0.35), 1.0)
 
 	var wall := StyleBoxFlat.new()
-	wall.bg_color = Color("a6a8b5") if locked else Color("ffedc5")
+	wall.bg_color = plaster
 	wall.border_color = ink
-	wall.set_border_width_all(3)
-	wall.set_corner_radius_all(5)
-	canvas.draw_style_box(wall, Rect2(-24, -10, 48, 36))
-	var glass := Color("787d92") if locked else Color("65cce8")
-	canvas.draw_rect(Rect2(4, 7, 11, 16), inset)
-	canvas.draw_rect(Rect2(-16, 5, 14, 11), glass)
-	canvas.draw_line(Vector2(-13, 14), Vector2(-6, 7), Color(1, 1, 1, 0.55), 2, true)
-	canvas.draw_line(Vector2(-23, 25), Vector2(23, 25), ink, 4, true)
+	wall.set_border_width_all(2)
+	wall.set_corner_radius_all(3)
+	canvas.draw_style_box(wall, Rect2(-28, -11, 51, 40))
+	var glass := Color("666971") if locked else Color("389bbd")
+	canvas.draw_rect(Rect2(-22, 4, 20, 15), ink)
+	canvas.draw_rect(Rect2(-20, 6, 16, 11), glass)
+	canvas.draw_line(Vector2(-17, 15), Vector2(-9, 7), Color(1, 1, 1, 0.48), 1.5, true)
+	canvas.draw_rect(Rect2(4, 4, 13, 24), ink)
+	canvas.draw_rect(Rect2(6, 6, 9, 20), glass.darkened(0.25))
+	canvas.draw_circle(Vector2(13, 18), 1, plaster, true, -1.0, true)
+	canvas.draw_line(Vector2(-27, 26), Vector2(20, 26), plaster.lightened(0.25), 2, true)
 
-	var roof := PackedVector2Array([Vector2(-20, -23), Vector2(20, -23), Vector2(28, -5), Vector2(-28, -5)])
+	var roof := PackedVector2Array([Vector2(-24, -23), Vector2(-14, -33), Vector2(27, -33),
+		Vector2(35, -19), Vector2(27, -7), Vector2(-32, -7)])
 	UI.smooth_polygon(canvas, roof, ink, 5)
-	var stripe_dark := Color("74788b") if locked else Color("d95688")
-	var stripe_light := Color("c0c1cb") if locked else Color("fff3dc")
+	var stripe_dark := Color("777781") if locked else Color("bb4377")
+	var stripe_light := Color("bcbcc2") if locked else Color("fff3d7")
+	var roof_side := PackedVector2Array([Vector2(16, -24), Vector2(27, -32), Vector2(34, -19), Vector2(25, -8)])
+	UI.smooth_polygon(canvas, roof_side, stripe_dark.darkened(0.28), 1.5)
 	for i in 4:
-		var x := -28.0 + i * 14.0
-		var top := -20.0 + i * 10.0
+		var x := -32.0 + i * 14.0
+		var top := -23.0 + i * 10.0
 		var color := stripe_dark if i % 2 == 0 else stripe_light
-		var stripe := PackedVector2Array([Vector2(top, -22), Vector2(top + 10, -22),
-			Vector2(x + 14, -5), Vector2(x, -5)])
-		canvas.draw_circle(Vector2(x + 7, -5), 8.5, ink, true, -1.0, true)
+		var stripe := PackedVector2Array([Vector2(top, -23), Vector2(top + 10, -23),
+			Vector2(x + 14, -7), Vector2(x, -7)])
 		canvas.draw_colored_polygon(stripe, color)
-		canvas.draw_circle(Vector2(x + 7, -5), 7, color, true, -1.0, true)
-	canvas.draw_line(Vector2(-17, -19), Vector2(17, -19), Color(1, 1, 1, 0.45), 2, true)
+		canvas.draw_circle(Vector2(x + 7, -7), 7, color.darkened(0.13), true, -1.0, true)
+		canvas.draw_arc(Vector2(x + 7, -7), 5, -2.55, -1.3, 8, color.lightened(0.35), 1.4, true)
+	canvas.draw_line(Vector2(-15, -31), Vector2(25, -31), stripe_dark.lightened(0.27), 2, true)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func show_shop() -> void:
