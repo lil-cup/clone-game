@@ -475,31 +475,31 @@ func make_shop_button() -> Button:
 	shop.draw.connect(draw_shop.bind(shop, locked))
 	button.add_child(shop)
 	if locked:
-		var badge := Panel.new()
-		badge.position = Vector2(12, -6)
-		badge.size = Vector2(84, 30)
-		badge.mouse_filter = MOUSE_FILTER_IGNORE
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("28283e")
-		style.border_color = Color("c1c5d8")
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(15)
-		badge.add_theme_stylebox_override("panel", style)
-		button.add_child(badge)
+		var caption := HBoxContainer.new()
+		caption.position = Vector2(0, -8)
+		caption.size = Vector2(108, 30)
+		caption.alignment = BoxContainer.ALIGNMENT_CENTER
+		caption.add_theme_constant_override("separation", 4)
+		caption.mouse_filter = MOUSE_FILTER_IGNORE
+		button.add_child(caption)
 
+		var lock_slot := Control.new()
+		lock_slot.custom_minimum_size = Vector2(16, 30)
+		lock_slot.mouse_filter = MOUSE_FILTER_IGNORE
+		caption.add_child(lock_slot)
 		var lock := Control.new()
-		lock.position = Vector2(17, 15)
+		lock.position = Vector2(8, 15)
 		lock.scale = Vector2.ONE * 0.39
 		lock.mouse_filter = MOUSE_FILTER_IGNORE
 		lock.draw.connect(BoosterBar.draw_lock.bind(lock))
-		badge.add_child(lock)
+		lock_slot.add_child(lock)
 
-		var level_label := UI.label("Ур. %d" % SHOP_FROM, 19)
-		level_label.position = Vector2(27, 0)
-		level_label.size = Vector2(50, 30)
+		var level_label := UI.label("Ур. %d" % SHOP_FROM, 15)
 		level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		level_label.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
+		level_label.add_theme_constant_override("outline_size", 4)
 		level_label.mouse_filter = MOUSE_FILTER_IGNORE
-		badge.add_child(level_label)
+		caption.add_child(level_label)
 	return button
 
 
