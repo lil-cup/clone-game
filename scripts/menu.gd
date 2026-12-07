@@ -4,9 +4,10 @@ extends Control
 # и пару следующих — назад отмотать и заглянуть далеко вперёд нельзя.
 
 # Фон — яркий синий градиент от центра к краям, поверх бледные значки.
-const BACKGROUND_CENTER := Color("3cc4ff")
-const BACKGROUND_MIDDLE := Color("1a86f2")
-const BACKGROUND_EDGE := Color("0d55c7")
+const BACKGROUND_TOP := Color("1321b5")
+const BACKGROUND_CENTER := Color("0dc8f6")
+const BACKGROUND_MIDDLE := Color("0798f0")
+const BACKGROUND_EDGE := Color("095bd7")
 const DOODLE := Color(1, 1, 1, 0.09)
 const DOODLE_STEP := 170.0
 const PATH := Color("ffc93a")
@@ -60,6 +61,13 @@ func _ready() -> void:
 	background.stretch_mode = TextureRect.STRETCH_SCALE
 	background.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(background)
+
+	var top_shade := TextureRect.new()
+	top_shade.texture = top_gradient()
+	top_shade.stretch_mode = TextureRect.STRETCH_SCALE
+	top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	top_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(top_shade)
 
 	var doodles := Control.new()
 	doodles.set_anchors_preset(PRESET_FULL_RECT)
@@ -163,9 +171,22 @@ func radial_gradient() -> GradientTexture2D:
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_from = Vector2(0.5, 0.49)
 	texture.fill_to = Vector2(1.15, 0.5)
 	texture.width = 256
+	texture.height = 256
+	return texture
+
+
+func top_gradient() -> GradientTexture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.10, 0.40])
+	gradient.colors = PackedColorArray([BACKGROUND_TOP,
+		Color(BACKGROUND_TOP, 0.65), Color(BACKGROUND_TOP, 0.0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill_to = Vector2(0, 1)
+	texture.width = 1
 	texture.height = 256
 	return texture
 
