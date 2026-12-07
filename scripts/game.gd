@@ -408,9 +408,10 @@ func vanish(s: Shooter) -> void:
 	t.tween_callback(s.queue_free)
 
 
-# Только пушка, которая остаётся на ленте, может вклиниться между въезжающими.
+# Если все оставшиеся пушки помещаются на стандартную ленту, можно добить поле
+# без повторной отправки пушек из слотов. Напарника в слоте всё равно нужно догнать.
 func starts_another_lap(s: Shooter) -> bool:
-	return columns_empty() and not partner_parked(s)
+	return columns_empty() and endgame() and not partner_parked(s)
 
 
 func partner_parked(s: Shooter) -> bool:
