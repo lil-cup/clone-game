@@ -32,7 +32,7 @@ var columns: Array[Array] = []
 var slots: Array = []
 var pending: Array[Shooter] = []
 var belt: Array[Shooter] = []
-var entering := 0
+var entering: Dictionary[Shooter, Tween] = {}
 var last_entry := -100.0
 var belt_clock := 0.0  # игровое время ленты: интервал между въездами считаем по нему, а не по часам
 var paired_entry: Shooter  # вторая из пары: заезжает сразу за первой, место для неё уже свободно
@@ -290,16 +290,16 @@ func try_enter() -> void:
 
 	pending.pop_front()
 	last_entry = now
-	entering += 1
 	s.state = Shooter.State.MOVING
 	layout_pending()
 
 	var t := move(s, conveyor.point(0.0))
+	entering[s] = t
 	t.parallel().tween_property(s, "rotation:y", nearest_turn(s.rotation.y, rotation_towards(conveyor.inward(0.0))), MOVE_TIME)
 	s.face_player(false)
 	t.parallel().tween_property(s, "scale", Vector3.ONE * BELT_SCALE, MOVE_TIME)
 	t.tween_callback(func():
-		entering -= 1
+		entering.erase(s)
 		s.state = Shooter.State.ON_BELT
 		s.distance = 0.0
 		s.last_lane = Vector2i(-1, -1)
@@ -332,7 +332,7 @@ func update_belt_label() -> void:
 
 
 func on_belt_count() -> int:
-	return pending.size() + entering + belt.size()
+	return pending.size() + entering.size() + belt.size()
 
 
 # ---------- Лента и стрельба ----------
@@ -397,7 +397,15 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 # Стрелок отстрелялся: убираем его отовсюду, где он мог быть, и он сжимается в точку.
 func vanish(s: Shooter) -> void:
 	belt.erase(s)
-	pending.erase(s)
+	if s == paired_entry:
+		paired_entry = null
+	if pending.has(s):
+		pending.erase(s)
+		layout_pending()
+	if entering.has(s):
+		# Напарница может отстреляться, пока эта пушка ещё въезжает.
+		entering[s].kill()
+		entering.erase(s)
 	if s.slot >= 0:
 		slots[s.slot] = null
 		s.slot = -1
@@ -710,17 +718,19 @@ func color_material(color: Color) -> StandardMaterial3D:
 func fit_camera() -> void:
 	var view := get_viewport().get_visible_rect().size
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	# Что обязательно должно влезть: поле с лентой по ширине,
-	# а по высоте — заголовок, поле, слоты и пара рядов стрелков.
+	# Над панелью бустеров оставляем место для первых трёх рядов пушек.
 	var top := -bottom_edge() - 8.5
-	var bottom := column_position(0, 2).z + (5.5 if booster_bar else 2.0)
+	var bottom := column_position(0, 2).z + 2.0
 	var need_width := bottom_edge() * 2.0 + 2.0
 	var need_height := bottom - top
+	var play_height := view.y
+	if booster_bar:
+		play_height += booster_bar.offset_top - 16.0
 	# На широком экране (браузер, компьютер) упираемся в высоту, на телефоне — в ширину.
 	# Камера наклонена, поэтому глубина на экране сжимается в sin(угла) раз.
 	var tilt := deg_to_rad(CAMERA_TILT)
 	camera.rotation = Vector3(-tilt, 0, 0)
-	camera.size = maxf(need_width, need_height * sin(tilt) * view.x / view.y)
+	camera.size = maxf(need_width, need_height * sin(tilt) * view.x / maxf(play_height, 1.0))
 	var visible_depth := camera.size * view.y / view.x / sin(tilt)
 	var center := Vector3(0, 0, top + visible_depth / 2.0)
 	camera.position = center + camera.basis.z * 60.0
