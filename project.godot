@@ -10,7 +10,9 @@ config_version=5
 
 [application]
 
-config/name="clone-game"
+config/name="Панда Болл"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/clone-game"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.184, 0.561, 0.902, 1)

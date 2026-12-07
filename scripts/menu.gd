@@ -62,13 +62,6 @@ func _ready() -> void:
 	background.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(background)
 
-	var top_shade := TextureRect.new()
-	top_shade.texture = top_gradient()
-	top_shade.stretch_mode = TextureRect.STRETCH_SCALE
-	top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	top_shade.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(top_shade)
-
 	var doodles := Control.new()
 	doodles.set_anchors_preset(PRESET_FULL_RECT)
 	doodles.mouse_filter = MOUSE_FILTER_IGNORE
@@ -131,6 +124,14 @@ func _ready() -> void:
 		bottom_space.custom_minimum_size.y = 52
 		layout.add_child(bottom_space)
 
+	# Дорожка уходит в градиент, счётчики и кнопки рисуются поверх него.
+	var top_shade := TextureRect.new()
+	top_shade.texture = top_gradient()
+	top_shade.stretch_mode = TextureRect.STRETCH_SCALE
+	top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	top_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(top_shade)
+
 	lives_panel = make_lives_counter()
 	add_child(lives_panel)
 	add_child(make_shop_button())
@@ -180,7 +181,7 @@ func radial_gradient() -> GradientTexture2D:
 
 func top_gradient() -> GradientTexture2D:
 	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.10, 0.40])
+	gradient.offsets = PackedFloat32Array([0.0, 0.11, 0.34])
 	gradient.colors = PackedColorArray([BACKGROUND_TOP,
 		Color(BACKGROUND_TOP, 0.65), Color(BACKGROUND_TOP, 0.0)])
 	var texture := GradientTexture2D.new()
@@ -461,52 +462,82 @@ func coin_arrived(coin: CoinIcon, value: int) -> void:
 
 func make_shop_button() -> Button:
 	var locked := completed + 1 < SHOP_FROM
-	var button := UI.button("", BoosterBar.LOCKED if locked else UI.PURPLE, show_shop,
-		Vector2(88, 88), 36, 27)
+	var button := UI.button("", Color("393f64") if locked else Color("5753aa"), show_shop,
+		Vector2(108, 108), 36, 54)
 	button.disabled = locked
-	button.position = lives_panel.position + Vector2(0, lives_panel.get_combined_minimum_size().y + 14)
-	button.tooltip_text = "Магазин"
-	button.accessibility_name = "Магазин"
+	button.position = lives_panel.position + Vector2(0, lives_panel.get_combined_minimum_size().y + 22)
+	button.tooltip_text = "Магазин с 15-го уровня" if locked else "Магазин"
+	button.accessibility_name = button.tooltip_text
 
 	var shop := Control.new()
-	shop.position = Vector2(44, 39)
+	shop.position = Vector2(54, 50)
 	shop.mouse_filter = MOUSE_FILTER_IGNORE
+	shop.draw.connect(draw_shop.bind(shop, locked))
 	button.add_child(shop)
 	if locked:
-		shop.position.y = 30
-		shop.draw.connect(BoosterBar.draw_lock.bind(shop))
-		var level_label := UI.label("Ур. %d" % SHOP_FROM, 20)
-		level_label.position = Vector2(0, 52)
-		level_label.size.x = 88
-		level_label.modulate.a = 0.7
+		var badge := Panel.new()
+		badge.position = Vector2(12, -6)
+		badge.size = Vector2(84, 30)
+		badge.mouse_filter = MOUSE_FILTER_IGNORE
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("28283e")
+		style.border_color = Color("c1c5d8")
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(15)
+		badge.add_theme_stylebox_override("panel", style)
+		button.add_child(badge)
+
+		var lock := Control.new()
+		lock.position = Vector2(17, 15)
+		lock.scale = Vector2.ONE * 0.39
+		lock.mouse_filter = MOUSE_FILTER_IGNORE
+		lock.draw.connect(BoosterBar.draw_lock.bind(lock))
+		badge.add_child(lock)
+
+		var level_label := UI.label("Ур. %d" % SHOP_FROM, 19)
+		level_label.position = Vector2(27, 0)
+		level_label.size = Vector2(50, 30)
+		level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		level_label.mouse_filter = MOUSE_FILTER_IGNORE
-		button.add_child(level_label)
-	else:
-		shop.draw.connect(draw_shop.bind(shop))
+		badge.add_child(level_label)
 	return button
 
 
-func draw_shop(canvas: Control) -> void:
+func draw_shop(canvas: Control, locked: bool) -> void:
 	var ink := ResultScreen.OUTLINE
+	var ring := Color("9c9fb0") if locked else Color("c3b4ff")
+	var inset := Color("53576e") if locked else Color("444994")
+	canvas.draw_circle(Vector2.ZERO, 48, ink, true, -1.0, true)
+	canvas.draw_circle(Vector2.ZERO, 45, ring, true, -1.0, true)
+	canvas.draw_circle(Vector2.ZERO, 40, inset, true, -1.0, true)
+	canvas.draw_arc(Vector2.ZERO, 43, -2.7, -1.75, 12, Color(1, 1, 1, 0.68), 2, true)
+
 	var wall := StyleBoxFlat.new()
-	wall.bg_color = Color("fff0cb")
+	wall.bg_color = Color("a6a8b5") if locked else Color("ffedc5")
 	wall.border_color = ink
 	wall.set_border_width_all(3)
 	wall.set_corner_radius_all(5)
-	canvas.draw_style_box(wall, Rect2(-20, -8, 40, 30))
-	canvas.draw_rect(Rect2(3, 5, 10, 14), Color("7663a7"))
-	canvas.draw_rect(Rect2(-13, 5, 11, 8), Color("8edcff"))
+	canvas.draw_style_box(wall, Rect2(-24, -10, 48, 36))
+	var glass := Color("787d92") if locked else Color("65cce8")
+	canvas.draw_rect(Rect2(4, 7, 11, 16), inset)
+	canvas.draw_rect(Rect2(-16, 5, 14, 11), glass)
+	canvas.draw_line(Vector2(-13, 14), Vector2(-6, 7), Color(1, 1, 1, 0.55), 2, true)
+	canvas.draw_line(Vector2(-23, 25), Vector2(23, 25), ink, 4, true)
 
-	var roof := PackedVector2Array([Vector2(-17, -19), Vector2(17, -19), Vector2(24, -4), Vector2(-24, -4)])
-	UI.smooth_polygon(canvas, roof, ink, 4)
+	var roof := PackedVector2Array([Vector2(-20, -23), Vector2(20, -23), Vector2(28, -5), Vector2(-28, -5)])
+	UI.smooth_polygon(canvas, roof, ink, 5)
+	var stripe_dark := Color("74788b") if locked else Color("d95688")
+	var stripe_light := Color("c0c1cb") if locked else Color("fff3dc")
 	for i in 4:
-		var x := -24.0 + i * 12.0
-		var top := -17.0 + i * 8.5
-		var color := Color("ff8ac5") if i % 2 == 0 else Color("fff1fa")
-		var stripe := PackedVector2Array([Vector2(top, -18), Vector2(top + 8.5, -18),
-			Vector2(x + 12, -4), Vector2(x, -4)])
+		var x := -28.0 + i * 14.0
+		var top := -20.0 + i * 10.0
+		var color := stripe_dark if i % 2 == 0 else stripe_light
+		var stripe := PackedVector2Array([Vector2(top, -22), Vector2(top + 10, -22),
+			Vector2(x + 14, -5), Vector2(x, -5)])
+		canvas.draw_circle(Vector2(x + 7, -5), 8.5, ink, true, -1.0, true)
 		canvas.draw_colored_polygon(stripe, color)
-		canvas.draw_circle(Vector2(x + 6, -4), 6, color, true, -1.0, true)
+		canvas.draw_circle(Vector2(x + 7, -5), 7, color, true, -1.0, true)
+	canvas.draw_line(Vector2(-17, -19), Vector2(17, -19), Color(1, 1, 1, 0.45), 2, true)
 
 
 func show_shop() -> void:
