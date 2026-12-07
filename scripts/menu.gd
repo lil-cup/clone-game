@@ -20,6 +20,7 @@ const CURRENT_AT := 0.78  # высота текущего уровня (доля
 # Все обычные уровни одного цвета, выделяются только сложный и очень сложный (Level.CYCLE).
 const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
 const SETTINGS_COLOR := Color("17357a")
+const SHOP_FROM := 15
 const COIN_DROPS := 15    # на сколько монеток делится награда, пока летит в счётчик
 const COIN_GAP := 0.085   # пауза между монетками в очереди, секунд
 
@@ -124,6 +125,7 @@ func _ready() -> void:
 
 	lives_panel = make_lives_counter()
 	add_child(lives_panel)
+	add_child(make_shop_button())
 	coins_panel = make_coins_counter()
 	add_child(coins_panel)
 	sparkles = Control.new()
@@ -432,6 +434,62 @@ func coin_arrived(coin: CoinIcon, value: int) -> void:
 	var t := coins_icon.create_tween()
 	t.tween_property(coins_icon, "scale", Vector2.ONE * 1.25, 0.06)
 	t.tween_property(coins_icon, "scale", Vector2.ONE, 0.12)
+
+
+# ---------- Магазин ----------
+
+func make_shop_button() -> Button:
+	var locked := completed + 1 < SHOP_FROM
+	var button := UI.button("", BoosterBar.LOCKED if locked else UI.PURPLE, show_shop,
+		Vector2(88, 88), 36, 27)
+	button.disabled = locked
+	button.position = lives_panel.position + Vector2(0, lives_panel.get_combined_minimum_size().y + 14)
+	button.tooltip_text = "Магазин"
+	button.accessibility_name = "Магазин"
+
+	var shop := Control.new()
+	shop.position = Vector2(44, 39)
+	shop.mouse_filter = MOUSE_FILTER_IGNORE
+	button.add_child(shop)
+	if locked:
+		shop.position.y = 30
+		shop.draw.connect(BoosterBar.draw_lock.bind(shop))
+		var level_label := UI.label("Ур. %d" % SHOP_FROM, 20)
+		level_label.position = Vector2(0, 52)
+		level_label.size.x = 88
+		level_label.modulate.a = 0.7
+		level_label.mouse_filter = MOUSE_FILTER_IGNORE
+		button.add_child(level_label)
+	else:
+		shop.draw.connect(draw_shop.bind(shop))
+	return button
+
+
+func draw_shop(canvas: Control) -> void:
+	var ink := ResultScreen.OUTLINE
+	var wall := StyleBoxFlat.new()
+	wall.bg_color = Color("fff0cb")
+	wall.border_color = ink
+	wall.set_border_width_all(3)
+	wall.set_corner_radius_all(5)
+	canvas.draw_style_box(wall, Rect2(-20, -8, 40, 30))
+	canvas.draw_rect(Rect2(3, 5, 10, 14), Color("7663a7"))
+	canvas.draw_rect(Rect2(-13, 5, 11, 8), Color("8edcff"))
+
+	var roof := PackedVector2Array([Vector2(-17, -19), Vector2(17, -19), Vector2(24, -4), Vector2(-24, -4)])
+	UI.smooth_polygon(canvas, roof, ink, 4)
+	for i in 4:
+		var x := -24.0 + i * 12.0
+		var top := -17.0 + i * 8.5
+		var color := Color("ff8ac5") if i % 2 == 0 else Color("fff1fa")
+		var stripe := PackedVector2Array([Vector2(top, -18), Vector2(top + 8.5, -18),
+			Vector2(x + 12, -4), Vector2(x, -4)])
+		canvas.draw_colored_polygon(stripe, color)
+		canvas.draw_circle(Vector2(x + 6, -4), 6, color, true, -1.0, true)
+
+
+func show_shop() -> void:
+	show_settings_card("Магазин", "", [["Назад", UI.PURPLE, settings_panel.hide]])
 
 
 # ---------- Настройки ----------

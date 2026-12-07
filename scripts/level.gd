@@ -309,6 +309,14 @@ static func busy(waiting: Array[Vector2i], from: int, to: int) -> int:
 # Готовые варианты отбираются по прохождению с пятью запасными слотами.
 func make_columns(rng: RandomNumberGenerator) -> Array[Array]:
 	var list := generate_shooters(rng)
+	# На «Вишне» сдвигаем пушки относительно порядка генерации:
+	# сначала нужно расчистить доступ к нужным цветам.
+	if index == 33:
+		for i in list.size():
+			var other := rng.randi_range(i, mini(i + 6, list.size() - 1))
+			var shooter := list[i]
+			list[i] = list[other]
+			list[other] = shooter
 	var twist := twist()
 	add_links(list, rng, twist.links)
 	var columns: Array[Array] = []

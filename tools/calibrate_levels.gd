@@ -7,6 +7,8 @@ const VARIANTS := 4
 const SEARCH_GAMES := 12
 const REPORT_GAMES := 32
 const MAX_CANDIDATES := 28
+const PLANNING_FROM := 19  # с 20-го уровня нужен осмысленный выбор
+const LATE_RANDOM_GAMES := 48
 
 var lane_orders: Dictionary[int, Array] = {}
 
@@ -24,7 +26,10 @@ func _initialize() -> void:
 			if only.is_empty() or index in only:
 				measure(level, [Level.seed_for(index)] if seeds.is_empty() else seeds)
 		elif only.is_empty() or index in only:
-			seeds = select_variants(level, refine)
+			if index >= PLANNING_FROM:
+				seeds = select_planning_variants(level, seeds, refine)
+			else:
+				seeds = select_variants(level, refine)
 			if seeds.size() != VARIANTS:
 				push_error("Не удалось подобрать четыре раскладки для уровня %d" % (index + 1))
 				quit(1)
@@ -70,6 +75,46 @@ func select_variants(level: Level, refine: bool) -> Array:
 	var selected := candidates.slice(0, VARIANTS).map(func(a): return a.seed)
 	print("Level %d: %s" % [level.index + 1, str(selected)])
 	return selected
+
+
+# Сначала проверяем текущие раскладки, затем ищем замену только тем,
+# где случайные ходы слишком часто приводят к победе.
+func select_planning_variants(level: Level, existing: Array, refine: bool) -> Array:
+	var candidates := [] if refine else existing.duplicate()
+	var base := 50000 + level.index * 1000 + (100000 if refine else 0)
+	for k in 1000:
+		candidates.append(base + k)
+	var selected: Array = []
+	var layouts := {}
+	for seed_value in candidates:
+		var columns := columns_for(level, seed_value)
+		if columns.any(func(col): return col.any(func(s): return s.ammo < Level.MIN_AMMO)):
+			continue
+		var signature := str(columns)
+		if layouts.has(signature):
+			continue
+		layouts[signature] = true
+		if not low_random_win_rate(level, columns):
+			continue
+		if rate(level, columns, true, 12, 961) < 0.58:
+			continue
+		selected.append(seed_value)
+		if selected.size() == VARIANTS:
+			break
+	print("Level %d: %s" % [level.index + 1, str(selected)])
+	return selected
+
+
+func low_random_win_rate(level: Level, columns: Array[Array]) -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2813
+	var wins := 0
+	for game in LATE_RANDOM_GAMES:
+		if play(level, columns, false, rng):
+			wins += 1
+			if wins > 1:
+				return false
+	return true
 
 
 func measure(level: Level, seeds: Array) -> void:

@@ -223,7 +223,7 @@ func shake(c: Control) -> void:
 
 # ---------- Рисование ----------
 
-func draw_lock(c: Control) -> void:
+static func draw_lock(c: Control) -> void:
 	var o := ResultScreen.OUTLINE
 	c.draw_arc(Vector2(0, -6), 13, PI, TAU, 16, o, 12, true)
 	c.draw_arc(Vector2(0, -6), 13, PI, TAU, 16, Color("c9d2ee"), 6, true)
