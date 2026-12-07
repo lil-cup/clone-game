@@ -60,6 +60,8 @@ var picking := false  # включён бустер «любой стрелок�
 var belt_limit := MAX_ON_BELT  # бустер добавляет к нему место
 var belt_label: Label
 var belt_badge: Control
+var belt_badge_tween: Tween
+var coins_label: Label
 var result_panel: Control
 var result_title: Label
 var result_text: Label
@@ -726,6 +728,8 @@ func fit_camera() -> void:
 
 # Значок счётчика — над слотами, по центру, в масштабе поля.
 func place_belt_badge() -> void:
+	if belt_badge_tween:
+		belt_badge_tween.kill()
 	var a := camera.unproject_position(Vector3(0, 0, bottom_edge() + 0.2))
 	var b := camera.unproject_position(Vector3(1, 0, bottom_edge() + 0.2))
 	var size := Vector2(110, 64)
@@ -764,6 +768,7 @@ func make_hud() -> void:
 	header.add_child(info)
 
 	hud.add_child(make_pause_button())
+	hud.add_child(make_coins_counter())
 
 	# Счётчик стрелков на ленте: белый значок над слотами (место задаёт fit_camera).
 	belt_badge = PanelContainer.new()
@@ -812,6 +817,34 @@ func make_hud() -> void:
 
 
 # Круглая кнопка паузы в левом верхнем углу: две белые полоски.
+func make_coins_counter() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.offset_right = -24
+	panel.offset_top = 32
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.12, 0.35, 0.55)
+	style.set_corner_radius_all(32)
+	style.content_margin_left = 10
+	style.content_margin_right = 18
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	panel.add_theme_stylebox_override("panel", style)
+
+	panel.add_child(UI.coin_text("@ 0", 34, func(value: String) -> Label:
+		coins_label = UI.label(value, 34)
+		return coins_label))
+	update_coins_label()
+	return panel
+
+
+func update_coins_label() -> void:
+	coins_label.text = str(Progress.coins())
+
+
 func make_pause_button() -> Button:
 	var button := UI.button("", UI.PURPLE, show_pause, Vector2(88, 88), 36, 44)
 	button.position = Vector2(24, 22)
@@ -920,10 +953,11 @@ func go_to_menu() -> void:
 func add_belt_slot() -> void:
 	belt_limit += 1
 	update_belt_label()
-	var base := belt_badge.scale
-	var t := belt_badge.create_tween()
-	t.tween_property(belt_badge, "scale", base * 1.3, 0.15)
-	t.tween_property(belt_badge, "scale", base, 0.2)
+	if not belt_badge_tween or not belt_badge_tween.is_running():
+		var base := belt_badge.scale
+		belt_badge_tween = belt_badge.create_tween()
+		belt_badge_tween.tween_property(belt_badge, "scale", base * 1.3, 0.15)
+		belt_badge_tween.tween_property(belt_badge, "scale", base, 0.2)
 	if tutorial:
 		tutorial.booster_used("slot")
 

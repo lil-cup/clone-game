@@ -3,7 +3,7 @@ extends HBoxContainer
 
 # Панель бустеров внизу экрана игры (появляется с Game.BOOSTERS_FROM-го уровня).
 # Каждый бустер открывается со своего уровня, до этого его ячейка под замком.
-# За уровень каждый бустер можно применить один раз. Кончились — можно купить (Progress.BOOSTER_PRICE).
+# Бустеры можно применять, пока есть заряды. Кончились — можно купить (Progress.BOOSTER_PRICE).
 
 const COLOR := Color("2f8ff0")
 const LOCKED := Color("3a3f6b")
@@ -28,7 +28,6 @@ const PAW_PAD := Color("ffe1f6")
 
 var game: Game
 var buttons := {}  # id -> {button, badge, label}
-var used := {}     # id -> true, если на этом уровне уже применён
 var active_tween: Tween
 
 
@@ -144,7 +143,6 @@ func refresh() -> void:
 		var count := Progress.boosters(id)
 		buttons[id].label.text = str(count) if count > 0 else "+"
 		buttons[id].badge.queue_redraw()
-		buttons[id].button.modulate = Color(1, 1, 1, 0.5) if used.has(id) else Color.WHITE
 
 
 func button_of(id: String) -> Button:
@@ -158,7 +156,7 @@ func center_of(id: String) -> Vector2:
 
 func use(id: String) -> void:
 	var b := button_of(id)
-	if game.finished or used.has(id):
+	if game.finished:
 		shake(b)
 		return
 	if Progress.boosters(id) <= 0:
@@ -186,6 +184,7 @@ func offer(id: String) -> void:
 	game.hud.add_child(CardScreen.buy_booster(id, func():
 		game.get_tree().paused = false
 		if Progress.buy_booster(id):
+			game.update_coins_label()
 			refresh()
 			bump(buttons[id].badge), func(): game.get_tree().paused = false))
 
@@ -199,8 +198,6 @@ func bump(badge: Control) -> void:
 
 func spend(id: String) -> void:
 	Progress.use_booster(id)
-	used[id] = true
-	set_active(id, false)
 	refresh()
 
 
