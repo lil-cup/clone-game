@@ -89,11 +89,9 @@ func _ready() -> void:
 	make_hud()
 	make_sounds()
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = Level.seed_for(level_index)
 	for c in Level.COLUMNS:
 		columns.append([])
-	var data := level.make_columns(rng)
+	var data := level.attempt_columns()
 	var pairs := {}  # номер пары -> первый из пары
 	for c in Level.COLUMNS:
 		for item in data[c]:

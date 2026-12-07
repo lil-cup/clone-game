@@ -30,6 +30,16 @@ static func complete(index: int) -> void:
 	write("completed", index + 1)
 
 
+# Номер следующей раскладки сохраняется и при перезагрузке страницы.
+static func take_layout_variant(index: int, count: int) -> int:
+	var cfg := load_config()
+	var key := "layout_variant_%d" % index
+	var variant := posmod(int(cfg.get_value("progress", key, 0)), count)
+	cfg.set_value("progress", key, (variant + 1) % count)
+	save_config(cfg)
+	return variant
+
+
 static func coins() -> int:
 	return read("coins")
 

@@ -44,6 +44,7 @@ var settings_buttons: VBoxContainer
 var settings_title: Label
 var install_bridge: JavaScriptObject
 var install_row: MarginContainer
+var install_offer_pending := false
 var settings_text: Label
 var settings_coins: VBoxContainer  # подпись с монетками вместо settings_text, когда в ней цена
 
@@ -108,14 +109,14 @@ func _ready() -> void:
 		done.grow_vertical = GROW_DIRECTION_BOTH
 		map.add_child(done)
 
-	if OS.has_feature("web"):
+	if OS.has_feature("web") and completed > 0:
 		install_bridge = JavaScriptBridge.get_interface("gameInstall")
 		if install_bridge != null:
 			var install := UI.button("Установить игру", UI.PURPLE, install_game, Vector2(280, 62), 30, 22)
 			install.size_flags_horizontal = SIZE_SHRINK_CENTER
 			install_row = padded(install, 0, 12)
 			layout.add_child(install_row)
-			update_install_button()
+			install_offer_pending = completed == 1 and Progress.read("install_offer_shown") == 0
 	if completed < Level.count():
 		var bottom_space := Control.new()
 		bottom_space.custom_minimum_size.y = 52
@@ -131,6 +132,7 @@ func _ready() -> void:
 	add_child(sparkles)
 	add_child(make_settings_button())
 	make_settings_panel()
+	update_install_button()
 	coin_sound = AudioStreamPlayer.new()
 	coin_sound.stream = load("res://sounds/coin.wav")
 	coin_sound.max_polyphony = 4
@@ -513,18 +515,38 @@ func show_settings_card(title: String, text: String, actions: Array) -> void:
 
 
 func update_install_button() -> void:
-	if install_row != null:
-		install_row.visible = install_bridge.mode() != ""
+	if install_row == null:
+		return
+	update_install_offer(str(install_bridge.mode()))
+
+
+func update_install_offer(mode: String) -> void:
+	install_row.visible = mode != ""
+	if not install_row.visible or not install_offer_pending or settings_panel.visible:
+		return
+	install_offer_pending = false
+	Progress.write("install_offer_shown", 1)
+	if mode == "ios":
+		show_ios_install()
+	else:
+		show_settings_card("Установить игру",
+			"Добавь игру на главный экран,\nчтобы потом легко её найти.",
+			[["Установить", UI.GREEN, install_game], ["Позже", UI.PURPLE, settings_panel.hide]])
 
 
 func install_game() -> void:
 	match install_bridge.mode():
 		"prompt":
+			settings_panel.hide()
 			install_bridge.prompt()
 		"ios":
-			show_settings_card("Установить игру",
-				"Открой игру в Safari и нажми «Поделиться».\nВыбери «На экран Домой», включи\n«Открывать как веб-приложение»\nи нажми «Добавить».",
-				[["Понятно", UI.PURPLE, settings_panel.hide]])
+			show_ios_install()
+
+
+func show_ios_install() -> void:
+	show_settings_card("Установить игру",
+		"Добавь игру на экран «Домой»,\nчтобы потом легко её найти.\nВ Safari нажми «Поделиться»\nи выбери «На экран Домой».\nВключи «Открывать как\nвеб-приложение» и нажми «Добавить».",
+		[["Понятно", UI.PURPLE, settings_panel.hide]])
 
 
 func show_settings() -> void:

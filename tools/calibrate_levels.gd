@@ -1,108 +1,237 @@
-# Подбирает для каждого уровня раскладку стрелков под нужную сложность.
-# Бот жмёт случайных доступных стрелков; ищем сид, при котором он выигрывает
-# примерно в DIFFICULTIES[...].target доле игр.
-# Запуск: Godot --headless --path . -s tools/calibrate_levels.gd [-- 5 10 ...]
-# С номерами уровней пересчитывает только их, остальным оставляет прежние сиды.
+# Подбирает набор раскладок на уровень и сравнивает два способа игры без бустеров.
+# Godot --headless --path . -s tools/calibrate_levels.gd -- 4 5 ... 40
+# Добавь --report для независимой проверки без перезаписи или --refine для расширенного поиска.
 extends SceneTree
 
-const SEEDS_TO_TRY := 40
-const GAMES := 80
+const VARIANTS := 4
+const SEARCH_GAMES := 12
+const REPORT_GAMES := 32
+const MAX_CANDIDATES := 28
+
+var lane_orders: Dictionary[int, Array] = {}
 
 
 func _initialize() -> void:
-	var only := Array(OS.get_cmdline_user_args()).map(func(a): return int(a) - 1)
-	var seeds := []
+	var args := OS.get_cmdline_user_args()
+	var report := "--report" in args
+	var refine := "--refine" in args
+	var only := Array(args).filter(func(arg): return arg.is_valid_int()).map(func(arg): return int(arg) - 1)
+	var variants: Array = []
 	for index in Level.count():
-		if not only.is_empty() and not index in only:
-			seeds.append(Level.seed_for(index))
-			continue
 		var level := Level.load_map(index)
-		var best_seed := 0
-		var best_rate := -1.0
-		var tried := 0
-		var k := 0
-		# Сиды, где у кого-то меньше Level.MIN_AMMO патронов, не годятся; если таких много — ищем дальше.
-		# Трудную раскладку найти сложнее: у сложных уровней перебираем больше вариантов.
-		var to_try := SEEDS_TO_TRY * (1 + level.difficulty * 3)
-		while tried < to_try and k < to_try * 10:
-			var level_seed := 1000 + index * 100 + k
-			k += 1
-			if not ammo_ok(level, level_seed):
-				continue
-			tried += 1
-			var rate := win_rate(level, level_seed)
-			if best_rate < 0 or absf(rate - level.settings.target) < absf(best_rate - level.settings.target):
-				best_seed = level_seed
-				best_rate = rate
-		seeds.append(best_seed)
-		print("%2d %-10s seed=%d  random bot wins %d%% (target %d%%)" % [
-			index + 1, level.name, best_seed, best_rate * 100, level.settings.target * 100])
-
-	var file := FileAccess.open("res://scripts/level_seeds.gd", FileAccess.WRITE)
-	file.store_string("# Сгенерировано tools/calibrate_levels.gd — не редактируй руками.\n")
-	file.store_string("class_name LevelSeeds\n\nconst SEEDS := %s\n" % str(seeds))
+		var seeds: Array = LevelSeeds.VARIANTS[index].duplicate() if index < LevelSeeds.VARIANTS.size() else []
+		if index < 3 or report:
+			if only.is_empty() or index in only:
+				measure(level, [Level.seed_for(index)] if seeds.is_empty() else seeds)
+		elif only.is_empty() or index in only:
+			seeds = select_variants(level, refine)
+			if seeds.size() != VARIANTS:
+				push_error("Не удалось подобрать четыре раскладки для уровня %d" % (index + 1))
+				quit(1)
+				return
+		variants.append(seeds)
+	if not report:
+		var file := FileAccess.open("res://scripts/level_seeds.gd", FileAccess.WRITE)
+		if not file:
+			quit(1)
+			return
+		file.store_string("# Сгенерировано tools/calibrate_levels.gd — не редактируй руками.\n")
+		file.store_string("class_name LevelSeeds\n\nconst VARIANTS := [\n")
+		for index in variants.size():
+			var seeds: Array = variants[index]
+			file.store_string("\t%s,  # %d\n" % [str(seeds), index + 1])
+		file.store_string("]\n")
 	quit()
 
 
-func ammo_ok(level: Level, level_seed: int) -> bool:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = level_seed
-	return level.generate_shooters(rng).all(func(s): return s.ammo >= Level.MIN_AMMO)
+func select_variants(level: Level, refine: bool) -> Array:
+	var candidates: Array[Dictionary] = []
+	var layouts := {}
+	var candidate_limit := MAX_CANDIDATES * (2 if refine else 1)
+	for k in candidate_limit * 3:
+		var offset := 200 if refine else 0
+		var seed_value := Level.seed_for(level.index) if k == 0 else 10000 + level.index * 1000 + offset + k
+		var columns := columns_for(level, seed_value)
+		if columns.any(func(col): return col.any(func(s): return s.ammo < Level.MIN_AMMO)):
+			continue
+		var signature := str(columns)
+		if layouts.has(signature):
+			continue
+		layouts[signature] = true
+		var planner := rate(level, columns, true, 12 if refine else 6, 12)
+		if planner <= 0.0:
+			continue
+		var random := rate(level, columns, false, SEARCH_GAMES, 12)
+		var score: float = absf(random - level.settings.target) + (1.0 - planner) * (1.5 if refine else 0.65)
+		candidates.append({"seed": seed_value, "score": score})
+		if candidates.size() >= candidate_limit:
+			break
+	candidates.sort_custom(func(a, b): return a.score < b.score)
+	var selected := candidates.slice(0, VARIANTS).map(func(a): return a.seed)
+	print("Level %d: %s" % [level.index + 1, str(selected)])
+	return selected
 
 
-func win_rate(level: Level, level_seed: int) -> float:
+func measure(level: Level, seeds: Array) -> void:
+	var random := 0.0
+	var planner := 0.0
+	for seed_value in seeds:
+		var columns := columns_for(level, seed_value)
+		random += rate(level, columns, false, REPORT_GAMES, 881)
+		planner += rate(level, columns, true, REPORT_GAMES, 1771)
+	print("%d,%d,%d,%.1f,%.1f" % [
+		level.index + 1, level.difficulty, seeds.size(),
+		100.0 * random / seeds.size(), 100.0 * planner / seeds.size()])
+
+
+func columns_for(level: Level, seed_value: int) -> Array[Array]:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = level_seed
-	var columns := level.make_columns(rng)
-	var bot := RandomNumberGenerator.new()
-	bot.seed = 1
+	rng.seed = seed_value
+	return level.make_columns(rng)
+
+
+func rate(level: Level, columns: Array[Array], planner: bool, games: int, bot_seed: int) -> float:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = bot_seed
 	var wins := 0
-	for g in GAMES:
-		wins += int(play(level, columns, bot))
-	return float(wins) / GAMES
+	for g in games:
+		wins += int(play(level, columns, planner, rng))
+	return float(wins) / games
 
 
-# Упрощённая игра: стрелки едут по одному, каждый делает один круг.
-func play(source: Level, source_columns: Array, rng: RandomNumberGenerator) -> bool:
+# Один запуск за ход: одиночная пушка или пара. В паре выстрелы чередуются
+# по расстоянию между пушками. Обе занимают слоты, пока остался хотя бы один заряд.
+func play(source: Level, start_columns: Array[Array], planner: bool, rng: RandomNumberGenerator) -> bool:
 	var level := Level.new()
 	level.size = source.size
 	level.cells = source.cells.duplicate()
-	var columns := source_columns.map(func(c): return c.duplicate())
-	var slots := []
-	while level.blocks_left() > 0:
-		var options := []
-		for c in columns.size():
-			if not columns[c].is_empty() and partner_column(columns, c) != -2:
-				options.append(c)
-		for i in slots.size():
-			options.append(-1 - i)
-		if options.is_empty():
+	var columns := start_columns.map(func(c): return c.duplicate())
+	var slots: Array = []
+	var stalled := {}
+	var remaining := level.blocks_left()
+	while remaining > 0:
+		var choices := moves(columns, slots, stalled)
+		if choices.is_empty():
 			return false
-		var pick: int = options[rng.randi() % options.size()]
-		var riders := []
-		if pick >= 0:
-			# Связанная пара уезжает вместе: напарник делает свой круг сразу следом.
-			var other := partner_column(columns, pick)
-			riders.append(columns[pick].pop_front().duplicate())
-			if other >= 0:
-				riders.append(columns[other].pop_front().duplicate())
+		var action: Dictionary = choices[rng.randi_range(0, choices.size() - 1)]
+		if planner:
+			var best := -INF
+			for candidate: Dictionary in choices:
+				var score := move_score(level, columns, candidate) + rng.randf_range(0.0, 3.0)
+				if score > best:
+					best = score
+					action = candidate
+		var group: Array = action.group
+		var before := total_ammo(group)
+		if action.slot >= 0:
+			slots.remove_at(action.slot)
 		else:
-			riders.append(slots.pop_at(-1 - pick))
-		for s: Dictionary in riders:
-			s.ammo -= level.simulate_lap(s.color, s.ammo)
-			if s.ammo > 0:
-				if slots.size() >= Level.SLOTS:
-					return false
-				slots.append(s)
+			for col: int in action.columns:
+				columns[col].pop_front()
+		group = group.duplicate(true)
+		fire_group(level, group)
+		var ammo := total_ammo(group)
+		if ammo < before:
+			stalled.clear()
+			remaining -= before - ammo
+		elif action.slot >= 0:
+			stalled[group_key(group)] = true
+		if ammo > 0:
+			slots.append(group)
+			var occupied := 0
+			for parked: Array in slots:
+				occupied += parked.size()
+			if occupied > Level.SLOTS:
+				return false
 	return true
 
 
-# Колонка напарника переднего стрелка колонки c: -1 — напарника нет, -2 — он ещё не впереди.
-func partner_column(columns: Array, c: int) -> int:
-	var s: Dictionary = columns[c][0]
-	if not s.has("pair"):
-		return -1
-	for k in columns.size():
-		if k != c and not columns[k].is_empty() and columns[k][0].get("pair", -1) == s.pair:
-			return k
-	return -2
+func moves(columns: Array, slots: Array, stalled: Dictionary) -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	for c in columns.size():
+		if columns[c].is_empty():
+			continue
+		var s: Dictionary = columns[c][0]
+		var pair: int = s.get("pair", -1)
+		if pair < 0:
+			options.append({"group": [s], "columns": [c], "slot": -1})
+			continue
+		for other in columns.size():
+			if other != c and not columns[other].is_empty() and columns[other][0].get("pair", -1) == pair:
+				options.append({"group": [s, columns[other][0]], "columns": [c, other], "slot": -1})
+	for i in slots.size():
+		var group: Array = slots[i]
+		if not stalled.has(group_key(group)):
+			options.append({"group": group, "columns": [], "slot": i})
+		if group.size() == 2:
+			var reversed := [group[1], group[0]]
+			if not stalled.has(group_key(reversed)):
+				options.append({"group": reversed, "columns": [], "slot": i})
+	return options
+
+
+func group_key(group: Array) -> String:
+	return str(group.map(func(s): return [s.color, s.ammo, s.get("pair", -1)]))
+
+
+func move_score(level: Level, columns: Array, action: Dictionary) -> float:
+	var preview := Level.new()
+	preview.size = level.size
+	preview.cells = level.cells.duplicate()
+	var group: Array = action.group.duplicate(true)
+	var before := total_ammo(group)
+	fire_group(preview, group)
+	var after := total_ammo(group)
+	var score := float(before - after)
+	if after == 0:
+		score += 12.0 + group.size() * 4.0
+	elif action.slot < 0:
+		score -= 5.0 * group.size()
+	for c: int in action.columns:
+		if columns[c].size() > 1:
+			var next: Dictionary = columns[c][1]
+			if not next.hide or next.has("pair"):
+				score += minf(preview.simulate_lap(next.color, next.ammo), 8) * 0.35
+	return score
+
+
+func total_ammo(group: Array) -> int:
+	var ammo := 0
+	for s: Dictionary in group:
+		ammo += s.ammo
+	return ammo
+
+
+func fire_group(level: Level, group: Array) -> void:
+	if group.size() == 1:
+		var s: Dictionary = group[0]
+		s.ammo -= level.simulate_lap(s.color, s.ammo)
+		return
+	if not lane_orders.has(level.size):
+		lane_orders[level.size] = pair_lane_order(level.size)
+	for event: Vector3i in lane_orders[level.size]:
+		var s: Dictionary = group[event.z]
+		if s.ammo == 0:
+			continue
+		var cell := level.first_block(event.x, event.y)
+		if cell.x >= 0 and level.get_cell(cell.x, cell.y) == s.color:
+			level.remove(cell)
+			s.ammo -= 1
+		if group[0].ammo == 0 and group[1].ammo == 0:
+			return
+
+
+func pair_lane_order(size: int) -> Array:
+	var track := Conveyor.new()
+	var center := Game.FIELD / 2.0 + track.gap + track.road_width / 2.0
+	var side_length := 2.0 * (center - track.corner_radius) + PI / 2.0 * track.corner_radius
+	track.free()
+	var lane_width := Game.FIELD / size
+	var events: Array = []
+	for side in 4:
+		for lane in size:
+			for rider in 2:
+				events.append([side * side_length + lane * lane_width + rider * Game.SPACING,
+					Vector3i(side, lane, rider)])
+	events.sort_custom(func(a, b): return a[0] < b[0])
+	return events.map(func(event): return event[1])

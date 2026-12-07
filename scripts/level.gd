@@ -29,7 +29,7 @@ const HARD_AT := 5
 const VERY_HARD_AT := 8
 const DIFFICULTY_NAMES := ["Обычный", "Сложный", "Очень сложный"]
 const HARD_LINKS := [0, 2, 4]       # сколько пар добавить к обычному набору (см. twist())
-const HARD_HIDDEN := [0.0, 0.5, 0.8]  # не меньше такой доли скрытых
+const MAX_HIDDEN := [0.20, 0.30, 0.40]  # большая часть очереди видна для планирования
 
 const COLUMNS := 4
 
@@ -72,9 +72,9 @@ const MIN_AMMO := 10
 # min_ammo — меньше скольких патронов стрелков не делаем (см. MIN_AMMO)
 # target  — какую долю игр должен выигрывать бот, жмущий наугад (подбирается tools/calibrate_levels.gd)
 const DIFFICULTIES := [
-	{"caps": [20, 30, 40], "spread": 0.4, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.125},
-	{"caps": [25, 40, 50], "spread": 0.25, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.025},
-	{"caps": [40, 60, 80], "spread": 0.1, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.01},
+	{"caps": [20, 30, 40], "spread": 0.4, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.50},
+	{"caps": [25, 40, 50], "spread": 0.25, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.35},
+	{"caps": [40, 60, 80], "spread": 0.1, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.22},
 ]
 
 var index := 0
@@ -92,9 +92,27 @@ static func count() -> int:
 
 # Сид раскладки стрелков, подобранный калибровкой под нужную сложность.
 static func seed_for(index: int) -> int:
-	if index < LevelSeeds.SEEDS.size():
-		return LevelSeeds.SEEDS[index]
+	if index < LevelSeeds.VARIANTS.size() and not LevelSeeds.VARIANTS[index].is_empty():
+		return LevelSeeds.VARIANTS[index][0]
 	return 1000 + index
+
+
+func attempt_columns() -> Array[Array]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_for(index)
+	if index < 3:
+		# В обучении меняем расположение целых колонок, сохраняя их содержимое.
+		var shift := Progress.take_layout_variant(index, COLUMNS)
+		var columns := make_columns(rng)
+		for i in shift:
+			columns.push_back(columns.pop_front())
+		return columns
+
+	if index < LevelSeeds.VARIANTS.size():
+		var seeds: Array = LevelSeeds.VARIANTS[index]
+		if seeds.size() > 1:
+			rng.seed = seeds[Progress.take_layout_variant(index, seeds.size())]
+	return make_columns(rng)
 
 
 # 0 — обычный, 1 — сложный, 2 — очень сложный.
@@ -287,8 +305,8 @@ static func busy(waiting: Array[Vector2i], from: int, to: int) -> int:
 	return waiting.filter(func(w): return w.x < to and w.y > from).size()
 
 
-# Раскладывает стрелков по колонкам. Порядок внутри каждой колонки совпадает с порядком решения,
-# поэтому, беря стрелков в этом порядке, уровень проходится без слотов.
+# Раскладывает стрелков по колонкам, сохраняя порядок генерации внутри каждой.
+# Готовые варианты отбираются по прохождению с пятью запасными слотами.
 func make_columns(rng: RandomNumberGenerator) -> Array[Array]:
 	var list := generate_shooters(rng)
 	var twist := twist()
@@ -341,11 +359,8 @@ func twist() -> Dictionary:
 	var t: Dictionary = TWISTS[k % TWISTS.size()].duplicate()
 	if t.links > 0:
 		t.links += k / 10
-	# Сложные уровни трудны прежде всего особенностями: пары сильно связывают ходы,
-	# а скрытые не дают спланировать. Одни только запасы патронов почти не усложняли
-	# (проверено калибровкой: бот наугад всё равно выигрывал 8–17%).
 	t.links += HARD_LINKS[difficulty]
-	t.hidden = maxf(t.hidden, HARD_HIDDEN[difficulty])
+	t.hidden = minf(t.hidden, MAX_HIDDEN[difficulty])
 	return t
 
 
