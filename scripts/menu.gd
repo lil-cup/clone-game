@@ -21,6 +21,7 @@ const CURRENT_AT := 0.83  # высота текущего уровня (доля
 # Все обычные уровни одного цвета, выделяются только сложный и очень сложный (Level.CYCLE).
 const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
 const SETTINGS_COLOR := Color("17357a")
+const COUNTER_COLOR := Color("112d60")
 const SHOP_FROM := 15
 const COIN_DROPS := 15    # на сколько монеток делится награда, пока летит в счётчик
 const COIN_GAP := 0.085   # пауза между монетками в очереди, секунд
@@ -121,13 +122,13 @@ func _ready() -> void:
 		bottom_space.custom_minimum_size.y = 80
 		layout.add_child(bottom_space)
 
-	# Дорожка уходит в градиент, счётчики и кнопки рисуются поверх него.
+	# Градиент затемняет только верх дорожки. Верхняя панель рисуется отдельно.
 	var top_shade := TextureRect.new()
 	top_shade.texture = top_gradient()
 	top_shade.stretch_mode = TextureRect.STRETCH_SCALE
 	top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	top_shade.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(top_shade)
+	map.add_child(top_shade)
 
 	lives_panel = make_lives_counter()
 	add_child(lives_panel)
@@ -350,7 +351,7 @@ func draw_doodles(canvas: Control) -> void:
 func make_lives_counter() -> PanelContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.12, 0.35, 0.55)
+	style.bg_color = COUNTER_COLOR
 	style.set_corner_radius_all(32)
 	style.content_margin_left = 10
 	style.content_margin_right = 26
@@ -417,7 +418,7 @@ func _process(delta: float) -> void:
 func make_coins_counter() -> PanelContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.12, 0.35, 0.55)
+	style.bg_color = COUNTER_COLOR
 	style.set_corner_radius_all(32)
 	style.content_margin_left = 10
 	style.content_margin_right = 26
