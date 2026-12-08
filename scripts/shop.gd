@@ -1,0 +1,108 @@
+extends Control
+
+const AWNING_HEIGHT := 210.0
+const CANOPY_COLORS := [Color("6264df"), Color("54b8f1")]
+
+var heart: Control
+var life_label: Label
+var lives := 0
+
+
+func _ready() -> void:
+	resized.connect(queue_redraw)
+	var header := HBoxContainer.new()
+	header.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+	header.grow_horizontal = GROW_DIRECTION_BOTH
+	header.position.y = 42
+	header.add_theme_constant_override("separation", 14)
+	add_child(header)
+
+	var back := UI.button("Назад", Color("403f97"), close_shop, Vector2(116, 64), 26, 19)
+	header.add_child(back)
+	var lives_row := add_counter(header)
+	heart = Control.new()
+	heart.custom_minimum_size = Vector2(56, 52)
+	heart.draw.connect(draw_heart)
+	lives_row.add_child(heart)
+	life_label = UI.label("", 30)
+	life_label.custom_minimum_size.x = 86
+	lives_row.add_child(life_label)
+
+	var coins_row := add_counter(header)
+	coins_row.add_child(CoinIcon.make(49))
+	coins_row.add_child(UI.label(str(Progress.coins()), 32))
+
+	var title := UI.label("Магазин", 45)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
+	title.position.y = 124
+	title.add_theme_color_override("font_outline_color", Color("2f2c77"))
+	title.add_theme_constant_override("outline_size", 11)
+	add_child(title)
+
+	update_lives()
+	var timer := Timer.new()
+	timer.wait_time = 0.5
+	timer.autostart = true
+	timer.timeout.connect(update_lives)
+	add_child(timer)
+
+
+func add_counter(header: HBoxContainer) -> HBoxContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("252a6ad9")
+	style.set_corner_radius_all(26)
+	style.content_margin_left = 10
+	style.content_margin_right = 16
+	style.content_margin_top = 5
+	style.content_margin_bottom = 5
+	panel.add_theme_stylebox_override("panel", style)
+	header.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+	return row
+
+
+func update_lives() -> void:
+	lives = Progress.lives()
+	life_label.text = "Макс" if lives >= Progress.MAX_LIVES else Progress.format_wait(Progress.next_life_in())
+	heart.queue_redraw()
+
+
+func draw_heart() -> void:
+	UI.draw_heart(heart, heart.size / 2.0 - Vector2(0, 3), 46.0)
+	var font := UI.number_font()
+	var at := Vector2(0, heart.size.y / 2.0 + 8.0)
+	heart.draw_string_outline(font, at, str(lives), HORIZONTAL_ALIGNMENT_CENTER, 56, 27, 8, ResultScreen.OUTLINE)
+	heart.draw_string(font, at, str(lives), HORIZONTAL_ALIGNMENT_CENTER, 56, 27, Color.WHITE)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("28336d"))
+	var stripes := maxi(5, roundi(size.x / 104.0))
+	var width := size.x / stripes
+	var radius := roundi(width * 0.45)
+	for index in stripes:
+		var color: Color = CANOPY_COLORS[index % CANOPY_COLORS.size()]
+		var x := index * width
+		var hem := StyleBoxFlat.new()
+		hem.bg_color = color.darkened(0.28)
+		hem.corner_radius_bottom_left = radius
+		hem.corner_radius_bottom_right = radius
+		draw_style_box(hem, Rect2(x, 0, width + 0.5, AWNING_HEIGHT))
+		var fabric := hem.duplicate() as StyleBoxFlat
+		fabric.bg_color = color
+		draw_style_box(fabric, Rect2(x, 0, width + 0.5, AWNING_HEIGHT - 9))
+		draw_rect(Rect2(x + 2, 0, width - 3, 80), Color(1, 1, 1, 0.10))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close_shop()
+
+
+func close_shop() -> void:
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")

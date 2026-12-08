@@ -446,7 +446,7 @@ func make_coins_counter() -> PanelContainer:
 	style.bg_color = COUNTER_COLOR
 	style.set_corner_radius_all(32)
 	style.content_margin_left = 10
-	style.content_margin_right = 26
+	style.content_margin_right = 10 if completed + 1 >= SHOP_FROM else 26
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
 	panel.add_theme_stylebox_override("panel", style)
@@ -461,6 +461,11 @@ func make_coins_counter() -> PanelContainer:
 	coins_label.add_theme_color_override("font_outline_color", BACKGROUND_EDGE.darkened(0.5))
 	coins_label.add_theme_constant_override("outline_size", 10)
 	row.add_child(coins_label)
+	if completed + 1 >= SHOP_FROM:
+		var plus := UI.button("+", PLAY, show_shop, Vector2(56, 56), 40, 16)
+		plus.name = "ShopShortcut"
+		plus.accessibility_name = "Открыть магазин"
+		row.add_child(plus)
 	return panel
 
 
@@ -601,7 +606,8 @@ func draw_shop_button(button: Button) -> void:
 
 
 func show_shop() -> void:
-	show_settings_card("Магазин", "", [["Назад", UI.PURPLE, settings_panel.hide]])
+	if completed + 1 >= SHOP_FROM:
+		get_tree().change_scene_to_file("res://scenes/shop.tscn")
 
 
 # ---------- Настройки ----------
