@@ -11,14 +11,19 @@ var lives := 0
 func _ready() -> void:
 	resized.connect(queue_redraw)
 	var header := HBoxContainer.new()
-	header.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
-	header.grow_horizontal = GROW_DIRECTION_BOTH
-	header.position.y = 42
+	header.position = Vector2(110, 42)
 	header.add_theme_constant_override("separation", 14)
 	add_child(header)
 
-	var back := UI.button("Назад", Color("403f97"), close_shop, Vector2(116, 64), 26, 19)
-	header.add_child(back)
+	var back := UI.button("", Color("403f97"), close_shop, Vector2(72, 72), 26, 36)
+	back.name = "BackButton"
+	back.position = Vector2(24, 37)
+	back.accessibility_name = "Назад"
+	back.tooltip_text = "Назад"
+	back.draw.connect(draw_back_arrow.bind(back))
+	back.button_down.connect(back.queue_redraw)
+	back.button_up.connect(back.queue_redraw)
+	add_child(back)
 	var lives_row := add_counter(header)
 	heart = Control.new()
 	heart.custom_minimum_size = Vector2(56, 52)
@@ -46,6 +51,16 @@ func _ready() -> void:
 	timer.autostart = true
 	timer.timeout.connect(update_lives)
 	add_child(timer)
+
+
+func draw_back_arrow(button: Button) -> void:
+	var center := button.size / 2.0 + Vector2(0, 0 if button.button_pressed else -4)
+	var points := PackedVector2Array([
+		center + Vector2(5, -12), center + Vector2(-7, 0), center + Vector2(5, 12),
+	])
+	button.draw_polyline(points, Color.WHITE, 7.0, true)
+	for point in points:
+		button.draw_circle(point, 3.5, Color.WHITE, true, -1.0, true)
 
 
 func add_counter(header: HBoxContainer) -> HBoxContainer:

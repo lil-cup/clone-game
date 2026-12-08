@@ -462,7 +462,15 @@ func make_coins_counter() -> PanelContainer:
 	coins_label.add_theme_constant_override("outline_size", 10)
 	row.add_child(coins_label)
 	if completed + 1 >= SHOP_FROM:
-		var plus := UI.button("+", PLAY, show_shop, Vector2(56, 56), 40, 16)
+		var plus := UI.button("+", PLAY, show_shop, Vector2(46, 46), 28, 13)
+		plus.size_flags_vertical = SIZE_SHRINK_CENTER
+		for state in ["normal", "hover", "pressed"]:
+			var stylebox := plus.get_theme_stylebox(state) as StyleBoxFlat
+			stylebox.content_margin_left = 0
+			stylebox.content_margin_right = 0
+			stylebox.content_margin_top = 4 if state == "pressed" else 0
+			stylebox.content_margin_bottom = 5
+			stylebox.border_width_bottom = 2 if state == "pressed" else 5
 		plus.name = "ShopShortcut"
 		plus.accessibility_name = "Открыть магазин"
 		row.add_child(plus)
@@ -752,11 +760,44 @@ func show_ios_install() -> void:
 
 
 func show_settings() -> void:
+	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
 	show_settings_card("Настройки", "", [
 		["Фоны", Color("5381ed"), show_wallpapers],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
+		[test_caption, Color("6765b0"), show_test_settings],
 	])
+
+
+func show_test_settings() -> void:
+	var picker := SpinBox.new()
+	picker.min_value = 1
+	picker.max_value = Level.count()
+	picker.value = mini(SHOP_FROM if Progress.test_config == null else completed + 1, Level.count())
+	picker.custom_minimum_size.y = 68
+	picker.get_line_edit().add_theme_font_size_override("font_size", 32)
+	picker.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_CENTER
+	picker.get_line_edit().accessibility_name = "Стартовый уровень"
+
+	var actions := [["Применить", UI.GREEN, apply_test_level.bind(picker)]]
+	if Progress.test_config != null:
+		actions.append(["Выйти из теста", Color("cf6659"), stop_test_level])
+	actions.append(["Назад", UI.PURPLE, show_settings])
+	show_settings_card("Тестовый режим", "С какого уровня начать?", actions)
+	settings_buttons.add_child(picker)
+	settings_buttons.move_child(picker, 0)
+	picker.get_line_edit().text_submitted.connect(func(_value: String): apply_test_level(picker))
+
+
+func apply_test_level(picker: SpinBox) -> void:
+	picker.apply()
+	Progress.start_test(int(picker.value))
+	get_tree().reload_current_scene()
+
+
+func stop_test_level() -> void:
+	Progress.stop_test()
+	get_tree().reload_current_scene()
 
 
 func confirm_reset() -> void:

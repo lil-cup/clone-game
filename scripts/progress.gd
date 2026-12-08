@@ -18,6 +18,8 @@ const LIFE_PRICE := 800        # жизнь можно купить за мон�
 const BOOSTER_PRICE := 400     # любой бустер тоже
 const BOOSTER_GIFT_AMOUNT := 3
 
+static var test_config: ConfigFile
+
 
 # Сколько уровней пройдено. Он же — номер (с нуля) единственного открытого уровня.
 static func completed() -> int:
@@ -156,6 +158,18 @@ static func now() -> int:
 	return int(Time.get_unix_time_from_system())
 
 
+# Тестовая сессия живёт в памяти и использует обычные правила прогресса.
+static func start_test(level: int) -> void:
+	var wallpaper := read("menu_wallpaper")
+	test_config = ConfigFile.new()
+	test_config.set_value("progress", "completed", level - 1)
+	test_config.set_value("progress", "menu_wallpaper", wallpaper)
+
+
+static func stop_test() -> void:
+	test_config = null
+
+
 static func reset() -> void:
 	write("completed", 0)
 
@@ -171,6 +185,8 @@ static func write(key: String, value: int) -> void:
 
 
 static func save_config(cfg: ConfigFile) -> void:
+	if test_config != null:
+		return
 	if OS.has_feature("web"):
 		var revision := int(cfg.get_value("save", REVISION_KEY, 0))
 		cfg.set_value("save", REVISION_KEY, revision + 1)
@@ -180,6 +196,8 @@ static func save_config(cfg: ConfigFile) -> void:
 
 
 static func load_config() -> ConfigFile:
+	if test_config != null:
+		return test_config
 	var disk := ConfigFile.new()
 	if disk.load(PATH) != OK:
 		disk.clear()
