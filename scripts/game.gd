@@ -1,6 +1,8 @@
 class_name Game
 extends Node3D
 
+const Wallpaper := preload("res://scripts/wallpaper.gd")
+
 const MAX_ON_BELT := 5
 const FIELD := 18.0          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
 const SPEED := 14.0          # единиц мира в секунду
@@ -86,6 +88,7 @@ func _ready() -> void:
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
 	make_board_visuals()
+	make_wallpaper()
 	make_hud()
 	make_sounds()
 
@@ -755,6 +758,18 @@ func screen_to_world(screen: Vector2) -> Vector3:
 
 
 # ---------- Интерфейс ----------
+
+func make_wallpaper() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	var backdrop := Wallpaper.new()
+	backdrop.muted = true
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.apply(Wallpaper.current_id())
+	layer.add_child(backdrop)
+
 
 func make_hud() -> void:
 	hud = CanvasLayer.new()

@@ -3,13 +3,8 @@ extends Control
 # Главный экран: дорожка уровней без прокрутки. Видно только текущий уровень
 # и пару следующих — назад отмотать и заглянуть далеко вперёд нельзя.
 
-# Фон — яркий синий градиент от центра к краям, поверх бледные значки.
-const BACKGROUND_TOP := Color("1321b5")
-const BACKGROUND_CENTER := Color("0dc8f6")
-const BACKGROUND_MIDDLE := Color("0798f0")
+const Wallpaper := preload("res://scripts/wallpaper.gd")
 const BACKGROUND_EDGE := Color("095bd7")
-const DOODLE := Color(1, 1, 1, 0.09)
-const DOODLE_STEP := 170.0
 const PATH := Color("ffc93a")
 const PATH_EDGE := Color("b8720f")
 const PLAY := Color("ffbe2e")
@@ -28,6 +23,12 @@ const COIN_GAP := 0.085   # пауза между монетками в очер
 
 var completed := 0
 var map: Control
+var wallpaper := 1
+var background: Wallpaper
+var top_shade: TextureRect
+var wallpaper_pending := 1
+var wallpaper_grid: GridContainer
+var wallpaper_confirm: Button
 var buttons: Array[HexButton] = []
 var badge: PanelContainer
 var coins_shown := 0
@@ -57,17 +58,12 @@ func _ready() -> void:
 	var new_coins := Progress.take_coins_to_show()
 	coins_shown = Progress.coins() - new_coins
 
-	var background := TextureRect.new()
-	background.texture = radial_gradient()
-	background.stretch_mode = TextureRect.STRETCH_SCALE
-	background.set_anchors_preset(PRESET_FULL_RECT)
+	wallpaper = Wallpaper.current_id()
+	background = Wallpaper.new()
+	background.mouse_filter = MOUSE_FILTER_IGNORE
+	background.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	background.apply(wallpaper)
 	add_child(background)
-
-	var doodles := Control.new()
-	doodles.set_anchors_preset(PRESET_FULL_RECT)
-	doodles.mouse_filter = MOUSE_FILTER_IGNORE
-	doodles.draw.connect(func(): draw_doodles(doodles))
-	add_child(doodles)
 
 	var layout := VBoxContainer.new()
 	layout.set_anchors_preset(PRESET_FULL_RECT)
@@ -123,7 +119,7 @@ func _ready() -> void:
 		layout.add_child(bottom_space)
 
 	# Градиент затемняет только верх дорожки. Верхняя панель рисуется отдельно.
-	var top_shade := TextureRect.new()
+	top_shade = TextureRect.new()
 	top_shade.texture = top_gradient()
 	top_shade.stretch_mode = TextureRect.STRETCH_SCALE
 	top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -198,25 +194,91 @@ func difficulty_of(i: int) -> int:
 	return Level.difficulty_of(i)
 
 
-func radial_gradient() -> GradientTexture2D:
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	gradient.colors = PackedColorArray([BACKGROUND_CENTER, BACKGROUND_MIDDLE, BACKGROUND_EDGE])
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.49)
-	texture.fill_to = Vector2(1.15, 0.5)
-	texture.width = 256
-	texture.height = 256
-	return texture
+func show_wallpapers() -> void:
+	wallpaper_pending = wallpaper
+	show_settings_card("Фоны", "", [
+		["Подтвердить", UI.GREEN, confirm_wallpaper],
+		["Назад", UI.PURPLE, show_settings],
+	])
+	wallpaper_confirm = settings_buttons.get_child(0) as Button
+	for child in wallpaper_grid.get_children():
+		wallpaper_grid.remove_child(child)
+		child.queue_free()
+	for index in Wallpaper.THEMES.size():
+		wallpaper_grid.add_child(make_wallpaper_preview(index + 1))
+	wallpaper_grid.show()
+	update_wallpaper_selection()
+
+
+func make_wallpaper_preview(id: int) -> Button:
+	var tile := UI.button("", UI.PURPLE, preview_wallpaper.bind(id), Vector2(228, 144))
+	tile.accessibility_name = Wallpaper.THEMES[id - 1].name
+	var swatch := Wallpaper.new()
+	swatch.mouse_filter = MOUSE_FILTER_IGNORE
+	swatch.position = Vector2(5, 5)
+	swatch.size = Vector2(218, 102)
+	swatch.clip_contents = true
+	swatch.apply(id)
+	tile.add_child(swatch)
+	var caption := UI.label(Wallpaper.THEMES[id - 1].name, 20)
+	caption.mouse_filter = MOUSE_FILTER_IGNORE
+	caption.position = Vector2(5, 108)
+	caption.size = Vector2(218, 30)
+	caption.clip_text = true
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tile.add_child(caption)
+	var check := Control.new()
+	check.position = Vector2(192, 72)
+	check.mouse_filter = MOUSE_FILTER_IGNORE
+	check.draw.connect(func():
+		check.draw_circle(Vector2(15, 15), 15, ResultScreen.OUTLINE, true, -1.0, true)
+		check.draw_circle(Vector2(15, 15), 12, Color("7ae3bc"), true, -1.0, true)
+		check.draw_polyline(PackedVector2Array([Vector2(9, 15), Vector2(13, 19), Vector2(21, 11)]),
+			Color("163d39"), 3, true))
+	tile.add_child(check)
+	return tile
+
+
+func preview_wallpaper(id: int) -> void:
+	wallpaper_pending = id
+	update_wallpaper_selection()
+
+
+func update_wallpaper_selection() -> void:
+	wallpaper_confirm.disabled = wallpaper_pending == wallpaper
+	for index in wallpaper_grid.get_child_count():
+		var id := index + 1
+		var tile := wallpaper_grid.get_child(index) as Button
+		var caption := tile.get_child(1) as Label
+		var check := tile.get_child(2) as Control
+		check.visible = id == wallpaper
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("25213d")
+		style.border_color = Color("7ae3bc") if id == wallpaper else Color("4b4778")
+		if id == wallpaper_pending:
+			style.border_color = Color("ffce59")
+		style.set_border_width_all(4)
+		style.set_corner_radius_all(10)
+		for state in ["normal", "hover", "pressed"]:
+			tile.add_theme_stylebox_override(state, style)
+		var status := " · Активный" if id == wallpaper else (" · Выбран" if id == wallpaper_pending else "")
+		tile.accessibility_name = caption.text + status
+		caption.add_theme_color_override("font_color", Color("ffce59") if id == wallpaper_pending else Color.WHITE)
+
+
+func confirm_wallpaper() -> void:
+	wallpaper = wallpaper_pending
+	Progress.write(Wallpaper.KEY, wallpaper)
+	background.apply(wallpaper)
+	top_shade.texture = top_gradient()
+	settings_panel.hide()
 
 
 func top_gradient() -> GradientTexture2D:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.11, 0.34])
-	gradient.colors = PackedColorArray([BACKGROUND_TOP,
-		Color(BACKGROUND_TOP, 0.65), Color(BACKGROUND_TOP, 0.0)])
+	var top: Color = Wallpaper.THEMES[wallpaper - 1].top
+	gradient.colors = PackedColorArray([top, Color(top, 0.65), Color(top, 0.0)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill_to = Vector2(0, 1)
@@ -305,44 +367,6 @@ func draw_path() -> void:
 		var alpha := 1.0 - 0.25 * k
 		map.draw_line(from, to, Color(PATH_EDGE, alpha), 30)
 		map.draw_line(from, to, Color(PATH, alpha), 18)
-
-
-# Бледные значки по фону: рожицы, звёздочки, кубики, колечки. Раскладка одна и та же
-# при каждом запуске, но без ровной сетки.
-func draw_doodles(canvas: Control) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var cols := ceili(canvas.size.x / DOODLE_STEP) + 1
-	var rows := ceili(canvas.size.y / DOODLE_STEP) + 1
-	for row in rows:
-		for col in cols:
-			var shift := DOODLE_STEP / 2.0 if row % 2 else 0.0
-			var c := Vector2(col * DOODLE_STEP + shift, row * DOODLE_STEP)
-			c += Vector2(rng.randf_range(-30, 30), rng.randf_range(-30, 30))
-			var r := rng.randf_range(24, 36)
-			var turn := rng.randf_range(-0.5, 0.5)
-			match (row * 3 + col) % 4:
-				0:
-					canvas.draw_arc(c, r, 0, TAU, 28, DOODLE, 5, true)
-					for side in [-1, 1]:
-						canvas.draw_circle(c + Vector2(side * r * 0.35, -r * 0.15).rotated(turn), r * 0.12, DOODLE, true, -1.0, true)
-					canvas.draw_arc(c, r * 0.55, 0.3 + turn, PI - 0.3 + turn, 12, DOODLE, 5, true)
-				1:
-					var star := PackedVector2Array()
-					for k in 11:
-						var rr := r if k % 2 == 0 else r * 0.45
-						star.append(c + Vector2.from_angle(turn - PI / 2.0 + PI * k / 5.0) * rr)
-					canvas.draw_polyline(star, DOODLE, 5, true)
-				2:
-					var hex := PackedVector2Array()
-					for k in 7:
-						hex.append(c + Vector2.from_angle(turn - PI / 2.0 + TAU * k / 6.0) * r)
-					canvas.draw_polyline(hex, DOODLE, 5, true)
-					for k in [1, 3, 5]:
-						canvas.draw_line(c, hex[k], DOODLE, 5, true)
-				_:
-					canvas.draw_arc(c, r * 0.8, 0, TAU, 24, DOODLE, 5, true)
-					canvas.draw_arc(c, r * 0.35, 0, TAU, 16, DOODLE, 5, true)
 
 
 # ---------- Жизни ----------
@@ -630,12 +654,37 @@ func make_settings_panel() -> void:
 	box.add_child(settings_text)
 	settings_coins = VBoxContainer.new()
 	box.add_child(settings_coins)
+	wallpaper_grid = GridContainer.new()
+	wallpaper_grid.columns = 2
+	wallpaper_grid.size_flags_horizontal = SIZE_SHRINK_CENTER
+	wallpaper_grid.add_theme_constant_override("h_separation", 12)
+	wallpaper_grid.add_theme_constant_override("v_separation", 12)
+	wallpaper_grid.hide()
+	box.add_child(wallpaper_grid)
 	settings_buttons = VBoxContainer.new()
 	settings_buttons.add_theme_constant_override("separation", 14)
 	box.add_child(settings_buttons)
 
 
+func make_settings_action(caption: String, color: Color, action: Callable) -> Button:
+	var button := UI.button(caption, color, action)
+	button.add_theme_color_override("font_outline_color", color.darkened(0.52))
+	button.add_theme_constant_override("outline_size", 5)
+	button.draw.connect(func():
+		if button.disabled:
+			return
+		var inset := 4.0 if button.button_pressed else 0.0
+		var light := Color(1.0, 0.97, 0.95, 0.55)
+		button.draw_arc(Vector2(24, 24 + inset), 13, -2.80, -1.62, 12, light, 3, true)
+		button.draw_line(Vector2(24, 11 + inset), Vector2(48, 11 + inset),
+			Color(light, 0.27), 3, true))
+	button.button_down.connect(button.queue_redraw)
+	button.button_up.connect(button.queue_redraw)
+	return button
+
+
 func show_settings_card(title: String, text: String, actions: Array) -> void:
+	wallpaper_grid.hide()
 	settings_title.text = title
 	# Текст с ценой («@» — монетка) собирается из подписей и монеток, обычный — одной подписью.
 	for row in settings_coins.get_children():
@@ -647,9 +696,10 @@ func show_settings_card(title: String, text: String, actions: Array) -> void:
 	if with_coins:
 		settings_coins.add_child(UI.coin_text(text, 30, func(t: String) -> Label: return UI.label(t, 30)))
 	for b in settings_buttons.get_children():
+		settings_buttons.remove_child(b)
 		b.queue_free()
 	for a in actions:
-		var b := UI.button(a[0], a[1], a[2])
+		var b := make_settings_action(a[0], a[1], a[2])
 		if "@" in a[0]:
 			UI.put_price(b, a[0])
 		settings_buttons.add_child(b)
@@ -696,7 +746,8 @@ func show_ios_install() -> void:
 
 func show_settings() -> void:
 	show_settings_card("Настройки", "", [
-		["Сбросить прогресс", UI.ORANGE, confirm_reset],
+		["Фоны", Color("5381ed"), show_wallpapers],
+		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 	])
 
