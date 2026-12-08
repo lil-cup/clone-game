@@ -17,7 +17,7 @@ const NODE_SIZE := 150.0
 const CURRENT_SIZE := 190.0
 const STEP := 210.0       # расстояние между уровнями по вертикали
 const AHEAD := 3          # сколько следующих уровней видно
-const CURRENT_AT := 0.78  # высота текущего уровня (доля высоты дорожки сверху)
+const CURRENT_AT := 0.83  # высота текущего уровня (доля высоты дорожки сверху)
 # Все обычные уровни одного цвета, выделяются только сложный и очень сложный (Level.CYCLE).
 const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
 const SETTINGS_COLOR := Color("17357a")
@@ -91,10 +91,7 @@ func _ready() -> void:
 			badge = make_badge(Level.DIFFICULTY_NAMES[difficulty], DIFFICULTY_COLORS[difficulty])
 			map.add_child(badge)
 
-		var play := UI.button("Играть", PLAY, start.bind(completed), Vector2(400, 124), 64, 34)
-		play.add_theme_color_override("font_outline_color", PLAY.darkened(0.6))
-		play.add_theme_constant_override("outline_size", 16)
-		play.add_theme_constant_override("shadow_offset_y", 0)
+		var play := make_play_button()
 		play.size_flags_horizontal = SIZE_SHRINK_CENTER
 		layout.add_child(padded(play, 12, 12))
 		# Самый первый запуск: рука подсказывает, куда жать.
@@ -121,7 +118,7 @@ func _ready() -> void:
 			install_offer_pending = completed == 1 and Progress.read("install_offer_shown") == 0
 	if completed < Level.count():
 		var bottom_space := Control.new()
-		bottom_space.custom_minimum_size.y = 52
+		bottom_space.custom_minimum_size.y = 80
 		layout.add_child(bottom_space)
 
 	# Дорожка уходит в градиент, счётчики и кнопки рисуются поверх него.
@@ -159,6 +156,41 @@ func _ready() -> void:
 	layout_levels()
 	if new_coins > 0:
 		drop_coins(new_coins)
+
+
+func make_play_button() -> Button:
+	var button := UI.button("Играть", PLAY, start.bind(completed), Vector2(400, 124), 60, 34)
+	button.add_theme_color_override("font_outline_color", Color("65341e"))
+	button.add_theme_constant_override("outline_size", 12)
+	button.add_theme_constant_override("shadow_offset_y", 0)
+	button.add_theme_stylebox_override("normal", play_button_style(PLAY, false))
+	button.add_theme_stylebox_override("hover", play_button_style(PLAY.lightened(0.10), false))
+	button.add_theme_stylebox_override("pressed", play_button_style(PLAY.darkened(0.07), true))
+	button.draw.connect(draw_play_gloss.bind(button))
+	button.button_down.connect(button.queue_redraw)
+	button.button_up.connect(button.queue_redraw)
+	return button
+
+
+func play_button_style(color: Color, pressed: bool) -> StyleBoxFlat:
+	var style := UI.button_style(color, pressed, 34)
+	style.border_color = Color("a96320")
+	style.border_width_left = 3
+	style.border_width_right = 3
+	style.border_width_top = 3
+	style.border_width_bottom = 5 if pressed else 13
+	style.shadow_color = Color(0.06, 0.12, 0.31, 0.26)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 3)
+	return style
+
+
+func draw_play_gloss(button: Button) -> void:
+	var lift := 5.0 if button.button_pressed else 0.0
+	var gleam := Color(1.0, 0.97, 0.79, 0.76)
+	button.draw_arc(Vector2(33, 33 + lift), 21, -2.94, -1.58, 18, gleam, 4, true)
+	button.draw_line(Vector2(34, 12 + lift), Vector2(77, 12 + lift),
+		Color(gleam, 0.46), 4, true)
 
 
 func difficulty_of(i: int) -> int:
@@ -462,109 +494,84 @@ func coin_arrived(coin: CoinIcon, value: int) -> void:
 
 func make_shop_button() -> Button:
 	var locked := completed + 1 < SHOP_FROM
-	var button := UI.button("", UI.PURPLE, show_shop, Vector2(208, 208))
+	var button := UI.button("", UI.PURPLE, show_shop, Vector2(154, 154))
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	button.disabled = locked
-	button.mouse_entered.connect(button.queue_redraw)
-	button.mouse_exited.connect(button.queue_redraw)
-	button.focus_entered.connect(button.queue_redraw)
-	button.focus_exited.connect(button.queue_redraw)
-	button.button_down.connect(button.queue_redraw)
-	button.button_up.connect(button.queue_redraw)
-	button.draw.connect(func():
-		var highlighted := not locked and (button.is_hovered() or button.has_focus())
-		draw_shop(button, locked, highlighted))
-	button.position = lives_panel.position + Vector2(0, lives_panel.get_combined_minimum_size().y + 22)
-	button.tooltip_text = "Магазин с 15-го уровня" if locked else "Магазин"
+	var lives_size := lives_panel.get_combined_minimum_size()
+	button.position = lives_panel.position + Vector2((lives_size.x - button.custom_minimum_size.x) / 2.0,
+		lives_size.y + 52)
+	button.tooltip_text = "Магазин закрыт" if locked else "Магазин"
 	button.accessibility_name = button.tooltip_text
 
+	for changed in [button.mouse_entered, button.mouse_exited, button.focus_entered,
+			button.focus_exited, button.button_down, button.button_up]:
+		changed.connect(button.queue_redraw)
+	button.draw.connect(draw_shop_button.bind(button))
+
+	# Убираем прозрачные поля, чтобы относительно круга центрировался рисунок.
+	var texture := preload("res://assets/shop.png")
+	var scale_factor := texture.get_width() / 1254.0
+	var art := AtlasTexture.new()
+	art.atlas = texture
+	art.region = Rect2(Vector2(178, 101) * scale_factor, Vector2(892, 1074) * scale_factor)
+	var icon := TextureRect.new()
+	icon.texture = art
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size = Vector2(118, 118)
+	var icon_rest := Vector2(77, 77) - icon.size / 2.0
+	icon.position = icon_rest
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	var colors := ShaderMaterial.new()
+	colors.shader = preload("res://assets/shop_color.gdshader")
+	colors.set_shader_parameter("locked", locked)
+	icon.material = colors
+	button.add_child(icon)
+	button.button_down.connect(func(): icon.position = icon_rest + Vector2(0, 3))
+	button.button_up.connect(func(): icon.position = icon_rest)
 	if locked:
 		var caption := HBoxContainer.new()
-		caption.position = Vector2(0, 84)
-		caption.size = Vector2(208, 40)
+		caption.position = Vector2(0, 60)
+		caption.size = Vector2(154, 34)
 		caption.alignment = BoxContainer.ALIGNMENT_CENTER
-		caption.add_theme_constant_override("separation", 7)
+		caption.add_theme_constant_override("separation", 6)
 		caption.mouse_filter = MOUSE_FILTER_IGNORE
 		button.add_child(caption)
 
 		var lock_slot := Control.new()
-		lock_slot.custom_minimum_size = Vector2(27, 40)
+		lock_slot.custom_minimum_size = Vector2(22, 34)
 		lock_slot.mouse_filter = MOUSE_FILTER_IGNORE
 		caption.add_child(lock_slot)
 		var lock := Control.new()
-		lock.position = Vector2(13.5, 20)
-		lock.scale = Vector2.ONE * 0.60
+		lock.position = Vector2(11, 17)
+		lock.scale = Vector2.ONE * 0.48
 		lock.mouse_filter = MOUSE_FILTER_IGNORE
 		lock.draw.connect(BoosterBar.draw_lock.bind(lock))
 		lock_slot.add_child(lock)
 
-		var level_label := UI.label("Ур. %d" % SHOP_FROM, 25)
+		var level_label := UI.label("Ур. %d" % SHOP_FROM, 21)
 		level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		level_label.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
-		level_label.add_theme_constant_override("outline_size", 8)
+		level_label.add_theme_constant_override("outline_size", 7)
 		level_label.mouse_filter = MOUSE_FILTER_IGNORE
 		caption.add_child(level_label)
 	return button
 
 
-func draw_shop(canvas: Button, locked: bool, highlighted: bool) -> void:
+func draw_shop_button(button: Button) -> void:
 	var ink := ResultScreen.OUTLINE
-	var ring := Color("878993") if locked else Color("bcaaff")
-	var inset := Color("555761") if locked else Color("474394")
-	if highlighted:
-		ring = ring.lightened(0.18)
-		inset = inset.lightened(0.12)
-	var center := Vector2(104, 115)
-	canvas.draw_circle(center + Vector2(0, 9), 83, ink, true, -1.0, true)
-	canvas.draw_circle(center, 83, ink, true, -1.0, true)
-	canvas.draw_circle(center, 78, ring, true, -1.0, true)
-	canvas.draw_circle(center, 69, inset.darkened(0.25), true, -1.0, true)
-	canvas.draw_circle(center + Vector2(0, 2), 64, inset, true, -1.0, true)
-	canvas.draw_arc(center, 75, -2.85, -1.75, 18, ring.lightened(0.32), 3, true)
-
-	# Крыша приподнята над ободком, боковая стенка и карниз дают витрине глубину.
-	var rise := 3.0 if canvas.button_pressed else 0.0
-	canvas.draw_set_transform(Vector2(102, 110 + rise), 0.0, Vector2.ONE * 2.9)
-	var plaster := Color("9b9ba0") if locked else Color("ffe4bc")
-	var side := PackedVector2Array([Vector2(19, -10), Vector2(33, -17), Vector2(33, 18), Vector2(19, 28)])
-	UI.smooth_polygon(canvas, side, ink, 3.5)
-	var side_face := PackedVector2Array([Vector2(22, -9), Vector2(31, -14), Vector2(31, 17), Vector2(22, 23)])
-	UI.smooth_polygon(canvas, side_face, plaster.darkened(0.35), 1.0)
-
-	var wall := StyleBoxFlat.new()
-	wall.bg_color = plaster
-	wall.border_color = ink
-	wall.set_border_width_all(2)
-	wall.set_corner_radius_all(3)
-	canvas.draw_style_box(wall, Rect2(-28, -11, 51, 40))
-	var glass := Color("666971") if locked else Color("389bbd")
-	canvas.draw_rect(Rect2(-22, 4, 20, 15), ink)
-	canvas.draw_rect(Rect2(-20, 6, 16, 11), glass)
-	canvas.draw_line(Vector2(-17, 15), Vector2(-9, 7), Color(1, 1, 1, 0.48), 1.5, true)
-	canvas.draw_rect(Rect2(4, 4, 13, 24), ink)
-	canvas.draw_rect(Rect2(6, 6, 9, 20), glass.darkened(0.25))
-	canvas.draw_circle(Vector2(13, 18), 1, plaster, true, -1.0, true)
-	canvas.draw_line(Vector2(-27, 26), Vector2(20, 26), plaster.lightened(0.25), 2, true)
-
-	var roof := PackedVector2Array([Vector2(-24, -23), Vector2(-14, -33), Vector2(27, -33),
-		Vector2(35, -19), Vector2(27, -7), Vector2(-32, -7)])
-	UI.smooth_polygon(canvas, roof, ink, 5)
-	var stripe_dark := Color("777781") if locked else Color("bb4377")
-	var stripe_light := Color("bcbcc2") if locked else Color("fff3d7")
-	var roof_side := PackedVector2Array([Vector2(16, -24), Vector2(27, -32), Vector2(34, -19), Vector2(25, -8)])
-	UI.smooth_polygon(canvas, roof_side, stripe_dark.darkened(0.28), 1.5)
-	for i in 4:
-		var x := -32.0 + i * 14.0
-		var top := -23.0 + i * 10.0
-		var color := stripe_dark if i % 2 == 0 else stripe_light
-		var stripe := PackedVector2Array([Vector2(top, -23), Vector2(top + 10, -23),
-			Vector2(x + 14, -7), Vector2(x, -7)])
-		canvas.draw_colored_polygon(stripe, color)
-		canvas.draw_circle(Vector2(x + 7, -7), 7, color.darkened(0.13), true, -1.0, true)
-		canvas.draw_arc(Vector2(x + 7, -7), 5, -2.55, -1.3, 8, color.lightened(0.35), 1.4, true)
-	canvas.draw_line(Vector2(-15, -31), Vector2(25, -31), stripe_dark.lightened(0.27), 2, true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	var center := Vector2(77, 80)
+	var rim := Color("a4a4b0") if button.disabled else Color("78abf7")
+	var inset := Color("3b3b48") if button.disabled else SETTINGS_COLOR
+	if not button.disabled and (button.is_hovered() or button.has_focus()):
+		rim = rim.lightened(0.18)
+		inset = inset.lightened(0.15)
+	button.draw_circle(center + Vector2(0, 5), 64, ink, true, -1.0, true)
+	button.draw_circle(center, 64, ink, true, -1.0, true)
+	button.draw_circle(center, 60, rim, true, -1.0, true)
+	button.draw_circle(center, 52, inset, true, -1.0, true)
+	button.draw_arc(center, 57, -2.95, -1.92, 12, rim.lightened(0.4), 2.5, true)
 
 
 func show_shop() -> void:
