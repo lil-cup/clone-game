@@ -13,7 +13,9 @@ const THEMES := [
 
 var theme_id := 1
 var muted := false
+var portrait_only := false
 var illustration: Texture2D
+var illustration_path := ""
 
 
 static func current_id() -> int:
@@ -26,9 +28,22 @@ static func current_id() -> int:
 	return 1
 
 
+func _ready() -> void:
+	resized.connect(update_illustration)
+	update_illustration()
+
+
 func apply(id: int) -> void:
 	theme_id = id
-	illustration = load("res://assets/wallpapers/%s.webp" % THEMES[id - 1].image)
+	update_illustration()
+
+
+func update_illustration() -> void:
+	var suffix := "-wide" if not portrait_only and size.x > size.y else ""
+	var path := "res://assets/wallpapers/%s%s.webp" % [THEMES[theme_id - 1].image, suffix]
+	if path != illustration_path:
+		illustration = load(path)
+		illustration_path = path
 	queue_redraw()
 
 

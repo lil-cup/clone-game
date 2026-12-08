@@ -214,6 +214,7 @@ func make_wallpaper_preview(id: int) -> Button:
 	var tile := UI.button("", UI.PURPLE, preview_wallpaper.bind(id), Vector2(228, 144))
 	tile.accessibility_name = Wallpaper.THEMES[id - 1].name
 	var swatch := Wallpaper.new()
+	swatch.portrait_only = true
 	swatch.mouse_filter = MOUSE_FILTER_IGNORE
 	swatch.position = Vector2(5, 5)
 	swatch.size = Vector2(218, 102)
