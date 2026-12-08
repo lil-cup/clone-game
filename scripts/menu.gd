@@ -519,7 +519,7 @@ func make_shop_button() -> Button:
 	icon.texture = art
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.size = Vector2(118, 118)
+	icon.size = Vector2(124, 124)
 	var icon_rest := Vector2(77, 77) - icon.size / 2.0
 	icon.position = icon_rest
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
