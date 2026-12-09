@@ -779,7 +779,7 @@ func make_hud() -> void:
 	var header := VBoxContainer.new()
 	header.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	header.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var top_inset := UI.web_safe_vertical(get_viewport(), "top")
+	var top_inset := UI.web_safe_vertical(get_viewport(), "top") + UI.ios_pwa_header_spacing()
 	header.position.y = 14 + top_inset
 	header.add_theme_constant_override("separation", 0)
 	hud.add_child(header)

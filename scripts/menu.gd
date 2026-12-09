@@ -141,6 +141,10 @@ func _ready() -> void:
 	var settings_button := make_settings_button()
 	settings_button.z_index = 1
 	add_child(settings_button)
+	var header_spacing := UI.ios_pwa_header_spacing()
+	lives_panel.position.y += header_spacing
+	coins_panel.position.y += header_spacing
+	settings_button.position.y += header_spacing
 	make_settings_panel()
 	update_install_button()
 	coin_sound = AudioStreamPlayer.new()
