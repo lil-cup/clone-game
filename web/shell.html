@@ -129,6 +129,13 @@ body {
 }
 
 @media (orientation: portrait) {
+	.ios-installed.splash-loading {
+		background: #078bc8 url("splash-mobile.webp") center top no-repeat;
+		background-size: max(100vw, calc(var(--splash-screen-height, 100lvh) * 760 / 1482)) auto;
+	}
+	.ios-installed.splash-loading body {
+		background: transparent;
+	}
 	.ios-installed #status {
 		background: transparent;
 		transition: none;
@@ -142,7 +149,7 @@ body {
 		top: calc(-1 * env(safe-area-inset-top, 0px));
 		left: 0;
 		width: 100%;
-		height: calc(100% + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+		height: max(100%, var(--splash-screen-height, 100lvh));
 		object-fit: cover;
 		object-position: center top;
 		pointer-events: none;
@@ -184,7 +191,8 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 const root = document.documentElement;
 const themeColor = document.getElementById('game-theme-color');
 if (isIOS && (navigator.standalone || installedDisplay.matches)) {
-	root.classList.add('ios-installed');
+	root.classList.add('ios-installed', 'splash-loading');
+	root.style.setProperty('--splash-screen-height', Math.max(screen.width, screen.height) + 'px');
 	const artwork = document.getElementById('status-art');
 	artwork.src = artwork.dataset.src;
 }
@@ -268,6 +276,7 @@ window.gameInstall = {
 			if (root.classList.contains('ios-installed') && matchMedia('(orientation: portrait)').matches) {
 				setTimeout(() => {
 					statusOverlay.remove();
+					root.classList.remove('splash-loading');
 					loadingBackdrop = false;
 					updateBackdropEdges();
 				}, 600);
@@ -277,6 +286,7 @@ window.gameInstall = {
 				statusOverlay.style.opacity = '0';
 				setTimeout(() => {
 					statusOverlay.remove();
+					root.classList.remove('splash-loading');
 					loadingBackdrop = false;
 					updateBackdropEdges();
 				}, 400);
