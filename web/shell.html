@@ -125,21 +125,17 @@ body {
 	}
 }
 @media (orientation: portrait) {
-	.ios-installed:not(.game-ready) {
-		background: #078bc8;
-	}
-	.ios-installed:not(.game-ready) body {
-		background: transparent;
-	}
 	.ios-installed #status {
-		background: var(--splash-image) center top / cover no-repeat #4e851d;
+		--splash-bottom-bleed: env(safe-area-inset-bottom, 0px);
+		bottom: calc(-1 * var(--splash-bottom-bleed));
+		background: var(--splash-image) center top / cover no-repeat;
 	}
 	.ios-installed #status::before {
 		display: none;
 	}
 	.ios-installed #status-progress {
 		position: absolute;
-		bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+		bottom: calc(var(--splash-bottom-bleed) + env(safe-area-inset-bottom, 0px) + 22px);
 	}
 }
 
@@ -173,7 +169,6 @@ const root = document.documentElement;
 const themeColor = document.getElementById('game-theme-color');
 if (isIOS && (navigator.standalone || installedDisplay.matches)) {
 	root.classList.add('ios-installed');
-	themeColor.removeAttribute('content');
 }
 let gameEdgeColors = null;
 let loadingBackdrop = true;
@@ -182,7 +177,6 @@ function updateBackdropEdges() {
 	if (loadingBackdrop || !gameEdgeColors) return;
 	const [top, bottom] = gameEdgeColors;
 	themeColor.content = top;
-	root.classList.add('game-ready');
 	root.style.backgroundColor = top;
 	document.body.style.backgroundColor = bottom;
 }
