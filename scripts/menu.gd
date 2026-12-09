@@ -26,6 +26,7 @@ var map: Control
 var wallpaper := Wallpaper.CLASSIC
 var background: Wallpaper
 var top_shade: TextureRect
+var header_top_inset := 0.0
 var daily_rewards: Control
 var wallpaper_pending := Wallpaper.CLASSIC
 var wallpaper_grid: GridContainer
@@ -125,6 +126,8 @@ func _ready() -> void:
 	top_shade.stretch_mode = TextureRect.STRETCH_SCALE
 	top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	top_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	# В PWA верхняя кромка iOS может размывать содержимое рядом со строкой состояния.
+	header_top_inset = 44.0 if is_standalone_web_app() else 0.0
 	map.add_child(top_shade)
 
 	lives_panel = make_lives_counter()
@@ -284,6 +287,14 @@ func confirm_wallpaper() -> void:
 	settings_panel.hide()
 
 
+func is_standalone_web_app() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	return JavaScriptBridge.eval(
+		"navigator.standalone === true || matchMedia('(display-mode: standalone)').matches"
+	) == true
+
+
 func top_gradient() -> GradientTexture2D:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.07, 0.25])
@@ -392,7 +403,7 @@ func make_lives_counter() -> PanelContainer:
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
 	panel.add_theme_stylebox_override("panel", style)
-	panel.position = Vector2(24, 32)
+	panel.position = Vector2(24, 32 + header_top_inset)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -459,7 +470,7 @@ func make_coins_counter() -> PanelContainer:
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
 	panel.add_theme_stylebox_override("panel", style)
-	panel.position = Vector2(24, 32)
+	panel.position = Vector2(24, 32 + header_top_inset)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -674,7 +685,7 @@ func make_settings_button() -> Button:
 	var button := UI.button("", SETTINGS_COLOR, show_settings, Vector2(88, 88), 36, 44)
 	button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	button.grow_horizontal = GROW_DIRECTION_BEGIN
-	button.position = Vector2(button.position.x - 24, 22)
+	button.position = Vector2(button.position.x - 24, 22 + header_top_inset)
 	var gear := Control.new()
 	gear.position = Vector2(44, 40)
 	gear.mouse_filter = MOUSE_FILTER_IGNORE
