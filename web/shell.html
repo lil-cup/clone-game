@@ -129,12 +129,8 @@ body {
 }
 
 @media (orientation: portrait) {
-	.ios-installed.splash-loading {
-		background: #078bc8 url("splash-mobile.webp") center top no-repeat;
-		background-size: max(100vw, calc(var(--splash-screen-height, 100lvh) * 760 / 1482)) auto;
-	}
 	.ios-installed.splash-loading body {
-		background: transparent;
+		background: #428818;
 	}
 	.ios-installed #status {
 		background: transparent;
@@ -149,9 +145,18 @@ body {
 		top: calc(-1 * env(safe-area-inset-top, 0px));
 		left: 0;
 		width: 100%;
-		height: max(100%, var(--splash-screen-height, 100lvh));
+		height: calc(100% + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+		min-height: 100lvh;
 		object-fit: cover;
 		object-position: center top;
+		pointer-events: none;
+	}
+	.ios-installed #status::after {
+		content: '';
+		position: absolute;
+		inset: auto 0 0;
+		height: 48px;
+		background: linear-gradient(transparent, #428818);
 		pointer-events: none;
 	}
 	.ios-installed #status-progress {
@@ -192,7 +197,6 @@ const root = document.documentElement;
 const themeColor = document.getElementById('game-theme-color');
 if (isIOS && (navigator.standalone || installedDisplay.matches)) {
 	root.classList.add('ios-installed', 'splash-loading');
-	root.style.setProperty('--splash-screen-height', Math.max(screen.width, screen.height) + 'px');
 	const artwork = document.getElementById('status-art');
 	artwork.src = artwork.dataset.src;
 }
