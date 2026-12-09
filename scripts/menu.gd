@@ -26,7 +26,6 @@ var completed := 0
 var map: Control
 var wallpaper := Wallpaper.CLASSIC
 var background: Wallpaper
-var top_shade: TextureRect
 var header_top_inset := 0.0
 var daily_rewards: Control
 var wallpaper_pending := Wallpaper.CLASSIC
@@ -122,17 +121,6 @@ func _ready() -> void:
 		layout.add_child(bottom_space)
 
 	header_top_inset = UI.web_safe_vertical(get_viewport(), "top")
-	if OS.has_feature("web") and JavaScriptBridge.eval(
-			"document.documentElement.classList.contains('ios-installed')") == true:
-		header_top_inset += 30.0
-	if not OS.has_feature("web"):
-		# Градиент затемняет только верх дорожки. Верхняя панель рисуется отдельно.
-		top_shade = TextureRect.new()
-		top_shade.texture = top_gradient()
-		top_shade.stretch_mode = TextureRect.STRETCH_SCALE
-		top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		top_shade.mouse_filter = MOUSE_FILTER_IGNORE
-		map.add_child(top_shade)
 
 	lives_panel = make_lives_counter()
 	lives_panel.z_index = 1
@@ -287,22 +275,7 @@ func confirm_wallpaper() -> void:
 	wallpaper = wallpaper_pending
 	Progress.write(Wallpaper.KEY, wallpaper)
 	background.apply(wallpaper)
-	if top_shade != null:
-		top_shade.texture = top_gradient()
 	settings_panel.hide()
-
-
-func top_gradient() -> GradientTexture2D:
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.07, 0.25])
-	var top: Color = Wallpaper.THEMES[wallpaper - 1].top
-	gradient.colors = PackedColorArray([Color(top, 0.80), Color(top, 0.42), Color(top, 0.0)])
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill_to = Vector2(0, 1)
-	texture.width = 1
-	texture.height = 256
-	return texture
 
 
 func padded(control: Control, top: int, bottom: int) -> MarginContainer:
@@ -381,8 +354,7 @@ func draw_path() -> void:
 	var top := buttons.size()
 	for k in top:
 		var from := point_at(k)
-		var path_end := minf(header_top_inset + 118.0, from.y) if OS.has_feature("web") else 0.0
-		var to := point_at(k + 1) if k + 1 < top else Vector2(from.x, path_end)
+		var to := point_at(k + 1) if k + 1 < top else Vector2(from.x, 0)
 		var alpha := 1.0 - 0.25 * k
 		map.draw_line(from, to, Color(PATH_EDGE, alpha), 30)
 		map.draw_line(from, to, Color(PATH, alpha), 18)

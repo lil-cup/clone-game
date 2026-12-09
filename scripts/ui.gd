@@ -75,11 +75,13 @@ static func smooth_polygon(c: CanvasItem, points: PackedVector2Array, color: Col
 static func web_safe_vertical(viewport: Viewport, edge: String) -> float:
 	if not OS.has_feature("web"):
 		return 0.0
-	var ratio: Variant = JavaScriptBridge.eval(
-		"(parseFloat(getComputedStyle(document.body).getPropertyValue('--safe-%s')) || 0)" % edge
-		+ " / Math.max(1, document.querySelector('#canvas').getBoundingClientRect().height)"
-	)
-	return float(ratio) * viewport.get_visible_rect().size.y
+	var backdrop := JavaScriptBridge.get_interface("gameBackdrop")
+	if backdrop == null:
+		return 0.0
+	var ratio: Variant = backdrop.safeInsetRatio(edge)
+	if not (ratio is float or ratio is int):
+		return 0.0
+	return clampf(float(ratio), 0.0, 0.15) * viewport.get_visible_rect().size.y
 
 
 static func label(text: String, font_size: int) -> Label:
