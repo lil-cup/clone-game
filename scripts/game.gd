@@ -779,7 +779,8 @@ func make_hud() -> void:
 	var header := VBoxContainer.new()
 	header.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	header.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	header.position.y = 14
+	var top_inset := UI.web_safe_vertical(get_viewport(), "top")
+	header.position.y = 14 + top_inset
 	header.add_theme_constant_override("separation", 0)
 	hud.add_child(header)
 	var title := UI.label("Уровень %d" % (level_index + 1), 40)
@@ -791,8 +792,12 @@ func make_hud() -> void:
 	info.modulate = Color(1, 1, 1, 0.7)
 	header.add_child(info)
 
-	hud.add_child(make_pause_button())
-	hud.add_child(make_coins_counter())
+	var pause_button := make_pause_button()
+	pause_button.position.y += top_inset
+	hud.add_child(pause_button)
+	var coins_counter := make_coins_counter()
+	coins_counter.position.y += top_inset
+	hud.add_child(coins_counter)
 
 	# Счётчик стрелков на ленте: белый значок над слотами (место задаёт fit_camera).
 	belt_badge = PanelContainer.new()
@@ -812,6 +817,7 @@ func make_hud() -> void:
 	if level_index >= BOOSTERS_FROM:
 		booster_bar = BoosterBar.make(self)
 		hud.add_child(booster_bar)
+		booster_bar.position.y -= UI.web_safe_vertical(get_viewport(), "bottom")
 
 
 	result_panel = ColorRect.new()

@@ -6,18 +6,20 @@ const CANOPY_COLORS := [Color("6264df"), Color("54b8f1")]
 var heart: Control
 var life_label: Label
 var lives := 0
+var top_inset := 0.0
 
 
 func _ready() -> void:
 	resized.connect(queue_redraw)
+	top_inset = UI.web_safe_vertical(get_viewport(), "top")
 	var header := HBoxContainer.new()
-	header.position = Vector2(110, 42)
+	header.position = Vector2(110, 42 + top_inset)
 	header.add_theme_constant_override("separation", 14)
 	add_child(header)
 
 	var back := UI.button("", Color("403f97"), close_shop, Vector2(72, 72), 26, 36)
 	back.name = "BackButton"
-	back.position = Vector2(24, 37)
+	back.position = Vector2(24, 37 + top_inset)
 	back.accessibility_name = "Назад"
 	back.tooltip_text = "Назад"
 	back.draw.connect(draw_back_arrow.bind(back))
@@ -40,7 +42,7 @@ func _ready() -> void:
 	var title := UI.label("Магазин", 45)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
-	title.position.y = 124
+	title.position.y = 124 + top_inset
 	title.add_theme_color_override("font_outline_color", Color("2f2c77"))
 	title.add_theme_constant_override("outline_size", 11)
 	add_child(title)
@@ -106,10 +108,10 @@ func _draw() -> void:
 		hem.bg_color = color.darkened(0.28)
 		hem.corner_radius_bottom_left = radius
 		hem.corner_radius_bottom_right = radius
-		draw_style_box(hem, Rect2(x, 0, width + 0.5, AWNING_HEIGHT))
+		draw_style_box(hem, Rect2(x, 0, width + 0.5, top_inset + AWNING_HEIGHT))
 		var fabric := hem.duplicate() as StyleBoxFlat
 		fabric.bg_color = color
-		draw_style_box(fabric, Rect2(x, 0, width + 0.5, AWNING_HEIGHT - 9))
+		draw_style_box(fabric, Rect2(x, 0, width + 0.5, top_inset + AWNING_HEIGHT - 9))
 		draw_rect(Rect2(x + 2, 0, width - 3, 80), Color(1, 1, 1, 0.10))
 
 

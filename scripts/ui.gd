@@ -71,6 +71,17 @@ static func smooth_polygon(c: CanvasItem, points: PackedVector2Array, color: Col
 	c.draw_polyline(outline, color, edge, true)
 
 
+# Переводим безопасный отступ из CSS-пикселей в координаты игрового окна.
+static func web_safe_vertical(viewport: Viewport, edge: String) -> float:
+	if not OS.has_feature("web"):
+		return 0.0
+	var ratio: Variant = JavaScriptBridge.eval(
+		"(parseFloat(getComputedStyle(document.body).getPropertyValue('--safe-%s')) || 0)" % edge
+		+ " / Math.max(1, document.querySelector('#canvas').getBoundingClientRect().height)"
+	)
+	return float(ratio) * viewport.get_visible_rect().size.y
+
+
 static func label(text: String, font_size: int) -> Label:
 	var l := Label.new()
 	l.text = text

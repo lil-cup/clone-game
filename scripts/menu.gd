@@ -18,6 +18,7 @@ const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
 const SETTINGS_COLOR := Color("17357a")
 const COUNTER_COLOR := Color("112d60")
 const SHOP_FROM := 15
+const DAILY_REWARDS_FROM := 10
 const COIN_DROPS := 15    # на сколько монеток делится награда, пока летит в счётчик
 const COIN_GAP := 0.085   # пауза между монетками в очереди, секунд
 
@@ -120,15 +121,15 @@ func _ready() -> void:
 		bottom_space.custom_minimum_size.y = 80
 		layout.add_child(bottom_space)
 
-	# Градиент затемняет только верх дорожки. Верхняя панель рисуется отдельно.
-	top_shade = TextureRect.new()
-	top_shade.texture = top_gradient()
-	top_shade.stretch_mode = TextureRect.STRETCH_SCALE
-	top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	top_shade.mouse_filter = MOUSE_FILTER_IGNORE
-	# В PWA верхняя кромка iOS может размывать содержимое рядом со строкой состояния.
-	header_top_inset = 44.0 if is_standalone_web_app() else 0.0
-	map.add_child(top_shade)
+	header_top_inset = UI.web_safe_vertical(get_viewport(), "top")
+	if not OS.has_feature("web"):
+		# Градиент затемняет только верх дорожки. Верхняя панель рисуется отдельно.
+		top_shade = TextureRect.new()
+		top_shade.texture = top_gradient()
+		top_shade.stretch_mode = TextureRect.STRETCH_SCALE
+		top_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		top_shade.mouse_filter = MOUSE_FILTER_IGNORE
+		map.add_child(top_shade)
 
 	lives_panel = make_lives_counter()
 	lives_panel.z_index = 1
@@ -283,16 +284,9 @@ func confirm_wallpaper() -> void:
 	wallpaper = wallpaper_pending
 	Progress.write(Wallpaper.KEY, wallpaper)
 	background.apply(wallpaper)
-	top_shade.texture = top_gradient()
+	if top_shade != null:
+		top_shade.texture = top_gradient()
 	settings_panel.hide()
-
-
-func is_standalone_web_app() -> bool:
-	if not OS.has_feature("web"):
-		return false
-	return JavaScriptBridge.eval(
-		"navigator.standalone === true || matchMedia('(display-mode: standalone)').matches"
-	) == true
 
 
 func top_gradient() -> GradientTexture2D:
@@ -583,46 +577,21 @@ func make_shop_button() -> Button:
 	var icon_rest := Vector2(77, 77) - icon.size / 2.0
 	icon.position = icon_rest
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	var colors := ShaderMaterial.new()
-	colors.shader = preload("res://assets/shop_color.gdshader")
-	colors.set_shader_parameter("locked", locked)
-	icon.material = colors
+	set_badge_icon_locked(icon, locked)
 	button.add_child(icon)
 	button.button_down.connect(func(): icon.position = icon_rest + Vector2(0, 3))
 	button.button_up.connect(func(): icon.position = icon_rest)
 	if locked:
-		var caption := HBoxContainer.new()
-		caption.position = Vector2(0, 60)
-		caption.size = Vector2(154, 34)
-		caption.alignment = BoxContainer.ALIGNMENT_CENTER
-		caption.add_theme_constant_override("separation", 6)
-		caption.mouse_filter = MOUSE_FILTER_IGNORE
-		button.add_child(caption)
-
-		var lock_slot := Control.new()
-		lock_slot.custom_minimum_size = Vector2(22, 34)
-		lock_slot.mouse_filter = MOUSE_FILTER_IGNORE
-		caption.add_child(lock_slot)
-		var lock := Control.new()
-		lock.position = Vector2(11, 17)
-		lock.scale = Vector2.ONE * 0.48
-		lock.mouse_filter = MOUSE_FILTER_IGNORE
-		lock.draw.connect(BoosterBar.draw_lock.bind(lock))
-		lock_slot.add_child(lock)
-
-		var level_label := UI.label("Ур. %d" % SHOP_FROM, 21)
-		level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		level_label.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
-		level_label.add_theme_constant_override("outline_size", 7)
-		level_label.mouse_filter = MOUSE_FILTER_IGNORE
-		caption.add_child(level_label)
+		add_badge_lock(button, SHOP_FROM)
 	return button
 
 
 func make_daily_button(shop_position: Vector2) -> Button:
+	var locked := completed + 1 < DAILY_REWARDS_FROM
 	var button := UI.button("", UI.PURPLE, show_daily_rewards, Vector2(154, 154))
 	button.name = "DailyRewardsButton"
-	button.tooltip_text = "Ежедневные награды"
+	button.disabled = locked
+	button.tooltip_text = "Ежедневные награды с 10-го уровня" if locked else "Ежедневные награды"
 	button.accessibility_name = button.tooltip_text
 	button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	button.grow_horizontal = GROW_DIRECTION_BEGIN
@@ -630,7 +599,7 @@ func make_daily_button(shop_position: Vector2) -> Button:
 	button.offset_right = -shop_position.x
 	button.position.y = shop_position.y
 	button.z_index = 1
-	for state in ["normal", "hover", "pressed"]:
+	for state in ["normal", "hover", "pressed", "disabled"]:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	for changed in [button.mouse_entered, button.mouse_exited, button.focus_entered,
 			button.focus_exited, button.button_down, button.button_up]:
@@ -645,17 +614,57 @@ func make_daily_button(shop_position: Vector2) -> Button:
 	var rest := Vector2(77, 75) - icon.size / 2.0
 	icon.position = rest
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	set_badge_icon_locked(icon, locked)
 	button.add_child(icon)
 	button.button_down.connect(func(): icon.position = rest + Vector2(0, 3))
 	button.button_up.connect(func(): icon.position = rest)
+	if locked:
+		add_badge_lock(button, DAILY_REWARDS_FROM)
 	return button
 
 
 func show_daily_rewards() -> void:
+	if completed + 1 < DAILY_REWARDS_FROM:
+		return
 	if daily_rewards == null:
 		daily_rewards = preload("res://scripts/daily_rewards.gd").new()
 		add_child(daily_rewards)
 	daily_rewards.show()
+
+
+func set_badge_icon_locked(icon: TextureRect, locked: bool) -> void:
+	var colors := ShaderMaterial.new()
+	colors.shader = preload("res://assets/shop_color.gdshader")
+	colors.set_shader_parameter("locked", locked)
+	icon.material = colors
+
+
+func add_badge_lock(button: Button, unlock_level: int) -> void:
+	var caption := HBoxContainer.new()
+	caption.position = Vector2(0, 60)
+	caption.size = Vector2(154, 34)
+	caption.alignment = BoxContainer.ALIGNMENT_CENTER
+	caption.add_theme_constant_override("separation", 6)
+	caption.mouse_filter = MOUSE_FILTER_IGNORE
+	button.add_child(caption)
+
+	var lock_slot := Control.new()
+	lock_slot.custom_minimum_size = Vector2(22, 34)
+	lock_slot.mouse_filter = MOUSE_FILTER_IGNORE
+	caption.add_child(lock_slot)
+	var lock := Control.new()
+	lock.position = Vector2(11, 17)
+	lock.scale = Vector2.ONE * 0.48
+	lock.mouse_filter = MOUSE_FILTER_IGNORE
+	lock.draw.connect(BoosterBar.draw_lock.bind(lock))
+	lock_slot.add_child(lock)
+
+	var level_label := UI.label("Ур. %d" % unlock_level, 21)
+	level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	level_label.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
+	level_label.add_theme_constant_override("outline_size", 7)
+	level_label.mouse_filter = MOUSE_FILTER_IGNORE
+	caption.add_child(level_label)
 
 
 func draw_menu_badge(button: Button) -> void:

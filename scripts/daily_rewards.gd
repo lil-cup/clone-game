@@ -1,5 +1,7 @@
 extends ColorRect
 
+var fireworks: Fireworks
+
 
 func _ready() -> void:
 	name = "DailyRewards"
@@ -11,8 +13,8 @@ func _ready() -> void:
 	card.set_anchors_and_offsets_preset(PRESET_CENTER)
 	card.offset_left = -280
 	card.offset_right = 280
-	card.offset_top = -436
-	card.offset_bottom = 436
+	card.offset_top = -464
+	card.offset_bottom = 464
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = Color("3356b1")
 	frame.border_color = Color("ffcb58")
@@ -126,6 +128,18 @@ func add_reward_calendar(card: Panel) -> void:
 		grid.add_child(tile)
 
 	calendar.add_child(make_day_card(7, Color("8c7de9"), 118))
+	var claim := UI.button("Забрать", Color("40b978"), launch_fireworks, Vector2(220, 64), 29, 21)
+	claim.name = "ClaimReward"
+	claim.size_flags_horizontal = SIZE_SHRINK_CENTER
+	calendar.add_child(claim)
+
+
+func launch_fireworks() -> void:
+	if is_instance_valid(fireworks):
+		fireworks.queue_free()
+	fireworks = Fireworks.make()
+	fireworks.z_index = 1
+	add_child(fireworks)
 
 
 func make_day_card(day: int, color: Color, height: int) -> Panel:

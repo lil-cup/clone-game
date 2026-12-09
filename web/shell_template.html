@@ -3,8 +3,9 @@
 <html lang="ru">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<meta name="theme-color" content="#1321b5">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 		<meta name="apple-mobile-web-app-title" content="Панда Болл">
 		<title>Панда Болл</title>
 		<style>
@@ -15,6 +16,8 @@ html, body, #canvas {
 }
 
 body {
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
 	color: white;
 	background-color: #1321b5;
 	overflow: hidden;
