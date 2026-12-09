@@ -142,10 +142,10 @@ func _ready() -> void:
 	settings_button.z_index = 1
 	add_child(settings_button)
 	var header_spacing := UI.ios_web_header_spacing()
-	var counter_spacing := maxf(0.0, header_spacing - 18.0)
+	var counter_spacing := maxf(0.0, header_spacing - 24.0)
 	lives_panel.position.y += counter_spacing
 	coins_panel.position.y += counter_spacing
-	settings_button.position.y += header_spacing
+	settings_button.position.y += maxf(0.0, header_spacing - 6.0)
 	make_settings_panel()
 	update_install_button()
 	coin_sound = AudioStreamPlayer.new()
@@ -553,7 +553,7 @@ func make_shop_button() -> Button:
 	button.disabled = locked
 	var lives_size := lives_panel.get_combined_minimum_size()
 	button.position = lives_panel.position + Vector2((lives_size.x - button.custom_minimum_size.x) / 2.0,
-		lives_size.y + 96)
+		lives_size.y + 90)
 	button.tooltip_text = "Магазин закрыт" if locked else "Магазин"
 	button.accessibility_name = button.tooltip_text
 
