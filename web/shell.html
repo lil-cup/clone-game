@@ -200,6 +200,7 @@ function updateBackdropEdges() {
 }
 
 window.gameBackdrop = {
+	needsBottomBlend: root.classList.contains('ios-installed'),
 	safeInsetRatio(edge) {
 		const canvas = document.getElementById('canvas');
 		const height = canvas?.getBoundingClientRect().height || window.innerHeight;
