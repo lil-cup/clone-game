@@ -133,12 +133,6 @@ func _ready() -> void:
 	coins_panel = make_coins_counter()
 	coins_panel.z_index = 1
 	add_child(coins_panel)
-	# В установленном PWA iOS размывает край интерфейса ниже строки состояния.
-	if OS.has_feature("web") and JavaScriptBridge.eval(
-		"document.documentElement.classList.contains('ios-installed')"
-	) == true:
-		lives_panel.position.y += 28
-		coins_panel.position.y += 28
 	sparkles = Control.new()
 	sparkles.set_anchors_preset(PRESET_FULL_RECT)
 	sparkles.mouse_filter = MOUSE_FILTER_IGNORE
