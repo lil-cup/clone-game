@@ -71,17 +71,17 @@ static func smooth_polygon(c: CanvasItem, points: PackedVector2Array, color: Col
 	c.draw_polyline(outline, color, edge, true)
 
 
+# Добавляем отступ на iOS и в PWA, и во вкладке Safari.
+static func ios_web_header_spacing() -> float:
+	if not OS.has_feature("web"):
+		return 0.0
+	var backdrop := JavaScriptBridge.get_interface("gameBackdrop")
+	if backdrop == null:
+		return 56.0 if OS.has_feature("web_ios") else 0.0
+	return float(backdrop.headerSpacing)
+
+
 # Переводим безопасный отступ из CSS-пикселей в координаты игрового окна.
-static func ios_pwa_header_spacing() -> float:
-	if OS.has_feature("web") and JavaScriptBridge.eval(
-		"(navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) && "
-		+ "(/iPhone|iPad|iPod/.test(navigator.userAgent) || "
-		+ "(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))"
-	) == true:
-		return 56.0
-	return 0.0
-
-
 static func web_safe_vertical(viewport: Viewport, edge: String) -> float:
 	if not OS.has_feature("web"):
 		return 0.0
