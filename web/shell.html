@@ -192,6 +192,7 @@ const root = document.documentElement;
 const themeColor = document.getElementById('game-theme-color');
 if (isIOS && (navigator.standalone || installedDisplay.matches)) {
 	root.classList.add('ios-installed', 'splash-loading');
+	themeColor.remove();
 	root.style.setProperty('--splash-screen-height', Math.max(screen.width, screen.height) + 'px');
 	const artwork = document.getElementById('status-art');
 	artwork.src = artwork.dataset.src;
@@ -202,7 +203,7 @@ let loadingBackdrop = true;
 function updateBackdropEdges() {
 	if (loadingBackdrop || !gameEdgeColors) return;
 	const [top, bottom] = gameEdgeColors;
-	themeColor.content = top;
+	if (themeColor.isConnected) themeColor.content = top;
 	root.style.backgroundColor = top;
 	document.body.style.backgroundColor = bottom;
 }
