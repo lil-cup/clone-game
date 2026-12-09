@@ -7,7 +7,7 @@ const MAX_ON_BELT := 5
 const FIELD := 18.0          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
 const SPEED := 14.0          # единиц мира в секунду
 const ENDGAME_SHOOTERS := 5  # колонки и слоты пусты, а на ленте столько или меньше — лента ускоряется
-const ENDGAME_BOOST := 1.8
+const ENDGAME_BOOST := 2.0
 const ACCELERATION := 6.0    # насколько быстро лента разгоняется (клеток/с за секунду)
 const SPACING := 2.6         # расстояние между стрелками на ленте
 const MOVE_TIME := 0.3
@@ -41,6 +41,7 @@ var paired_entry: Shooter  # вторая из пары: заезжает сра
 var finished := false
 var reward_claimed := false
 var belt_speed := SPEED
+var speed_boost_active := false
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_cylinder: CylinderMesh
 var link_sphere: SphereMesh
@@ -71,6 +72,8 @@ var result_buttons: VBoxContainer
 
 
 func _ready() -> void:
+	speed_boost_active = Progress.has_speed_boost()
+	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	level = Level.load_map(level_index)
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
@@ -151,7 +154,7 @@ func _process(delta: float) -> void:
 		return
 	delta = steady_delta(delta)
 	belt_clock += delta
-	var target := SPEED * ENDGAME_BOOST if endgame() else SPEED
+	var target := SPEED * ENDGAME_BOOST if speed_boost_active or endgame() else SPEED
 	belt_speed = move_toward(belt_speed, target, ACCELERATION * delta)
 	conveyor.scroll(belt_speed * delta)
 	try_enter()
@@ -864,9 +867,15 @@ func make_coins_counter() -> PanelContainer:
 	style.content_margin_bottom = 6
 	panel.add_theme_stylebox_override("panel", style)
 
-	panel.add_child(UI.coin_text("@ 0", 34, func(value: String) -> Label:
+	var balance := HBoxContainer.new()
+	balance.add_theme_constant_override("separation", 14)
+	panel.add_child(balance)
+	balance.add_child(UI.coin_text("@ 0", 34, func(value: String) -> Label:
 		coins_label = UI.label(value, 34)
 		return coins_label))
+	var crystal_balance := UI.crystal_amount(Progress.crystals(), 28, 36)
+	crystal_balance.accessibility_name = "Кристаллы: %d" % Progress.crystals()
+	balance.add_child(crystal_balance)
 	update_coins_label()
 	return panel
 

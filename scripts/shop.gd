@@ -38,6 +38,7 @@ func _ready() -> void:
 	var coins_row := add_counter(header)
 	coins_row.add_child(CoinIcon.make(49))
 	coins_row.add_child(UI.label(str(Progress.coins()), 32))
+	add_counter(header).add_child(UI.crystal_amount(Progress.crystals(), 28, 42))
 
 	var title := UI.label("Магазин", 45)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

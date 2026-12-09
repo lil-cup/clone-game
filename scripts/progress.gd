@@ -42,6 +42,19 @@ static func take_layout_variant(index: int, count: int) -> int:
 	return variant
 
 
+static func crystals() -> int:
+	return read("crystals")
+
+
+static func has_speed_boost() -> bool:
+	return read("speed_boost") != 0
+
+
+static func unlock_speed_boost() -> void:
+	# Пока покупка тестовая: баланс кристаллов не меняется.
+	write("speed_boost", 1)
+
+
 static func coins() -> int:
 	return read("coins")
 

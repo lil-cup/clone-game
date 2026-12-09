@@ -150,6 +150,38 @@ static func coin_text(text: String, font_size: int, make_label: Callable) -> VBo
 	return lines
 
 
+static func crystal_amount(amount: int, font_size: int, icon_size: float) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var crystal := Control.new()
+	crystal.custom_minimum_size = Vector2.ONE * icon_size
+	crystal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crystal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crystal.draw.connect(func():
+		var center := crystal.size / 2.0
+		var r := icon_size * 0.43
+		var top := center + Vector2(0, -r)
+		var left := center + Vector2(-r, -r * 0.28)
+		var right := center + Vector2(r, -r * 0.28)
+		var bottom := center + Vector2(0, r)
+		var middle := center + Vector2(0, -r * 0.18)
+		var shape := PackedVector2Array([top, right, bottom, left])
+		smooth_polygon(crystal, shape, Color("182854"), 5.0)
+		crystal.draw_colored_polygon(PackedVector2Array([top, right, middle, left]), Color("a6faff"))
+		crystal.draw_colored_polygon(PackedVector2Array([left, middle, bottom]), Color("24cde1"))
+		crystal.draw_colored_polygon(PackedVector2Array([middle, right, bottom]), Color("456dea"))
+		crystal.draw_line(top.lerp(left, 0.38), top.lerp(left, 0.78), Color.WHITE, 2.5, true))
+	row.add_child(crystal)
+	var count := label(str(amount), font_size)
+	count.add_theme_color_override("font_outline_color", Color("142750"))
+	count.add_theme_constant_override("outline_size", 6)
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(count)
+	return row
+
+
 # Цена на кнопке: текст кнопки заменяется строкой с монеткой в том же стиле (размер, тень, обводка).
 # Вызывать после того, как кнопке выставлены все цвета и обводка.
 static func put_price(b: Button, text: String) -> void:

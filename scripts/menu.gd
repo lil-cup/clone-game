@@ -18,6 +18,8 @@ const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
 const SETTINGS_COLOR := Color("17357a")
 const COUNTER_COLOR := Color("112d60")
 const SHOP_FROM := 15
+const SPEED_BOOST_PRICE := 200
+const SPEED_OFFER_FONT := preload("res://fonts/PressStart2P.ttf")
 const DAILY_REWARDS_FROM := 10
 const COIN_DROPS := 15    # на сколько монеток делится награда, пока летит в счётчик
 const COIN_GAP := 0.085   # пауза между монетками в очереди, секунд
@@ -130,6 +132,7 @@ func _ready() -> void:
 	shop_button.z_index = 1
 	add_child(shop_button)
 	add_child(make_daily_button(shop_button.position))
+	add_child(make_speed_button(shop_button.position))
 	coins_panel = make_coins_counter()
 	coins_panel.z_index = 1
 	add_child(coins_panel)
@@ -487,6 +490,9 @@ func make_coins_counter() -> PanelContainer:
 		plus.name = "ShopShortcut"
 		plus.accessibility_name = "Открыть магазин"
 		row.add_child(plus)
+	var crystal_balance := UI.crystal_amount(Progress.crystals(), 30, 40)
+	crystal_balance.accessibility_name = "Кристаллы: %d" % Progress.crystals()
+	row.add_child(crystal_balance)
 	return panel
 
 
@@ -681,6 +687,77 @@ func draw_menu_badge(button: Button) -> void:
 	button.draw_arc(center, 57, -2.95, -1.92, 12, rim.lightened(0.4), 2.5, true)
 
 
+func make_speed_button(shop_position: Vector2) -> Button:
+	var button := UI.button("", UI.PURPLE, show_speed_offer, Vector2(154, 154))
+	button.name = "SpeedBoostButton"
+	button.position = shop_position + Vector2(0, 166)
+	button.z_index = 1
+	button.tooltip_text = "Скорость ×2"
+	button.accessibility_name = button.tooltip_text
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	for changed in [button.mouse_entered, button.mouse_exited, button.focus_entered,
+			button.focus_exited, button.button_down, button.button_up]:
+		changed.connect(button.queue_redraw)
+	button.draw.connect(draw_menu_badge.bind(button))
+
+	var icon := TextureRect.new()
+	icon.texture = preload("res://assets/speed_boost.png")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size = Vector2(146, 146)
+	var icon_rest := Vector2(83, 75) - icon.size / 2.0
+	icon.position = icon_rest
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	button.add_child(icon)
+	button.button_down.connect(func(): icon.position = icon_rest + Vector2(0, 3))
+	button.button_up.connect(func(): icon.position = icon_rest)
+
+	var multiplier := UI.label("×2", 34)
+	multiplier.position = Vector2(88, 8)
+	multiplier.size = Vector2(62, 42)
+	multiplier.mouse_filter = MOUSE_FILTER_IGNORE
+	multiplier.add_theme_font_override("font", UI.number_font())
+	multiplier.add_theme_color_override("font_color", Color("ffe181"))
+	multiplier.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
+	multiplier.add_theme_constant_override("outline_size", 9)
+	button.add_child(multiplier)
+	return button
+
+
+func show_speed_offer() -> void:
+	var owned := Progress.has_speed_boost()
+	var actions := [["Назад", UI.PURPLE, settings_panel.hide]]
+	if not owned:
+		actions.push_front(["", UI.GREEN, buy_speed_boost])
+	var description := "Панды едут вдвое быстрее!\nКак на последних 5 пушках,\nно с начала уровня."
+	if owned:
+		description += "\nБустер активен!"
+	show_settings_card("Скорость ×2", description, actions)
+	settings_title.add_theme_font_override("font", SPEED_OFFER_FONT)
+	settings_title.add_theme_font_size_override("font_size", 40)
+	settings_text.add_theme_font_override("font", SPEED_OFFER_FONT)
+	settings_text.add_theme_font_size_override("font_size", 20)
+	settings_title.add_theme_color_override("font_color", Color("ffe181"))
+	settings_title.add_theme_color_override("font_outline_color", Color("452857"))
+	settings_title.add_theme_constant_override("outline_size", 11)
+	var preview := preload("res://scripts/speed_preview.gd").new()
+	settings_buttons.add_child(preview)
+	settings_buttons.move_child(preview, 0)
+	if not owned:
+		var purchase := settings_buttons.get_child(1) as Button
+		var price := UI.crystal_amount(SPEED_BOOST_PRICE, 42, 48)
+		price.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		price.offset_bottom = -8
+		purchase.accessibility_name = "Купить за %d кристаллов" % SPEED_BOOST_PRICE
+		purchase.add_child(price)
+
+
+func buy_speed_boost() -> void:
+	Progress.unlock_speed_boost()
+	show_speed_offer()
+
+
 func show_shop() -> void:
 	if completed + 1 >= SHOP_FROM:
 		get_tree().change_scene_to_file("res://scenes/shop.tscn")
@@ -769,6 +846,13 @@ func make_settings_action(caption: String, color: Color, action: Callable) -> Bu
 
 func show_settings_card(title: String, text: String, actions: Array) -> void:
 	wallpaper_grid.hide()
+	settings_title.remove_theme_font_override("font")
+	settings_text.remove_theme_font_override("font")
+	settings_title.add_theme_font_size_override("font_size", 56)
+	settings_text.add_theme_font_size_override("font_size", 30)
+	settings_title.add_theme_color_override("font_color", Color.WHITE)
+	settings_title.remove_theme_color_override("font_outline_color")
+	settings_title.remove_theme_constant_override("outline_size")
 	settings_title.text = title
 	# Текст с ценой («@» — монетка) собирается из подписей и монеток, обычный — одной подписью.
 	for row in settings_coins.get_children():
