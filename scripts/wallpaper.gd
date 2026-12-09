@@ -20,6 +20,7 @@ var portrait_only := false
 var illustration: Texture2D
 var illustration_path := ""
 var classic_gradient: GradientTexture2D
+var web_bottom_blend: GradientTexture2D
 
 
 static func current_id() -> int:
@@ -62,6 +63,15 @@ func update_web_edge_colors() -> void:
 		top = top.lerp(dim, 0.40)
 		bottom = bottom.lerp(dim, 0.40)
 	backdrop.setEdgeColors("#" + top.to_html(false), "#" + bottom.to_html(false))
+	if backdrop.needsBottomBlend == true:
+		var colors := Gradient.new()
+		colors.colors = PackedColorArray([Color(bottom, 0), bottom])
+		web_bottom_blend = GradientTexture2D.new()
+		web_bottom_blend.gradient = colors
+		web_bottom_blend.fill_to = Vector2(0, 1)
+		web_bottom_blend.width = 1
+		web_bottom_blend.height = 64
+		queue_redraw()
 
 
 func update_illustration() -> void:
@@ -98,6 +108,10 @@ func _draw() -> void:
 		draw_texture_rect_region(illustration, area, source)
 	if muted:
 		draw_rect(area, Color(0.035, 0.045, 0.12, 0.40))
+	if web_bottom_blend != null:
+		var blend_height := minf(94.0, size.y)
+		draw_texture_rect(web_bottom_blend,
+			Rect2(0, size.y - blend_height, size.x, blend_height), false)
 
 
 func radial_gradient() -> GradientTexture2D:
