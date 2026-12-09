@@ -125,17 +125,13 @@ body {
 	}
 }
 @media (orientation: portrait) {
-	.ios-installed {
-		background: url("splash-mobile.webp") center top / cover no-repeat #078bc8;
+	.ios-installed:not(.game-ready) {
+		background: url("splash-mobile.webp") center / cover no-repeat #078bc8;
+		background-size: max(100vw, calc(100lvh * 760 / 1482)) auto;
 	}
-	.ios-installed body {
-		background: transparent;
-	}
-	.ios-installed.game-ready {
-		background-image: none;
-	}
+	.ios-installed:not(.game-ready) body,
 	.ios-installed #status {
-		background: var(--splash-image) center top / cover no-repeat #4e851d;
+		background: transparent;
 	}
 	.ios-installed #status::before {
 		display: none;
@@ -172,17 +168,19 @@ const engine = new Engine(GODOT_CONFIG);
 const installedDisplay = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 	(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-if (isIOS && (navigator.standalone || installedDisplay.matches)) {
-	document.documentElement.classList.add('ios-installed');
-}
 const root = document.documentElement;
+const themeColor = document.getElementById('game-theme-color');
+if (isIOS && (navigator.standalone || installedDisplay.matches)) {
+	root.classList.add('ios-installed');
+	themeColor.removeAttribute('content');
+}
 let gameEdgeColors = null;
 let loadingBackdrop = true;
 
 function updateBackdropEdges() {
 	if (loadingBackdrop || !gameEdgeColors) return;
 	const [top, bottom] = gameEdgeColors;
-	document.getElementById('game-theme-color').content = top;
+	themeColor.content = top;
 	root.classList.add('game-ready');
 	root.style.backgroundColor = top;
 	document.body.style.backgroundColor = bottom;
