@@ -350,11 +350,12 @@ func draw_path() -> void:
 	# Мягкое свечение вокруг текущего уровня.
 	for k in 6:
 		map.draw_circle(current, CURRENT_SIZE * (0.62 + 0.09 * k), Color(1, 1, 1, 0.05), true, -1.0, true)
-	# Золотая дорожка от уровня к уровню, выше — до края экрана, всё бледнее.
+	# Над кнопками веб-версии оставляем только фон, чтобы дорожка не попадала под строку состояния.
 	var top := buttons.size()
 	for k in top:
 		var from := point_at(k)
-		var to := point_at(k + 1) if k + 1 < top else Vector2(from.x, 0)
+		var path_end := minf(header_top_inset + 118.0, from.y) if OS.has_feature("web") else 0.0
+		var to := point_at(k + 1) if k + 1 < top else Vector2(from.x, path_end)
 		var alpha := 1.0 - 0.25 * k
 		map.draw_line(from, to, Color(PATH_EDGE, alpha), 30)
 		map.draw_line(from, to, Color(PATH, alpha), 18)
