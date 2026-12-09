@@ -1,7 +1,9 @@
 extends Control
 
 const KEY := "menu_wallpaper"
-const WINTER := 4
+const CLASSIC := 7
+const DOODLE := Color(1, 1, 1, 0.09)
+const DOODLE_STEP := 170.0
 const THEMES := [
 	{"name": "Синий", "top": Color("1970cf"), "image": "blue"},
 	{"name": "Сиреневый", "top": Color("6e4abb"), "image": "lilac"},
@@ -9,23 +11,22 @@ const THEMES := [
 	{"name": "Новогодний", "top": Color("3860a1"), "image": "winter"},
 	{"name": "Персиковый", "top": Color("c95083"), "image": "peach"},
 	{"name": "Лимонный", "top": Color("799947"), "image": "lemon"},
+	{"name": "Классический", "top": Color("1321b5"), "image": ""},
 ]
 
-var theme_id := 1
+var theme_id := CLASSIC
 var muted := false
 var portrait_only := false
 var illustration: Texture2D
 var illustration_path := ""
+var classic_gradient: GradientTexture2D
 
 
 static func current_id() -> int:
 	var saved := Progress.read(KEY)
 	if saved >= 1 and saved <= THEMES.size():
 		return saved
-	var today := Time.get_date_dict_from_system()
-	if today.month == 12 or (today.month == 1 and today.day <= 14):
-		return WINTER
-	return 1
+	return CLASSIC
 
 
 func _ready() -> void:
@@ -39,6 +40,13 @@ func apply(id: int) -> void:
 
 
 func update_illustration() -> void:
+	if theme_id == CLASSIC:
+		if classic_gradient == null:
+			classic_gradient = radial_gradient()
+		illustration = null
+		illustration_path = ""
+		queue_redraw()
+		return
 	var suffix := "-wide" if not portrait_only and size.x > size.y else ""
 	var path := "res://assets/wallpapers/%s%s.webp" % [THEMES[theme_id - 1].image, suffix]
 	if path != illustration_path:
@@ -48,13 +56,70 @@ func update_illustration() -> void:
 
 
 func _draw() -> void:
-	if illustration == null or size.x <= 0.0 or size.y <= 0.0:
+	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var image_size := illustration.get_size()
-	var scale_to_cover := maxf(size.x / image_size.x, size.y / image_size.y)
-	var visible_size := size / scale_to_cover
-	var source := Rect2((image_size - visible_size) * 0.5, visible_size)
 	var area := Rect2(Vector2.ZERO, size)
-	draw_texture_rect_region(illustration, area, source)
+	if theme_id == CLASSIC and classic_gradient != null:
+		draw_texture_rect(classic_gradient, area, false)
+		var pattern_scale := 0.55 if portrait_only else 1.0
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * pattern_scale)
+		draw_doodles(size / pattern_scale)
+		draw_set_transform(Vector2.ZERO)
+	elif illustration != null:
+		var image_size := illustration.get_size()
+		var scale_to_cover := maxf(size.x / image_size.x, size.y / image_size.y)
+		var visible_size := size / scale_to_cover
+		var source := Rect2((image_size - visible_size) * 0.5, visible_size)
+		draw_texture_rect_region(illustration, area, source)
 	if muted:
 		draw_rect(area, Color(0.035, 0.045, 0.12, 0.40))
+
+
+func radial_gradient() -> GradientTexture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	gradient.colors = PackedColorArray([Color("0dc8f6"), Color("0798f0"), Color("095bd7")])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.49)
+	texture.fill_to = Vector2(1.15, 0.5)
+	texture.width = 256
+	texture.height = 256
+	return texture
+
+
+func draw_doodles(canvas_size: Vector2) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var cols := ceili(canvas_size.x / DOODLE_STEP) + 1
+	var rows := ceili(canvas_size.y / DOODLE_STEP) + 1
+	for row in rows:
+		for col in cols:
+			var shift := DOODLE_STEP / 2.0 if row % 2 else 0.0
+			var c := Vector2(col * DOODLE_STEP + shift, row * DOODLE_STEP)
+			c += Vector2(rng.randf_range(-30, 30), rng.randf_range(-30, 30))
+			var r := rng.randf_range(24, 36)
+			var turn := rng.randf_range(-0.5, 0.5)
+			match (row * 3 + col) % 4:
+				0:
+					draw_arc(c, r, 0, TAU, 28, DOODLE, 5, true)
+					for side in [-1, 1]:
+						draw_circle(c + Vector2(side * r * 0.35, -r * 0.15).rotated(turn), r * 0.12, DOODLE, true, -1.0, true)
+					draw_arc(c, r * 0.55, 0.3 + turn, PI - 0.3 + turn, 12, DOODLE, 5, true)
+				1:
+					var star := PackedVector2Array()
+					for k in 11:
+						var rr := r if k % 2 == 0 else r * 0.45
+						star.append(c + Vector2.from_angle(turn - PI / 2.0 + PI * k / 5.0) * rr)
+					draw_polyline(star, DOODLE, 5, true)
+				2:
+					var hex := PackedVector2Array()
+					for k in 7:
+						hex.append(c + Vector2.from_angle(turn - PI / 2.0 + TAU * k / 6.0) * r)
+					draw_polyline(hex, DOODLE, 5, true)
+					for k in [1, 3, 5]:
+						draw_line(c, hex[k], DOODLE, 5, true)
+				_:
+					draw_arc(c, r * 0.8, 0, TAU, 24, DOODLE, 5, true)
+					draw_arc(c, r * 0.35, 0, TAU, 16, DOODLE, 5, true)

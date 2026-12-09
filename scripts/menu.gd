@@ -23,10 +23,11 @@ const COIN_GAP := 0.085   # пауза между монетками в очер
 
 var completed := 0
 var map: Control
-var wallpaper := 1
+var wallpaper := Wallpaper.CLASSIC
 var background: Wallpaper
 var top_shade: TextureRect
-var wallpaper_pending := 1
+var daily_rewards: Control
+var wallpaper_pending := Wallpaper.CLASSIC
 var wallpaper_grid: GridContainer
 var wallpaper_confirm: Button
 var buttons: Array[HexButton] = []
@@ -127,15 +128,23 @@ func _ready() -> void:
 	map.add_child(top_shade)
 
 	lives_panel = make_lives_counter()
+	lives_panel.z_index = 1
 	add_child(lives_panel)
-	add_child(make_shop_button())
+	var shop_button := make_shop_button()
+	shop_button.z_index = 1
+	add_child(shop_button)
+	add_child(make_daily_button(shop_button.position))
 	coins_panel = make_coins_counter()
+	coins_panel.z_index = 1
 	add_child(coins_panel)
 	sparkles = Control.new()
 	sparkles.set_anchors_preset(PRESET_FULL_RECT)
 	sparkles.mouse_filter = MOUSE_FILTER_IGNORE
+	sparkles.z_index = 1
 	add_child(sparkles)
-	add_child(make_settings_button())
+	var settings_button := make_settings_button()
+	settings_button.z_index = 1
+	add_child(settings_button)
 	make_settings_panel()
 	update_install_button()
 	coin_sound = AudioStreamPlayer.new()
@@ -277,9 +286,9 @@ func confirm_wallpaper() -> void:
 
 func top_gradient() -> GradientTexture2D:
 	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.11, 0.34])
+	gradient.offsets = PackedFloat32Array([0.0, 0.07, 0.25])
 	var top: Color = Wallpaper.THEMES[wallpaper - 1].top
-	gradient.colors = PackedColorArray([top, Color(top, 0.65), Color(top, 0.0)])
+	gradient.colors = PackedColorArray([Color(top, 0.80), Color(top, 0.42), Color(top, 0.0)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill_to = Vector2(0, 1)
@@ -487,6 +496,7 @@ func drop_coins(amount: int) -> void:
 		# Последняя монетка добирает остаток, чтобы в сумме вышло ровно amount.
 		var value := amount / COIN_DROPS + (amount % COIN_DROPS if i == COIN_DROPS - 1 else 0)
 		var coin := CoinIcon.make(64)
+		coin.z_index = 1
 		add_child(coin)
 		coin.position = origin - coin.size / 2.0
 		coin.scale = Vector2.ZERO
@@ -523,7 +533,7 @@ func coin_arrived(coin: CoinIcon, value: int) -> void:
 	coin_sound.play()
 	var target := coins_icon.global_position + coins_icon.size / 2.0
 	for n in 2:
-		Sparkle.spawn(self, target + Vector2.from_angle(randf() * TAU) * randf_range(25, 45), randf_range(14, 20))
+		Sparkle.spawn(sparkles, target + Vector2.from_angle(randf() * TAU) * randf_range(25, 45), randf_range(14, 20))
 	var t := coins_icon.create_tween()
 	t.tween_property(coins_icon, "scale", Vector2.ONE * 1.25, 0.06)
 	t.tween_property(coins_icon, "scale", Vector2.ONE, 0.12)
@@ -546,7 +556,7 @@ func make_shop_button() -> Button:
 	for changed in [button.mouse_entered, button.mouse_exited, button.focus_entered,
 			button.focus_exited, button.button_down, button.button_up]:
 		changed.connect(button.queue_redraw)
-	button.draw.connect(draw_shop_button.bind(button))
+	button.draw.connect(draw_menu_badge.bind(button))
 
 	# Убираем прозрачные поля, чтобы относительно круга центрировался рисунок.
 	var texture := preload("res://assets/shop.png")
@@ -598,7 +608,46 @@ func make_shop_button() -> Button:
 	return button
 
 
-func draw_shop_button(button: Button) -> void:
+func make_daily_button(shop_position: Vector2) -> Button:
+	var button := UI.button("", UI.PURPLE, show_daily_rewards, Vector2(154, 154))
+	button.name = "DailyRewardsButton"
+	button.tooltip_text = "Ежедневные награды"
+	button.accessibility_name = button.tooltip_text
+	button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	button.grow_horizontal = GROW_DIRECTION_BEGIN
+	button.offset_left = -shop_position.x - button.custom_minimum_size.x
+	button.offset_right = -shop_position.x
+	button.position.y = shop_position.y
+	button.z_index = 1
+	for state in ["normal", "hover", "pressed"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	for changed in [button.mouse_entered, button.mouse_exited, button.focus_entered,
+			button.focus_exited, button.button_down, button.button_up]:
+		changed.connect(button.queue_redraw)
+	button.draw.connect(draw_menu_badge.bind(button))
+
+	var icon := TextureRect.new()
+	icon.texture = load("res://assets/daily_calendar.webp")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size = Vector2(126, 126)
+	var rest := Vector2(77, 75) - icon.size / 2.0
+	icon.position = rest
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	button.add_child(icon)
+	button.button_down.connect(func(): icon.position = rest + Vector2(0, 3))
+	button.button_up.connect(func(): icon.position = rest)
+	return button
+
+
+func show_daily_rewards() -> void:
+	if daily_rewards == null:
+		daily_rewards = preload("res://scripts/daily_rewards.gd").new()
+		add_child(daily_rewards)
+	daily_rewards.show()
+
+
+func draw_menu_badge(button: Button) -> void:
 	var ink := ResultScreen.OUTLINE
 	var center := Vector2(77, 80)
 	var rim := Color("a4a4b0") if button.disabled else Color("78abf7")
@@ -649,6 +698,7 @@ func draw_gear(canvas: Control, hole: Color) -> void:
 # Затемнение и карточка по центру, как пауза в игре.
 func make_settings_panel() -> void:
 	settings_panel = ColorRect.new()
+	settings_panel.z_index = 3
 	settings_panel.color = Color(0, 0, 0, 0.65)
 	settings_panel.set_anchors_preset(PRESET_FULL_RECT)
 	settings_panel.hide()
