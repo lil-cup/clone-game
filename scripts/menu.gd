@@ -122,6 +122,9 @@ func _ready() -> void:
 		layout.add_child(bottom_space)
 
 	header_top_inset = UI.web_safe_vertical(get_viewport(), "top")
+	if OS.has_feature("web") and JavaScriptBridge.eval(
+			"document.documentElement.classList.contains('ios-installed')") == true:
+		header_top_inset += 30.0
 	if not OS.has_feature("web"):
 		# Градиент затемняет только верх дорожки. Верхняя панель рисуется отдельно.
 		top_shade = TextureRect.new()
@@ -378,7 +381,8 @@ func draw_path() -> void:
 	var top := buttons.size()
 	for k in top:
 		var from := point_at(k)
-		var to := point_at(k + 1) if k + 1 < top else Vector2(from.x, 0)
+		var path_end := minf(header_top_inset + 118.0, from.y) if OS.has_feature("web") else 0.0
+		var to := point_at(k + 1) if k + 1 < top else Vector2(from.x, path_end)
 		var alpha := 1.0 - 0.25 * k
 		map.draw_line(from, to, Color(PATH_EDGE, alpha), 30)
 		map.draw_line(from, to, Color(PATH, alpha), 18)

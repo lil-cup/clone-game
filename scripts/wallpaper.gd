@@ -37,25 +37,31 @@ func _ready() -> void:
 func apply(id: int) -> void:
 	theme_id = id
 	update_illustration()
-	update_web_top_color()
+	update_web_edge_colors()
 
 
-func update_web_top_color() -> void:
+func update_web_edge_colors() -> void:
 	if portrait_only or not OS.has_feature("web"):
 		return
 	var backdrop := JavaScriptBridge.get_interface("gameBackdrop")
 	if backdrop == null:
 		return
 	var top: Color = THEMES[theme_id - 1].top
+	var bottom := top
 	if illustration != null:
 		var pixels := illustration.get_image()
 		if pixels != null and not pixels.is_empty() and not pixels.is_compressed():
-			top = pixels.get_pixel(pixels.get_width() / 2, 0)
+			var x := pixels.get_width() / 2
+			top = pixels.get_pixel(x, 0)
+			bottom = pixels.get_pixel(x, pixels.get_height() - 1)
 	elif theme_id == CLASSIC:
 		top = Color("1079da")
+		bottom = Color("0d73d9")
 	if muted:
-		top = top.lerp(Color(0.035, 0.045, 0.12), 0.40)
-	backdrop.setTopColor("#" + top.to_html(false))
+		var dim := Color(0.035, 0.045, 0.12)
+		top = top.lerp(dim, 0.40)
+		bottom = bottom.lerp(dim, 0.40)
+	backdrop.setEdgeColors("#" + top.to_html(false), "#" + bottom.to_html(false))
 
 
 func update_illustration() -> void:

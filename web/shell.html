@@ -125,8 +125,14 @@ body {
 	}
 }
 @media (orientation: portrait) {
+	.ios-installed {
+		background: var(--game-edge-background, url("splash-mobile.webp") center top / cover no-repeat #4e851d);
+	}
+	.ios-installed body {
+		background: transparent;
+	}
 	.ios-installed #status {
-		background: var(--splash-image) center top / cover no-repeat;
+		background: var(--splash-image) center top / cover no-repeat #4e851d;
 	}
 	.ios-installed #status::before {
 		display: none;
@@ -166,11 +172,23 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 if (isIOS && (navigator.standalone || installedDisplay.matches)) {
 	document.documentElement.classList.add('ios-installed');
 }
+const root = document.documentElement;
+let gameEdgeColors = null;
+let loadingBackdrop = true;
+
+function updateBackdropEdges() {
+	if (loadingBackdrop || !gameEdgeColors) return;
+	const [top, bottom] = gameEdgeColors;
+	document.getElementById('game-theme-color').content = top;
+	root.style.setProperty('--game-edge-background', `linear-gradient(${top}, ${bottom})`);
+	root.style.backgroundColor = bottom;
+	document.body.style.backgroundColor = bottom;
+}
+
 window.gameBackdrop = {
-	setTopColor(color) {
-		document.getElementById('game-theme-color').content = color;
-		document.documentElement.style.backgroundColor = color;
-		document.body.style.backgroundColor = color;
+	setEdgeColors(top, bottom) {
+		gameEdgeColors = [top, bottom];
+		updateBackdropEdges();
 	},
 };
 let installPrompt = null;
@@ -228,7 +246,11 @@ window.gameInstall = {
 			statusOverlay.style.pointerEvents = 'none';
 			setTimeout(() => {
 				statusOverlay.style.opacity = '0';
-				setTimeout(() => statusOverlay.remove(), 400);
+				setTimeout(() => {
+					statusOverlay.remove();
+					loadingBackdrop = false;
+					updateBackdropEdges();
+				}, 400);
 			}, 600);
 			return;
 		}
