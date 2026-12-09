@@ -124,27 +124,32 @@ body {
 		width: min(64vw, 280px, var(--frame-width));
 	}
 }
+#status-art {
+	display: none;
+}
+
 @media (orientation: portrait) {
 	.ios-installed #status {
-		--splash-bottom-bleed: env(safe-area-inset-bottom, 0px);
-		background: var(--splash-image) center top / cover no-repeat;
+		background: transparent;
 		transition: none;
-	}
-	.ios-installed #status::after {
-		content: '';
-		position: absolute;
-		top: 100%;
-		left: 0;
-		right: 0;
-		height: var(--splash-bottom-bleed);
-		background: var(--splash-image) center bottom / 100% auto no-repeat;
-		pointer-events: none;
 	}
 	.ios-installed #status::before {
 		display: none;
 	}
+	.ios-installed #status-art {
+		display: block;
+		position: absolute;
+		top: calc(-1 * env(safe-area-inset-top, 0px));
+		left: 0;
+		width: 100%;
+		height: calc(100% + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+		object-fit: cover;
+		object-position: center top;
+		pointer-events: none;
+	}
 	.ios-installed #status-progress {
 		position: absolute;
+		z-index: 1;
 		bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
 	}
 }
@@ -162,6 +167,7 @@ body {
 		</noscript>
 
 		<div id="status">
+			<img id="status-art" data-src="splash-mobile.webp" alt="">
 			<progress id="status-progress" aria-label="Загрузка игры"></progress>
 			<div id="status-notice"></div>
 		</div>
@@ -179,6 +185,8 @@ const root = document.documentElement;
 const themeColor = document.getElementById('game-theme-color');
 if (isIOS && (navigator.standalone || installedDisplay.matches)) {
 	root.classList.add('ios-installed');
+	const artwork = document.getElementById('status-art');
+	artwork.src = artwork.dataset.src;
 }
 let gameEdgeColors = null;
 let loadingBackdrop = true;
