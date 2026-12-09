@@ -127,15 +127,25 @@ body {
 @media (orientation: portrait) {
 	.ios-installed #status {
 		--splash-bottom-bleed: env(safe-area-inset-bottom, 0px);
-		bottom: calc(-1 * var(--splash-bottom-bleed));
 		background: var(--splash-image) center top / cover no-repeat;
+		transition: none;
+	}
+	.ios-installed #status::after {
+		content: '';
+		position: absolute;
+		top: 100%;
+		left: 0;
+		right: 0;
+		height: var(--splash-bottom-bleed);
+		background: var(--splash-image) center bottom / 100% auto no-repeat;
+		pointer-events: none;
 	}
 	.ios-installed #status::before {
 		display: none;
 	}
 	.ios-installed #status-progress {
 		position: absolute;
-		bottom: calc(var(--splash-bottom-bleed) + env(safe-area-inset-bottom, 0px) + 22px);
+		bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
 	}
 }
 
@@ -246,6 +256,14 @@ window.gameInstall = {
 			// ещё чуть-чуть и плавно гасим, чтобы сразу было видно меню.
 			initializing = false;
 			statusOverlay.style.pointerEvents = 'none';
+			if (root.classList.contains('ios-installed') && matchMedia('(orientation: portrait)').matches) {
+				setTimeout(() => {
+					statusOverlay.remove();
+					loadingBackdrop = false;
+					updateBackdropEdges();
+				}, 600);
+				return;
+			}
 			setTimeout(() => {
 				statusOverlay.style.opacity = '0';
 				setTimeout(() => {
