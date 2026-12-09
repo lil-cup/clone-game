@@ -126,12 +126,13 @@ body {
 }
 @media (orientation: portrait) {
 	.ios-installed:not(.game-ready) {
-		background: url("splash-mobile.webp") center / cover no-repeat #078bc8;
-		background-size: max(100vw, calc(100lvh * 760 / 1482)) auto;
+		background: #078bc8;
 	}
-	.ios-installed:not(.game-ready) body,
-	.ios-installed #status {
+	.ios-installed:not(.game-ready) body {
 		background: transparent;
+	}
+	.ios-installed #status {
+		background: var(--splash-image) center top / cover no-repeat #4e851d;
 	}
 	.ios-installed #status::before {
 		display: none;
