@@ -74,9 +74,11 @@ static func smooth_polygon(c: CanvasItem, points: PackedVector2Array, color: Col
 # Переводим безопасный отступ из CSS-пикселей в координаты игрового окна.
 static func ios_pwa_header_spacing() -> float:
 	if OS.has_feature("web") and JavaScriptBridge.eval(
-		"document.documentElement.classList.contains('ios-installed')"
+		"(navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) && "
+		+ "(/iPhone|iPad|iPod/.test(navigator.userAgent) || "
+		+ "(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))"
 	) == true:
-		return 36.0
+		return 56.0
 	return 0.0
 
 
