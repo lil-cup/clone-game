@@ -96,8 +96,7 @@ func _ready() -> void:
 		# Самый первый запуск: рука подсказывает, куда жать.
 		if completed == 0:
 			var hand := PointerHand.make()
-			hand.position = Vector2(262, 65)
-			hand.scale = Vector2.ONE * 0.82
+			hand.position = Vector2(250, 92)
 			play.add_child(hand)
 	else:
 		var done := UI.label("Все уровни пройдены!", 44)
