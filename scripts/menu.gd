@@ -355,15 +355,31 @@ func draw_path() -> void:
 	# Мягкое свечение вокруг текущего уровня.
 	for k in 6:
 		map.draw_circle(current, CURRENT_SIZE * (0.62 + 0.09 * k), Color(1, 1, 1, 0.05), true, -1.0, true)
-	# Над кнопками веб-версии оставляем только фон, чтобы дорожка не попадала под строку состояния.
-	var top := buttons.size()
-	for k in top:
+	# Верхний участок дорожки затухает сам, без слоя поверх интерфейса.
+	for k in buttons.size():
 		var from := point_at(k)
-		var path_end := minf(header_top_inset + 118.0, from.y) if OS.has_feature("web") else 0.0
-		var to := point_at(k + 1) if k + 1 < top else Vector2(from.x, path_end)
 		var alpha := 1.0 - 0.25 * k
-		map.draw_line(from, to, Color(PATH_EDGE, alpha), 30)
-		map.draw_line(from, to, Color(PATH, alpha), 18)
+		if k + 1 == buttons.size():
+			draw_path_end(from, Color(PATH_EDGE, alpha), 30.0)
+			draw_path_end(from, Color(PATH, alpha), 18.0)
+		else:
+			var to := point_at(k + 1)
+			map.draw_line(from, to, Color(PATH_EDGE, alpha), 30)
+			map.draw_line(from, to, Color(PATH, alpha), 18)
+
+
+func draw_path_end(from: Vector2, color: Color, width: float) -> void:
+	if from.y <= 0.0:
+		return
+	var fade_end := minf(118.0, from.y)
+	var left := from.x - width / 2.0
+	var right := from.x + width / 2.0
+	var clear := Color(color, 0)
+	map.draw_polygon(PackedVector2Array([
+		Vector2(left, 0), Vector2(right, 0), Vector2(right, fade_end), Vector2(left, fade_end),
+	]), PackedColorArray([clear, clear, color, color]))
+	if from.y > fade_end:
+		map.draw_rect(Rect2(left, fade_end, width, from.y - fade_end), color)
 
 
 # ---------- Жизни ----------

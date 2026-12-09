@@ -77,7 +77,7 @@ static func ios_web_header_spacing() -> float:
 		return 0.0
 	var backdrop := JavaScriptBridge.get_interface("gameBackdrop")
 	if backdrop == null:
-		return 56.0 if OS.has_feature("web_ios") else 0.0
+		return 44.0 if OS.has_feature("web_ios") else 0.0
 	return float(backdrop.headerSpacing)
 
 
