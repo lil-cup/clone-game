@@ -552,7 +552,7 @@ func make_shop_button() -> Button:
 	button.disabled = locked
 	var lives_size := lives_panel.get_combined_minimum_size()
 	button.position = lives_panel.position + Vector2((lives_size.x - button.custom_minimum_size.x) / 2.0,
-		lives_size.y + 52)
+		lives_size.y + 156)
 	button.tooltip_text = "Магазин закрыт" if locked else "Магазин"
 	button.accessibility_name = button.tooltip_text
 
