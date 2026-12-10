@@ -14,6 +14,7 @@ const STEP := 210.0       # расстояние между уровнями п�
 const AHEAD := 3          # сколько следующих уровней видно
 const CURRENT_AT := 0.83  # высота текущего уровня (доля высоты дорожки сверху)
 # Все обычные уровни одного цвета, выделяются только сложный и очень сложный (Level.CYCLE).
+const TIMED_LEVEL_COLOR := Color("259949")
 const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
 const SETTINGS_COLOR := Color("17357a")
 const COUNTER_COLOR := Color("112d60")
@@ -88,7 +89,7 @@ func _ready() -> void:
 			buttons.append(b)
 		var difficulty := difficulty_of(completed)
 		if Level.time_limit_for(completed) > 0:
-			badge = make_badge("На время · 2:00", UI.ORANGE)
+			badge = make_badge("На время · 2:00", TIMED_LEVEL_COLOR)
 		elif difficulty > 0:
 			badge = make_badge(Level.DIFFICULTY_NAMES[difficulty], DIFFICULTY_COLORS[difficulty])
 		if badge:
@@ -300,7 +301,8 @@ func padded(control: Control, top: int, bottom: int) -> MarginContainer:
 func make_level_button(i: int) -> HexButton:
 	var current := i == completed
 	# Дальние уровни чуть темнее (не прозрачнее, чтобы сквозь них не просвечивала дорожка).
-	var fill: Color = DIFFICULTY_COLORS[difficulty_of(i)].darkened(0.1 * (i - completed))
+	var color: Color = TIMED_LEVEL_COLOR if Level.time_limit_for(i) > 0 else DIFFICULTY_COLORS[difficulty_of(i)]
+	var fill := color.darkened(0.1 * (i - completed))
 	var b := HexButton.make(str(i + 1), fill, CURRENT_SIZE if current else NODE_SIZE)
 	if current:
 		b.pressed.connect(start.bind(i))
