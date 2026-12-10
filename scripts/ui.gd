@@ -182,6 +182,48 @@ static func crystal_amount(amount: int, font_size: int, icon_size: float) -> HBo
 	return row
 
 
+
+static func speed_button(action: Callable) -> Button:
+	var control := button("", PURPLE, action, Vector2(148, 68), 30, 24)
+	control.add_theme_font_override("font", number_font())
+	control.draw.connect(func():
+		var origin := Vector2(control.size.x / 2.0 - 45.0, control.size.y / 2.0 - 3.0)
+		if control.button_pressed:
+			origin.y += 4.0
+		var arrows := 2 if control.text == "×2" else 1
+		for i in arrows:
+			var center := origin + Vector2(13.0 * (i - (arrows - 1) / 2.0), 0)
+			var points := PackedVector2Array([center + Vector2(-4, -10),
+				center + Vector2(4, 0), center + Vector2(-4, 10)])
+			control.draw_polyline(points, Color("17304a"), 9, true)
+			control.draw_polyline(points, Color.WHITE, 5, true))
+	control.button_down.connect(control.queue_redraw)
+	control.button_up.connect(control.queue_redraw)
+	return control
+
+
+static func update_speed_button(control: Button, fast: bool) -> void:
+	control.text = "×2" if fast else "×1"
+	control.accessibility_name = "Скорость " + control.text
+	var color := Color("bd5818") if fast else Color("2865ad")
+	for state in ["normal", "hover", "pressed"]:
+		var shade := color
+		if state == "hover":
+			shade = color.lightened(0.1)
+		elif state == "pressed":
+			shade = color.darkened(0.1)
+		var style := button_style(shade, state == "pressed", 24)
+		style.content_margin_left = 48
+		style.content_margin_right = 16
+		style.set_border_width(SIDE_LEFT, 2)
+		style.set_border_width(SIDE_TOP, 2)
+		style.set_border_width(SIDE_RIGHT, 2)
+		control.add_theme_stylebox_override(state, style)
+	control.add_theme_color_override("font_outline_color", Color("17304a"))
+	control.add_theme_constant_override("outline_size", 6)
+	control.queue_redraw()
+
+
 # Цена на кнопке: текст кнопки заменяется строкой с монеткой в том же стиле (размер, тень, обводка).
 # Вызывать после того, как кнопке выставлены все цвета и обводка.
 static func put_price(b: Button, text: String) -> void:

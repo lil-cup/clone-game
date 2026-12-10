@@ -732,9 +732,7 @@ func show_speed_offer() -> void:
 	var actions := [["Назад", UI.PURPLE, settings_panel.hide]]
 	if not owned:
 		actions.push_front(["", UI.GREEN, buy_speed_boost])
-	var description := "Панды едут вдвое быстрее!\nКак на последних 5 пушках,\nно с начала уровня."
-	if owned:
-		description += "\nМеняй скорость кнопкой справа в уровне."
+	var description := "Панды едут вдвое быстрее!\nМеняй скорость в уровне." if owned else "Панды едут вдвое быстрее\nс самого начала уровня."
 	show_settings_card("Скорость ×2", description, actions)
 	settings_title.add_theme_font_override("font", SPEED_OFFER_FONT)
 	settings_title.add_theme_font_size_override("font_size", 40)
@@ -746,7 +744,17 @@ func show_speed_offer() -> void:
 	var preview := preload("res://scripts/speed_preview.gd").new()
 	settings_buttons.add_child(preview)
 	settings_buttons.move_child(preview, 0)
-	if not owned:
+	if owned:
+		preview.multiplier = 2 if Progress.speed_boost_enabled() else 1
+		var selector := UI.speed_button(Callable())
+		UI.update_speed_button(selector, preview.multiplier == 2)
+		selector.pressed.connect(func():
+			preview.multiplier = 1 if preview.multiplier == 2 else 2
+			Progress.set_speed_boost_enabled(preview.multiplier == 2)
+			UI.update_speed_button(selector, preview.multiplier == 2))
+		settings_buttons.add_child(selector)
+		settings_buttons.move_child(selector, 1)
+	else:
 		var purchase := settings_buttons.get_child(1) as Button
 		var price := UI.crystal_amount(SPEED_BOOST_PRICE, 42, 48)
 		price.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

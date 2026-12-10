@@ -921,30 +921,24 @@ func make_pause_button() -> Button:
 
 
 func make_speed_button(top_inset: float) -> void:
-	speed_button = UI.button("", UI.PURPLE, toggle_speed, Vector2(92, 60), 34, 24)
-	speed_button.add_theme_font_override("font", UI.number_font())
+	speed_button = UI.speed_button(toggle_speed)
 	speed_button.process_mode = Node.PROCESS_MODE_PAUSABLE
 	speed_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	speed_button.offset_left = -116
+	speed_button.offset_left = -172
 	speed_button.offset_right = -24
 	speed_button.offset_top = 102 + top_inset
-	speed_button.offset_bottom = 162 + top_inset
+	speed_button.offset_bottom = 170 + top_inset
 	hud.add_child(speed_button)
-	update_speed_button()
+	UI.update_speed_button(speed_button, speed_boost_active)
 
 
 func toggle_speed() -> void:
 	if finished:
 		return
 	speed_boost_active = not speed_boost_active
+	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	Progress.set_speed_boost_enabled(speed_boost_active)
-	update_speed_button()
-
-
-func update_speed_button() -> void:
-	speed_button.text = "×2" if speed_boost_active else "×1"
-	speed_button.accessibility_name = "Скорость " + speed_button.text
-	speed_button.add_theme_color_override("font_color", Color("ffe181") if speed_boost_active else Color.WHITE)
+	UI.update_speed_button(speed_button, speed_boost_active)
 
 
 func add_button(text: String, action: Callable, color: Color) -> void:

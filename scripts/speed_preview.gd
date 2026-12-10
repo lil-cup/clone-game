@@ -14,6 +14,7 @@ var viewport := SubViewport.new()
 var conveyor := Conveyor.new()
 var pandas: Array[Shooter] = []
 var distance := 0.0
+var multiplier := 2
 
 
 func _ready() -> void:
@@ -79,7 +80,7 @@ func make_blocks() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	var travel := Game.SPEED * Game.ENDGAME_BOOST * delta
+	var travel := Game.SPEED * multiplier * delta
 	distance = fposmod(distance + travel, conveyor.length)
 	conveyor.scroll(travel)
 	place_pandas()
