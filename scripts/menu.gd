@@ -147,11 +147,10 @@ func _ready() -> void:
 	var settings_button := make_settings_button()
 	settings_button.z_index = 1
 	add_child(settings_button)
-	var header_spacing := UI.ios_web_header_spacing()
-	var counter_spacing := maxf(0.0, header_spacing - 24.0)
-	lives_panel.position.y += counter_spacing
-	coins_panel.position.y += counter_spacing
-	settings_button.position.y += maxf(0.0, header_spacing - 6.0)
+	var center_y := UI.header_row_center(get_viewport())
+	UI.center_header_counter(lives_panel, center_y)
+	UI.center_header_counter(coins_panel, center_y)
+	settings_button.position.y = center_y - 40.0
 	make_settings_panel()
 	update_install_button()
 	coin_sound = AudioStreamPlayer.new()
@@ -782,7 +781,7 @@ func make_settings_button() -> Button:
 	var button := UI.button("", SETTINGS_COLOR, show_settings, Vector2(88, 88), 36, 44)
 	button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	button.grow_horizontal = GROW_DIRECTION_BEGIN
-	button.position = Vector2(button.position.x - 24, 22 + header_top_inset)
+	button.position.x -= 24
 	var gear := Control.new()
 	gear.position = Vector2(44, 40)
 	gear.mouse_filter = MOUSE_FILTER_IGNORE

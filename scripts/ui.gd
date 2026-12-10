@@ -94,6 +94,17 @@ static func web_safe_vertical(viewport: Viewport, edge: String) -> float:
 	return clampf(float(ratio), 0.0, 0.15) * viewport.get_visible_rect().size.y
 
 
+
+static func header_row_center(viewport: Viewport) -> float:
+	return 48.0 + web_safe_vertical(viewport, "top") + maxf(0.0, ios_web_header_spacing() - 24.0)
+
+
+static func center_header_counter(counter: Control, center_y: float) -> void:
+	var align := func(): counter.position.y = center_y - counter.size.y / 2.0
+	counter.resized.connect(align)
+	align.call()
+
+
 static func label(text: String, font_size: int) -> Label:
 	var l := Label.new()
 	l.text = text

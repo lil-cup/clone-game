@@ -122,7 +122,9 @@ func _ready() -> void:
 					groups[item.pair] = []
 				groups[item.pair].append(s)
 	for group: Array in groups.values():
-		for member: Shooter in group:
+		for i in group.size():
+			var member: Shooter = group[i]
+			member.link_order = i
 			member.linked.assign(group.filter(func(other): return other != member))
 		for i in range(1, group.size()):
 			link(group[i - 1], group[i])
@@ -246,6 +248,12 @@ func pick_in_columns(point: Vector3) -> Shooter:
 func send_to_belt(s: Shooter) -> void:
 	var group: Array[Shooter] = [s]
 	group.append_array(s.linked)
+	if group.size() == 3:
+		# Средняя пушка остаётся средней, даже если нажали на неё.
+		group.remove_at(0)
+		group.insert(s.link_order, s)
+		if s.link_order == 2:
+			group.reverse()
 	if not group.all(func(member): return can_go(member, group)):
 		for member in group:
 			member.wiggle()
@@ -816,12 +824,13 @@ func make_hud() -> void:
 		header.add_child(time_label)
 		update_time_label()
 
+	var center_y := UI.header_row_center(get_viewport())
 	var pause_button := make_pause_button()
-	pause_button.position.y += top_inset
+	pause_button.position.y = center_y - 40.0
 	hud.add_child(pause_button)
 	var coins_counter := make_coins_counter()
-	coins_counter.position.y += top_inset
 	hud.add_child(coins_counter)
+	UI.center_header_counter(coins_counter, center_y)
 	if owns_speed_boost:
 		make_speed_button(top_inset)
 
@@ -878,7 +887,6 @@ func make_coins_counter() -> PanelContainer:
 	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	panel.offset_right = -24
-	panel.offset_top = 32
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var style := StyleBoxFlat.new()
@@ -909,7 +917,7 @@ func update_coins_label() -> void:
 
 func make_pause_button() -> Button:
 	var button := UI.button("", UI.PURPLE, show_pause, Vector2(88, 88), 36, 44)
-	button.position = Vector2(24, 22)
+	button.position.x = 24
 	for x in [30, 50]:
 		var bar := ColorRect.new()
 		bar.color = Color.WHITE

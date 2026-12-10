@@ -417,6 +417,7 @@ func mosaic_columns(list: Array[Dictionary], rng: RandomNumberGenerator) -> Arra
 			if length > 1:
 				item.pair = group_id
 				item.group_size = length
+				item.link_order = offset
 			columns[start if vertical else start + offset].append(item)
 		i += length
 		group_id += 1
