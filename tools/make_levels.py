@@ -6,6 +6,7 @@
 Запуск:  python3 tools/make_levels.py [папка_для_превью]
 Пишет scripts/levels.gd (и превью PNG, если указана папка).
 """
+from collections import Counter
 import math
 import os
 import random
@@ -16,6 +17,8 @@ PALETTE = {
     "R": "ff3046", "W": "fff9f0", "Y": "ffdf00", "G": "74ef24", "B": "079fff",
     "P": "a52bff", "O": "ff850a", "K": "ae6338", "N": "242137", "D": "00a96d",
     "S": "ff3bab", "A": "aebbd2", "L": "ffd1a0",
+    "T": "28e3d3", "V": "494bcf", "M": "913555", "H": "739439",
+    "U": "f28170", "C": "bc91ee", "J": "ffbd48", "E": "56828f",
 }
 
 
@@ -1138,13 +1141,95 @@ def merge_rare(grid):
             grid[r][c] = ch
 
 
+# Новые мозаики: силуэт и узор меняются отдельно. Внешний пояс открывает
+# несколько цветов, центральные оттенки приходится освобождать ходами.
+MOSAIC_NAMES = [
+    "Мятная звезда", "Сумеречный вихрь", "Медовая розетка", "Ледяное окно",
+    "Коралловый компас", "Сливовая комета", "Оливковый клевер", "Янтарный глаз",
+    "Бирюзовый кокон", "Гонка · Спираль",
+    "Черничная корона", "Зеркальный ромб", "Песочный веер", "Садовый витраж",
+    "Пламенный цветок", "Лунная орбита", "Снежный герб", "Карамельная волна",
+    "Сапфировый щит", "Гонка · Витраж",
+    "Малиновый узел", "Болотный ирис", "Перламутровое крыло", "Грозовой диск",
+    "Вишнёвое пламя", "Весенние лучи", "Тихая бухта", "Бархатное кольцо",
+    "Мозаичный маяк", "Гонка · Орбита",
+    "Лавовый кристалл", "Северная роза", "Павлинье перо", "Теневой венец",
+    "Солнечный ирис", "Сиреневый лабиринт", "Лесное созвездие", "Медный вихрь",
+    "Полярный цветок", "Гонка · Компас",
+]
+MOSAIC_PALETTES = [
+    "WVTMOJ", "WCEDUY", "NJRHTC", "WGEMBV", "WOTHVP",
+    "NYEUCT", "WJMVHG", "NKCTVY", "WHOUBV", "NTEJUC",
+]
+
+
+def largest_color_patch(rows):
+    seen = set()
+    largest = 0
+    for y, row in enumerate(rows):
+        for x, color in enumerate(row):
+            if color == "." or (x, y) in seen:
+                continue
+            patch = [(x, y)]
+            seen.add((x, y))
+            for px, py in patch:
+                for nx, ny in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
+                    if (0 <= ny < len(rows) and 0 <= nx < len(row)
+                            and (nx, ny) not in seen and rows[ny][nx] == color):
+                        seen.add((nx, ny))
+                        patch.append((nx, ny))
+            largest = max(largest, len(patch))
+    return largest
+
+
+def mosaic(index):
+    phase, style = divmod(index, 10)
+    size = 17 + phase + int(style % 3 == 2)
+    if style == 9:
+        size = 17 + phase
+    colors = MOSAIC_PALETTES[(style + 3 * phase) % len(MOSAIC_PALETTES)]
+    color_count = 5 if phase == 0 else 6
+    rotation = (style * 0.39 + phase * 0.61)
+    for variant in range(40):
+        rows = []
+        for y in range(size):
+            row = []
+            for x in range(size):
+                u, v = (2 * x + 1) / size - 1, (2 * y + 1) / size - 1
+                angle = math.atan2(v, u) + rotation
+                radius = math.hypot(u, v)
+                lobes = 3 + style % 5
+                outline = 0.88 + 0.09 * math.cos(lobes * angle) + 0.045 * math.sin(2 * angle + phase)
+                if style % 5 == 1:
+                    outline -= 0.08 * math.cos(2 * angle)
+                if radius > outline or (style % 5 == 3 and radius < 0.17):
+                    row.append(".")
+                    continue
+                ring = int(radius * (5.8 + (style % 3) * 0.65) + 0.4 * math.sin(lobes * angle))
+                tile = (x + (y // 2) * (1 + style % 2) + variant + (y * (variant // 2)) % 5) // 2 + y // 2
+                if radius > 0.59:
+                    color = (tile + ring + style) % 3
+                elif radius > 0.48:
+                    color = (tile + ring + phase) % (color_count - 1)
+                else:
+                    color = (tile + ring + 2) % (color_count - 2) + 2
+                row.append(colors[color])
+            rows.append("".join(row))
+        counts = Counter("".join(rows))
+        if min(counts[c] for c in colors[:color_count]) >= 12 and largest_color_patch(rows) <= 12:
+            return rows
+    raise ValueError(f"Мозаика {index + 41}: не удалось распределить цвета")
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out = ["# Сгенерировано tools/make_levels.py — не редактируй руками.",
            "class_name Levels", "", "const LIST := ["]
     rendered = []
-    for i, (name, fn) in enumerate(LEVELS):
-        if name in FIGURES:
+    for i, (name, fn) in enumerate(LEVELS + [(name, None) for name in MOSAIC_NAMES]):
+        if fn is None:
+            rows = mosaic(i - len(LEVELS))
+        elif name in FIGURES:
             rows = render(fit(fn()), FIGURE_SIZES[i // 10], name)
         else:
             rows = render(fn(), SIZES[i // 10], name)
@@ -1157,7 +1242,7 @@ def main():
         if name in FIGURES:
             out.append('\t\t"figure": true,')
         if translation:
-            order = ", ".join('"%s"' % ch.translate(translation) for ch in PALETTE)
+            order = ", ".join('"%s"' % ch.translate(translation) for ch in list(PALETTE)[:13])
             out.append('\t\t"color_order": [%s],' % order)
         out.append('\t\t"map": [')
         out.extend('\t\t\t"%s",' % r for r in rows)

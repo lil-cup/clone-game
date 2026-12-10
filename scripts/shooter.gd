@@ -11,7 +11,7 @@ var last_lane := Vector2i(-1, -1)
 var column := -1
 var slot := -1
 
-var partner: Shooter  # связанный стрелок: уезжают на ленту только вместе
+var linked: Array[Shooter] = []  # остальные пушки связки
 var hideable := false  # уровень разрешает ему прятать цвет, пока он не впереди
 var hidden := false  # цвет и заряды скрыты, пока стрелок не выйдет вперёд в колонке
 var body: MeshInstance3D

@@ -20,6 +20,14 @@ const COLORS := {
 	"S": Color("ff3bab"),  # розовый
 	"A": Color("aebbd2"),  # серо-голубой
 	"L": Color("ffd1a0"),  # персиковый
+	"T": Color("28e3d3"),
+	"V": Color("494bcf"),
+	"M": Color("913555"),
+	"H": Color("739439"),
+	"U": Color("f28170"),
+	"C": Color("bc91ee"),
+	"J": Color("ffbd48"),
+	"E": Color("56828f"),
 }
 
 # После четырёх обучающих уровней в каждом цикле из девяти уровней идут
@@ -32,6 +40,9 @@ const HARD_LINKS := [0, 2, 4]       # сколько пар добавить к 
 const MAX_HIDDEN := [0.20, 0.30, 0.40]  # большая часть очереди видна для планирования
 
 const COLUMNS := 4
+const MOSAIC_FROM := 40
+const TIMED_INTERVAL := 10
+const TIME_LIMIT := 120
 
 # С какого уровня (с нуля) появляются связанные стрелки: пара уезжает на ленту только вместе.
 const LINKS_FROM := 3
@@ -117,6 +128,9 @@ func attempt_columns() -> Array[Array]:
 
 # 0 — обычный, 1 — сложный, 2 — очень сложный.
 static func difficulty_of(index: int) -> int:
+	if index >= MOSAIC_FROM:
+		var step := (index - MOSAIC_FROM) % TIMED_INTERVAL
+		return 2 if step in [4, 7, 9] else 1
 	if index < INTRO_TWISTS.size():
 		return 0
 	var stage := (index - INTRO_TWISTS.size()) % CYCLE
@@ -128,7 +142,10 @@ static func load_map(index: int) -> Level:
 	var data: Dictionary = Levels.LIST[index]
 	var map: Array = data.map
 	level.name = data.name
+	# Порядок обхода цветов старых карт влияет на их откалиброванные раскладки.
 	level.color_order = data.get("color_order", level.color_order)
+	if index < MOSAIC_FROM and not data.has("color_order"):
+		level.color_order = level.color_order.slice(0, 13)
 	level.index = index
 	level.difficulty = difficulty_of(index)
 	level.settings = DIFFICULTIES[level.difficulty]
@@ -138,6 +155,10 @@ static func load_map(index: int) -> Level:
 		for col in level.size:
 			level.cells.append("" if line[col] == "." else line[col])
 	return level
+
+
+static func time_limit_for(index: int) -> int:
+	return TIME_LIMIT if (index + 1) % TIMED_INTERVAL == 0 else 0
 
 
 func get_cell(col: int, row: int) -> String:
@@ -309,6 +330,8 @@ static func busy(waiting: Array[Vector2i], from: int, to: int) -> int:
 # Готовые варианты отбираются по прохождению с пятью запасными слотами.
 func make_columns(rng: RandomNumberGenerator) -> Array[Array]:
 	var list := generate_shooters(rng)
+	if index >= MOSAIC_FROM:
+		return mosaic_columns(list, rng)
 	# На «Вишне» сдвигаем пушки относительно порядка генерации:
 	# сначала нужно расчистить доступ к нужным цветам.
 	if index == 33:
@@ -342,6 +365,39 @@ func make_columns(rng: RandomNumberGenerator) -> Array[Array]:
 	hide_rng.seed = rng.seed + 7919
 	for item in list:
 		item.hide = hide_rng.randf() < twist.hidden
+	return columns
+
+
+
+func mosaic_columns(list: Array[Dictionary], rng: RandomNumberGenerator) -> Array[Array]:
+	var columns: Array[Array] = [[], [], [], []]
+	var i := 0
+	var group_id := 0
+	var triple_at := rng.randi_range(2, 4)
+	var vertical_at := triple_at + 4
+	var second_triple := vertical_at + 4
+	while i < list.size():
+		var length := 1
+		var vertical := false
+		if i == triple_at or (i == second_triple and difficulty == 2):
+			length = mini(3, list.size() - i)
+		elif i == vertical_at or (i > vertical_at and i % 4 == 1):
+			length = mini(2, list.size() - i)
+			vertical = i == vertical_at
+		var shortest: int = columns.map(func(col): return col.size()).min()
+		var start := rng.randi_range(0, COLUMNS - length) if length > 1 and not vertical else -1
+		if start < 0:
+			var allowed := range(COLUMNS).filter(func(c): return columns[c].size() <= shortest + 1)
+			start = allowed[rng.randi_range(0, allowed.size() - 1)]
+		for offset in length:
+			var item := list[i + offset]
+			item.hide = length == 1 and rng.randf() < (0.12 if difficulty == 1 else 0.20)
+			if length > 1:
+				item.pair = group_id
+				item.group_size = length
+			columns[start if vertical else start + offset].append(item)
+		i += length
+		group_id += 1
 	return columns
 
 

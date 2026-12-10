@@ -90,6 +90,8 @@ func select_planning_variants(level: Level, existing: Array, refine: bool) -> Ar
 		var columns := columns_for(level, seed_value)
 		if columns.any(func(col): return col.any(func(s): return s.ammo < Level.MIN_AMMO)):
 			continue
+		if level.index >= Level.MOSAIC_FROM and not mosaic_has_dependencies(level, columns):
+			continue
 		var signature := str(columns)
 		if layouts.has(signature):
 			continue
@@ -103,6 +105,29 @@ func select_planning_variants(level: Level, existing: Array, refine: bool) -> Ar
 			break
 	print("Level %d: %s" % [level.index + 1, str(selected)])
 	return selected
+
+
+
+func mosaic_has_dependencies(level: Level, columns: Array[Array]) -> bool:
+	var triples := {}
+	var front_colors := {}
+	for col in columns:
+		if not col.is_empty():
+			front_colors[col[0].color] = true
+	var buried := false
+	for col in columns:
+		for tier in col.size():
+			var item: Dictionary = col[tier]
+			if item.get("group_size", 1) == 3:
+				if not triples.has(item.pair):
+					triples[item.pair] = []
+				triples[item.pair].append(tier)
+			if tier in [1, 2] and not front_colors.has(item.color):
+				var preview := Level.new()
+				preview.size = level.size
+				preview.cells = level.cells.duplicate()
+				buried = buried or preview.simulate_lap(item.color, item.ammo) >= 5
+	return buried and triples.values().any(func(tiers): return tiers.min() != tiers.max())
 
 
 func low_random_win_rate(level: Level, columns: Array[Array]) -> bool:
@@ -201,17 +226,25 @@ func moves(columns: Array, slots: Array, stalled: Dictionary) -> Array[Dictionar
 		if pair < 0:
 			options.append({"group": [s], "columns": [c], "slot": -1})
 			continue
+		var group := [s]
+		var lanes := [c]
 		for other in columns.size():
-			if other != c and not columns[other].is_empty() and columns[other][0].get("pair", -1) == pair:
-				options.append({"group": [s, columns[other][0]], "columns": [c, other], "slot": -1})
+			var first := 1 if other == c else 0
+			for tier in range(first, columns[other].size()):
+				var member: Dictionary = columns[other][tier]
+				if member.get("pair", -1) != pair:
+					break
+				group.append(member)
+				lanes.append(other)
+		if group.size() == s.get("group_size", 2):
+			options.append({"group": group, "columns": lanes, "slot": -1})
 	for i in slots.size():
 		var group: Array = slots[i]
-		if not stalled.has(group_key(group)):
-			options.append({"group": group, "columns": [], "slot": i})
-		if group.size() == 2:
-			var reversed := [group[1], group[0]]
-			if not stalled.has(group_key(reversed)):
-				options.append({"group": reversed, "columns": [], "slot": i})
+		for first in group.size():
+			var ordered := group.duplicate()
+			ordered.push_front(ordered.pop_at(first))
+			if not stalled.has(group_key(ordered)):
+				options.append({"group": ordered, "columns": [], "slot": i})
 	return options
 
 
@@ -252,9 +285,10 @@ func fire_group(level: Level, group: Array) -> void:
 		var s: Dictionary = group[0]
 		s.ammo -= level.simulate_lap(s.color, s.ammo)
 		return
-	if not lane_orders.has(level.size):
-		lane_orders[level.size] = pair_lane_order(level.size)
-	for event: Vector3i in lane_orders[level.size]:
+	var key := level.size * 4 + group.size()
+	if not lane_orders.has(key):
+		lane_orders[key] = group_lane_order(level.size, group.size())
+	for event: Vector3i in lane_orders[key]:
 		var s: Dictionary = group[event.z]
 		if s.ammo == 0:
 			continue
@@ -262,11 +296,9 @@ func fire_group(level: Level, group: Array) -> void:
 		if cell.x >= 0 and level.get_cell(cell.x, cell.y) == s.color:
 			level.remove(cell)
 			s.ammo -= 1
-		if group[0].ammo == 0 and group[1].ammo == 0:
-			return
 
 
-func pair_lane_order(size: int) -> Array:
+func group_lane_order(size: int, riders: int) -> Array:
 	var track := Conveyor.new()
 	var center := Game.FIELD / 2.0 + track.gap + track.road_width / 2.0
 	var side_length := 2.0 * (center - track.corner_radius) + PI / 2.0 * track.corner_radius
@@ -275,7 +307,7 @@ func pair_lane_order(size: int) -> Array:
 	var events: Array = []
 	for side in 4:
 		for lane in size:
-			for rider in 2:
+			for rider in riders:
 				events.append([side * side_length + lane * lane_width + rider * Game.SPACING,
 					Vector3i(side, lane, rider)])
 	events.sort_custom(func(a, b): return a[0] < b[0])

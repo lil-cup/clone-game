@@ -58,7 +58,7 @@ static func win(title: String, subtitle: String, reward: int, on_claim: Callable
 	return screen
 
 
-static func fail(title: String, on_retry: Callable, on_close: Callable) -> ResultScreen:
+static func fail(title: String, on_retry: Callable, on_close: Callable, reason := "Не получилось") -> ResultScreen:
 	var screen := ResultScreen.new()
 	screen.build(title, "")
 	screen.cloud = screen.canvas(Vector2(0, RIBBON_Y - 22), screen.draw_cloud)
@@ -70,7 +70,7 @@ static func fail(title: String, on_retry: Callable, on_close: Callable) -> Resul
 	heart.pivot_offset = heart.size / 2.0
 	heart.draw.connect(func(): screen.draw_heart(heart))
 	screen.add_stage(box, heart, Color(1.0, 0.75, 0.85))
-	box.add_child(screen.make_divider("Не получилось"))
+	box.add_child(screen.make_divider(reason))
 	screen.add_button(box, "Заново", RETRY, on_retry)
 	screen.add_ribbon()
 	screen.add_close(on_close)

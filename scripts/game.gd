@@ -37,15 +37,20 @@ var belt: Array[Shooter] = []
 var entering: Dictionary[Shooter, Tween] = {}
 var last_entry := -100.0
 var belt_clock := 0.0  # игровое время ленты: интервал между въездами считаем по нему, а не по часам
-var paired_entry: Shooter  # вторая из пары: заезжает сразу за первой, место для неё уже свободно
+var reserved_entries := 0  # следующие пушки связки уже получили место у въезда
 var finished := false
+var time_left := 0.0
+var time_label: Label
+var board_cleared := false
 var reward_claimed := false
 var belt_speed := SPEED
+var owns_speed_boost := false
 var speed_boost_active := false
+var speed_button: Button
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_cylinder: CylinderMesh
 var link_sphere: SphereMesh
-var links: Array[Dictionary] = []  # {a, b, tube} — связанные пары в колонках
+var links: Array[Dictionary] = []  # дуги между соседними пушками связки
 var materials := {}
 var bullet_mesh := SphereMesh.new()
 var bullet_pool: Array[MeshInstance3D] = []
@@ -72,9 +77,11 @@ var result_buttons: VBoxContainer
 
 
 func _ready() -> void:
-	speed_boost_active = Progress.has_speed_boost()
+	owns_speed_boost = Progress.has_speed_boost()
+	speed_boost_active = Progress.speed_boost_enabled()
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	level = Level.load_map(level_index)
+	time_left = Level.time_limit_for(level_index)
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
 	bullet_mesh.radial_segments = 12
@@ -98,7 +105,7 @@ func _ready() -> void:
 	for c in Level.COLUMNS:
 		columns.append([])
 	var data := level.attempt_columns()
-	var pairs := {}  # номер пары -> первый из пары
+	var groups := {}
 	for c in Level.COLUMNS:
 		for item in data[c]:
 			var s := Shooter.new()
@@ -111,10 +118,14 @@ func _ready() -> void:
 			s.column = c
 			columns[c].append(s)
 			if item.has("pair"):
-				if pairs.has(item.pair):
-					link(pairs[item.pair], s)
-				else:
-					pairs[item.pair] = s
+				if not groups.has(item.pair):
+					groups[item.pair] = []
+				groups[item.pair].append(s)
+	for group: Array in groups.values():
+		for member: Shooter in group:
+			member.linked.assign(group.filter(func(other): return other != member))
+		for i in range(1, group.size()):
+			link(group[i - 1], group[i])
 	layout_columns(false)
 	update_links()
 
@@ -152,9 +163,15 @@ func _process(delta: float) -> void:
 	update_links()
 	if finished:
 		return
+	if time_label and not board_cleared:
+		time_left = maxf(0.0, time_left - delta)
+		update_time_label()
+		if time_left == 0.0:
+			show_result(false, "Время вышло")
+			return
 	delta = steady_delta(delta)
 	belt_clock += delta
-	var target := SPEED * ENDGAME_BOOST if speed_boost_active or endgame() else SPEED
+	var target := SPEED * ENDGAME_BOOST if speed_boost_active or (not owns_speed_boost and endgame()) else SPEED
 	belt_speed = move_toward(belt_speed, target, ACCELERATION * delta)
 	conveyor.scroll(belt_speed * delta)
 	try_enter()
@@ -228,14 +245,11 @@ func pick_in_columns(point: Vector3) -> Shooter:
 
 func send_to_belt(s: Shooter) -> void:
 	var group: Array[Shooter] = [s]
-	if s.partner:
-		# Пара уезжает только вместе, и напарник тоже должен быть под рукой:
-		# впереди своей колонки или в слоте.
-		if not can_go(s.partner):
-			s.wiggle()
-			s.partner.wiggle()
-			return
-		group.append(s.partner)
+	group.append_array(s.linked)
+	if not group.all(func(member): return can_go(member, group)):
+		for member in group:
+			member.wiggle()
+		return
 	if on_belt_count() + group.size() > belt_limit:
 		flash(belt_badge)
 		return
@@ -247,10 +261,17 @@ func send_to_belt(s: Shooter) -> void:
 			tutorial.belt_full()
 
 
-func can_go(s: Shooter) -> bool:
+func can_go(s: Shooter, group: Array[Shooter]) -> bool:
 	if s.state == Shooter.State.IN_SLOT:
 		return true
-	return s.state == Shooter.State.IN_COLUMN and columns[s.column].front() == s
+	if s.state != Shooter.State.IN_COLUMN:
+		return false
+	for member: Shooter in columns[s.column]:
+		if member == s:
+			return true
+		if not group.has(member):
+			return false
+	return false
 
 
 func launch(s: Shooter) -> void:
@@ -279,18 +300,17 @@ func try_enter() -> void:
 	if now - last_entry < SPACING / belt_speed:
 		return
 	var s: Shooter = pending.front()
-	# Пара заезжает подряд: у въезда нужно место сразу на двоих, иначе пока вторая ждёт,
-	# между ними проскакивает пушка, едущая на новый круг.
-	var pair_next := s.partner != null and pending.size() > 1 and pending[1] == s.partner
-	if s != paired_entry:
-		# Ждём, если пушка у въезда продолжит движение по ленте.
-		var room := SPACING + belt_speed * MOVE_TIME
-		if pair_next:
-			room = (SPACING + belt_speed * MOVE_TIME) * 2.0
+	# Оставляем место сразу всей связке, чтобы между пушками никто не вклинился.
+	if reserved_entries == 0:
+		var group_size := 1
+		while group_size < pending.size() and s.linked.has(pending[group_size]):
+			group_size += 1
+		var room := (SPACING + belt_speed * MOVE_TIME) * group_size
 		for b in belt:
 			if b.distance > conveyor.length - room and starts_another_lap(b):
 				return
-	paired_entry = s.partner if pair_next else null
+		reserved_entries = group_size
+	reserved_entries -= 1
 
 	pending.pop_front()
 	last_entry = now
@@ -382,29 +402,26 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 	fire_projectile(s, cell)
 
 	if level.blocks_left() == 0:
+		board_cleared = true
 		# false: таймер стоит, пока игра на паузе.
 		get_tree().create_timer(0.8, false).timeout.connect(show_result.bind(true))
 
-	if s.ammo > 0:
+	if s.ammo > 0 or s.linked.any(func(member): return member.ammo > 0):
 		return false
-	# Из пары пустой не пропадает, пока у напарника есть заряды — исчезают они только вдвоём.
-	var partner := s.partner
-	if partner and partner.ammo > 0:
-		return false
+	var group := s.linked.duplicate()
+	group.append(s)
 	unlink(s)
-	vanish(s)
-	if partner:
-		vanish(partner)
+	for member in group:
+		vanish(member)
 	return true
 
 
 # Стрелок отстрелялся: убираем его отовсюду, где он мог быть, и он сжимается в точку.
 func vanish(s: Shooter) -> void:
 	belt.erase(s)
-	if s == paired_entry:
-		paired_entry = null
 	if pending.has(s):
 		pending.erase(s)
+		reserved_entries = 0
 		layout_pending()
 	if entering.has(s):
 		# Напарница может отстреляться, пока эта пушка ещё въезжает.
@@ -427,7 +444,7 @@ func starts_another_lap(s: Shooter) -> bool:
 
 
 func partner_parked(s: Shooter) -> bool:
-	return s.partner != null and s.partner.slot >= 0
+	return s.linked.any(func(member): return member.slot >= 0)
 
 
 func finish_lap(s: Shooter) -> void:
@@ -501,11 +518,8 @@ func give_back(pool: Array[MeshInstance3D], node: MeshInstance3D) -> void:
 const LINK_SEGMENTS := 4  # из скольких кусков собрана дуга (половина — цвета одного стрелка)
 
 
-# Пара связана дугой-ручкой от макушки до макушки. Связь живёт, пока живы оба:
-# на ленте и в слотах пара тоже ездит вместе.
+# Между соседними пушками связки рисуем дугу от макушки до макушки.
 func link(a: Shooter, b: Shooter) -> void:
-	a.partner = b
-	b.partner = a
 	# Куски дуги — цилиндры, на стыках шарики, чтобы изгиб был гладким. Меши общие на всех,
 	# каждый кадр меняется только масштаб: пересобирать меш на каждом шаге ленты дорого
 	# (раньше из-за этого на уровнях с парами подлагивало).
@@ -556,16 +570,17 @@ func tube_material(color: String) -> StandardMaterial3D:
 
 
 func unlink(s: Shooter) -> void:
-	for l in links:
-		if l.a == s or l.b == s:
+	var group := s.linked.duplicate()
+	group.append(s)
+	for member in group:
+		member.linked.clear()
+	for l in links.duplicate():
+		if group.has(l.a):
 			links.erase(l)
-			l.a.partner = null
-			l.b.partner = null
 			for part: MeshInstance3D in l.parts + l.joints:
 				var t := part.create_tween()
 				t.tween_property(part, "scale", Vector3.ZERO, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 				t.tween_callback(part.queue_free)
-			return
 
 
 # Дуга — кривая Безье от макушки одного стрелка через точку повыше к макушке другого.
@@ -634,7 +649,7 @@ func layout_columns(animated: bool) -> void:
 			var s: Shooter = columns[c][tier]
 			s.set_dimmed(tier > 0)
 			# Связанных не прячем: игрок должен видеть, кого тянет за собой пара.
-			s.set_hidden(s.hideable and tier > 0 and not s.partner, animated)
+			s.set_hidden(s.hideable and tier > 0 and s.linked.is_empty(), animated)
 			if animated:
 				move(s, column_position(c, tier))
 			else:
@@ -794,6 +809,12 @@ func make_hud() -> void:
 	info.add_theme_color_override("font_color", HUD_TEXT)
 	info.modulate = Color(1, 1, 1, 0.7)
 	header.add_child(info)
+	if time_left > 0.0:
+		time_label = UI.label("", 30)
+		time_label.add_theme_color_override("font_outline_color", BOARD_COLOR)
+		time_label.add_theme_constant_override("outline_size", 8)
+		header.add_child(time_label)
+		update_time_label()
 
 	var pause_button := make_pause_button()
 	pause_button.position.y += top_inset
@@ -801,6 +822,8 @@ func make_hud() -> void:
 	var coins_counter := make_coins_counter()
 	coins_counter.position.y += top_inset
 	hud.add_child(coins_counter)
+	if owns_speed_boost:
+		make_speed_button(top_inset)
 
 	# Счётчик стрелков на ленте: белый значок над слотами (место задаёт fit_camera).
 	belt_badge = PanelContainer.new()
@@ -897,6 +920,33 @@ func make_pause_button() -> Button:
 	return button
 
 
+func make_speed_button(top_inset: float) -> void:
+	speed_button = UI.button("", UI.PURPLE, toggle_speed, Vector2(92, 60), 34, 24)
+	speed_button.add_theme_font_override("font", UI.number_font())
+	speed_button.process_mode = Node.PROCESS_MODE_PAUSABLE
+	speed_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	speed_button.offset_left = -116
+	speed_button.offset_right = -24
+	speed_button.offset_top = 102 + top_inset
+	speed_button.offset_bottom = 162 + top_inset
+	hud.add_child(speed_button)
+	update_speed_button()
+
+
+func toggle_speed() -> void:
+	if finished:
+		return
+	speed_boost_active = not speed_boost_active
+	Progress.set_speed_boost_enabled(speed_boost_active)
+	update_speed_button()
+
+
+func update_speed_button() -> void:
+	speed_button.text = "×2" if speed_boost_active else "×1"
+	speed_button.accessibility_name = "Скорость " + speed_button.text
+	speed_button.add_theme_color_override("font_color", Color("ffe181") if speed_boost_active else Color.WHITE)
+
+
 func add_button(text: String, action: Callable, color: Color) -> void:
 	result_buttons.add_child(UI.button(text, color, action))
 
@@ -914,7 +964,13 @@ func show_panel(title: String, text: String) -> void:
 	result_panel.create_tween().tween_property(result_panel, "modulate:a", 1.0, 0.3)
 
 
-func show_result(won: bool) -> void:
+func update_time_label() -> void:
+	var seconds := ceili(time_left)
+	time_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
+	time_label.modulate = Color("ff665d") if seconds <= 15 else Color.WHITE
+
+
+func show_result(won: bool, reason := "Не получилось") -> void:
 	if finished:
 		return
 	finished = true
@@ -925,7 +981,7 @@ func show_result(won: bool) -> void:
 		fail_sound.play()
 		UI.vibrate(250)
 		Progress.lose_life(level_index)
-		result_panel.get_parent().add_child(ResultScreen.fail("Уровень %d" % (level_index + 1), retry, go_to_menu))
+		result_panel.get_parent().add_child(ResultScreen.fail("Уровень %d" % (level_index + 1), retry, go_to_menu, reason))
 		return
 	Progress.complete(level_index)
 	win_sound.play()
@@ -1008,13 +1064,13 @@ func shuffle_columns() -> void:
 	var free: Array[Shooter] = []
 	for col in columns:
 		for s: Shooter in col:
-			if not s.partner:
+			if s.linked.is_empty():
 				free.append(s)
 	free.shuffle()
 	var k := 0
 	for c in columns.size():
 		for tier in columns[c].size():
-			if not columns[c][tier].partner:
+			if columns[c][tier].linked.is_empty():
 				var s := free[k]
 				k += 1
 				columns[c][tier] = s

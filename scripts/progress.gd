@@ -50,6 +50,14 @@ static func has_speed_boost() -> bool:
 	return read("speed_boost") != 0
 
 
+static func speed_boost_enabled() -> bool:
+	return has_speed_boost() and read("belt_speed_mode") != 1
+
+
+static func set_speed_boost_enabled(enabled: bool) -> void:
+	write("belt_speed_mode", 2 if enabled else 1)
+
+
 static func unlock_speed_boost() -> void:
 	# Пока покупка тестовая: баланс кристаллов не меняется.
 	write("speed_boost", 1)

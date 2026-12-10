@@ -86,10 +86,12 @@ func _ready() -> void:
 			var b := make_level_button(i)
 			map.add_child(b)
 			buttons.append(b)
-		# На обычных уровнях плашку не показываем — подписываем только сложные.
 		var difficulty := difficulty_of(completed)
-		if difficulty > 0:
+		if Level.time_limit_for(completed) > 0:
+			badge = make_badge("На время · 2:00", UI.ORANGE)
+		elif difficulty > 0:
 			badge = make_badge(Level.DIFFICULTY_NAMES[difficulty], DIFFICULTY_COLORS[difficulty])
+		if badge:
 			map.add_child(badge)
 
 		var play := make_play_button()
@@ -732,7 +734,7 @@ func show_speed_offer() -> void:
 		actions.push_front(["", UI.GREEN, buy_speed_boost])
 	var description := "Панды едут вдвое быстрее!\nКак на последних 5 пушках,\nно с начала уровня."
 	if owned:
-		description += "\nБустер активен!"
+		description += "\nМеняй скорость кнопкой справа в уровне."
 	show_settings_card("Скорость ×2", description, actions)
 	settings_title.add_theme_font_override("font", SPEED_OFFER_FONT)
 	settings_title.add_theme_font_size_override("font_size", 40)
