@@ -1141,84 +1141,306 @@ def merge_rare(grid):
             grid[r][c] = ch
 
 
-# Новые мозаики: силуэт и узор меняются отдельно. Внешний пояс открывает
-# несколько цветов, центральные оттенки приходится освобождать ходами.
-MOSAIC_NAMES = [
-    "Мятная звезда", "Сумеречный вихрь", "Медовая розетка", "Ледяное окно",
-    "Коралловый компас", "Сливовая комета", "Оливковый клевер", "Янтарный глаз",
-    "Бирюзовый кокон", "Гонка · Спираль",
-    "Черничная корона", "Зеркальный ромб", "Песочный веер", "Садовый витраж",
-    "Пламенный цветок", "Лунная орбита", "Снежный герб", "Карамельная волна",
-    "Сапфировый щит", "Гонка · Витраж",
-    "Малиновый узел", "Болотный ирис", "Перламутровое крыло", "Грозовой диск",
-    "Вишнёвое пламя", "Весенние лучи", "Тихая бухта", "Бархатное кольцо",
-    "Мозаичный маяк", "Гонка · Орбита",
-    "Лавовый кристалл", "Северная роза", "Павлинье перо", "Теневой венец",
-    "Солнечный ирис", "Сиреневый лабиринт", "Лесное созвездие", "Медный вихрь",
-    "Полярный цветок", "Гонка · Компас",
-]
-MOSAIC_PALETTES = [
-    "WVTMOJ", "WCEDUY", "NJRHTC", "WGEMBV", "WOTHVP",
-    "NYEUCT", "WJMVHG", "NKCTVY", "WHOUBV", "NTEJUC",
+# Уровни 41–80: отдельные пиксельные рисунки. Геометрия задаёт тему,
+# а близкие оттенки дробят большие цветовые области на небольшие участки.
+def garden_tree(blossom=False):
+    canopy = anyof(circle(0.31, 0.41, 0.21), circle(0.68, 0.42, 0.22),
+                   circle(0.50, 0.29, 0.26))
+    leaves = "S" if blossom else "D"
+    light = "U" if blossom else "G"
+    return [
+        ("B", rect(0.10, 0.12, 0.90, 0.77)),
+        ("H", ellipse(0.50, 0.88, 0.48, 0.13)),
+        ("K", anyof(rect(0.43, 0.36, 0.56, 0.86),
+                    line(0.50, 0.69, 0.27, 0.48, 0.08), line(0.51, 0.62, 0.69, 0.42, 0.07))),
+        (leaves, canopy),
+        (light, both(canopy, anyof(ellipse(0.30, 0.30, 0.14, 0.17), ellipse(0.58, 0.23, 0.24, 0.14)))),
+        ("W" if blossom else "J", anyof(circle(0.31, 0.41, 0.07), circle(0.56, 0.29, 0.069), circle(0.72, 0.45, 0.07))),
+    ]
+
+
+def anime_portrait(hair, costume, style):
+    fringe = [
+        poly((0.23, 0.32), (0.32, 0.19), (0.75, 0.25), (0.76, 0.48),
+             (0.62, 0.36), (0.49, 0.50), (0.48, 0.34), (0.33, 0.45)),
+        poly((0.21, 0.38), (0.30, 0.20), (0.70, 0.21), (0.78, 0.38),
+             (0.59, 0.54), (0.54, 0.34), (0.42, 0.38), (0.36, 0.51)),
+        poly((0.24, 0.34), (0.38, 0.19), (0.74, 0.24), (0.75, 0.42),
+             (0.54, 0.30), (0.32, 0.50)),
+    ][style]
+    face = ellipse(0.50, 0.49, 0.26, 0.26)
+    eyes = anyof(ellipse(0.38, 0.52, 0.065, 0.052), ellipse(0.62, 0.52, 0.065, 0.052))
+    ornament = [
+        star(0.71, 0.27, 0.11), circle(0.30, 0.24, 0.095),
+        poly((0.22, 0.32), (0.29, 0.10), (0.44, 0.28)),
+    ][style]
+    return [
+        ("E", circle(0.50, 0.49, 0.47)),
+        (hair, ellipse(0.50, 0.47, 0.34, 0.37)),
+        (costume, ellipse(0.50, 0.90, 0.37, 0.18)),
+        ("L", face), ("U", rect(0.45, 0.68, 0.55, 0.79)),
+        ("W", poly((0.31, 0.77), (0.49, 0.89), (0.67, 0.77), (0.50, 0.96))),
+        (hair, fringe), ("N", eyes), ("J", ornament),
+        ("M", ellipse(0.50, 0.63, 0.06, 0.035)),
+    ]
+
+
+def pocket_creature(body, accent, kind):
+    ears = [
+        anyof(ellipse(0.27, 0.31, 0.11, 0.20), ellipse(0.71, 0.31, 0.11, 0.20)),
+        anyof(poly((0.22, 0.46), (0.20, 0.13), (0.45, 0.35)),
+              poly((0.78, 0.46), (0.80, 0.13), (0.55, 0.35))),
+        anyof(circle(0.23, 0.36, 0.13), circle(0.77, 0.35, 0.13)),
+    ][kind]
+    head = ellipse(0.50, 0.55, 0.32, 0.29)
+    mark = [
+        star(0.50, 0.34, 0.13),
+        poly((0.47, 0.25), (0.57, 0.25), (0.51, 0.36), (0.61, 0.36),
+             (0.45, 0.54), (0.49, 0.40), (0.41, 0.40)),
+        ellipse(0.50, 0.33, 0.17, 0.06),
+    ][kind]
+    return [
+        ("V", circle(0.50, 0.51, 0.47)),
+        (body, ears), (body, head),
+        (accent, ellipse(0.50, 0.71, 0.22, 0.13)), (accent, mark),
+        ("W", anyof(ellipse(0.37, 0.52, 0.09, 0.105), ellipse(0.63, 0.52, 0.09, 0.105))),
+        ("N", anyof(ellipse(0.39, 0.54, 0.048, 0.07), ellipse(0.61, 0.54, 0.048, 0.07))),
+        ("M", ellipse(0.50, 0.66, 0.065, 0.035)),
+    ]
+
+
+def mountain_temple():
+    ridge = poly((0.02, 0.80), (0.45, 0.25), (0.57, 0.25), (0.98, 0.80))
+    snow = poly((0.28, 0.47), (0.45, 0.25), (0.57, 0.25), (0.74, 0.47),
+                (0.61, 0.42), (0.53, 0.51), (0.44, 0.43), (0.37, 0.51))
+    return [
+        ("U", rect(0.02, 0.10, 0.98, 0.81)), ("J", circle(0.73, 0.28, 0.15)),
+        ("V", ridge), ("W", snow), ("E", rect(0.02, 0.77, 0.98, 0.95)),
+        ("M", anyof(rect(0.25, 0.60, 0.31, 0.92), rect(0.69, 0.60, 0.75, 0.92))),
+        ("R", anyof(rect(0.18, 0.61, 0.82, 0.67), rect(0.22, 0.71, 0.78, 0.76))),
+        ("N", poly((0.13, 0.56), (0.50, 0.62), (0.87, 0.56), (0.79, 0.65), (0.21, 0.65))),
+    ]
+
+
+
+def basketball():
+    ball = circle(0.52, 0.53, 0.36)
+    seams = anyof(line(0.16, 0.51, 0.86, 0.53, 0.063), line(0.50, 0.17, 0.51, 0.90, 0.063),
+                  ring(0.15, 0.52, 0.26, 0.07), ring(0.88, 0.55, 0.24, 0.07))
+    return [
+        ("V", rect(0.05, 0.10, 0.95, 0.91)),
+        ("A", poly((0.05, 0.65), (0.95, 0.31), (0.95, 0.63), (0.05, 0.89))),
+        ("O", ball), ("J", both(ball, ellipse(0.45, 0.38, 0.31, 0.20))),
+        ("N", both(ball, seams)),
+    ]
+
+
+def ringed_planet():
+    body = circle(0.51, 0.48, 0.26)
+    rings = minus(ellipse(0.51, 0.51, 0.47, 0.16), ellipse(0.51, 0.51, 0.34, 0.085))
+    return [
+        ("N", circle(0.50, 0.50, 0.47)), ("V", rect(0.15, 0.46, 0.85, 0.68)),
+        ("J", rings), ("O", body), ("U", both(body, rect(0.20, 0.34, 0.80, 0.54))),
+        ("L", both(body, rect(0.20, 0.43, 0.80, 0.48))),
+        ("J", both(rings, rect(0, 0.52, 1, 0.78))),
+        ("W", anyof(star(0.24, 0.24, 0.10), star(0.76, 0.78, 0.10))),
+    ]
+
+
+def steam_train():
+    wheels = anyof(circle(0.24, 0.73, 0.12), circle(0.50, 0.73, 0.12), circle(0.75, 0.73, 0.10))
+    return [
+        ("E", rect(0.05, 0.11, 0.95, 0.84)),
+        ("H", rect(0.05, 0.76, 0.95, 0.91)),
+        ("R", anyof(rect(0.10, 0.44, 0.88, 0.70), rect(0.14, 0.32, 0.40, 0.66))),
+        ("J", rect(0.10, 0.67, 0.92, 0.74)),
+        ("N", wheels), ("K", anyof(circle(0.24, 0.73, 0.057), circle(0.50, 0.73, 0.057), circle(0.75, 0.73, 0.05))),
+        ("T", rect(0.20, 0.36, 0.35, 0.49)), ("N", rect(0.69, 0.30, 0.79, 0.48)),
+        ("W", anyof(circle(0.76, 0.25, 0.085), circle(0.65, 0.18, 0.085), circle(0.53, 0.13, 0.09))),
+    ]
+
+
+def birthday_cake():
+    tiers = anyof(rect(0.18, 0.55, 0.82, 0.82), rect(0.30, 0.38, 0.70, 0.55))
+    return [
+        ("C", circle(0.50, 0.52, 0.46)), ("T", ellipse(0.50, 0.83, 0.45, 0.09)),
+        ("K", tiers), ("S", anyof(rect(0.18, 0.57, 0.82, 0.66), rect(0.30, 0.38, 0.70, 0.47))),
+        ("L", rect(0.19, 0.70, 0.81, 0.77)),
+        ("W", anyof(rect(0.37, 0.24, 0.44, 0.38), rect(0.47, 0.22, 0.54, 0.38), rect(0.57, 0.24, 0.64, 0.38))),
+        ("J", anyof(circle(0.404, 0.21, 0.057), circle(0.50, 0.17, 0.063), circle(0.604, 0.21, 0.057))),
+    ]
+
+
+def volcano():
+    slope = poly((0.08, 0.89), (0.37, 0.41), (0.57, 0.41), (0.90, 0.89))
+    return [
+        ("U", circle(0.50, 0.50, 0.46)),
+        ("V", slope), ("M", both(slope, rect(0.10, 0.68, 0.90, 0.90))),
+        ("O", poly((0.37, 0.41), (0.58, 0.41), (0.70, 0.73), (0.51, 0.59), (0.41, 0.72))),
+        ("J", line(0.46, 0.44, 0.57, 0.63, 0.07)),
+        ("A", anyof(circle(0.43, 0.31, 0.12), circle(0.56, 0.23, 0.12), circle(0.68, 0.19, 0.086))),
+    ]
+
+
+def synthesizer():
+    keys = rect(0.16, 0.48, 0.84, 0.77)
+    return [
+        ("V", circle(0.50, 0.49, 0.46)),
+        ("N", rect(0.12, 0.31, 0.88, 0.82)), ("W", keys),
+        ("E", both(keys, lambda x, y: int((x - 0.16) * 13) % 2 == 0)),
+        ("N", both(rect(0.21, 0.47, 0.78, 0.63), lambda x, y: int(x * 13) % 3 != 0)),
+        ("T", rect(0.19, 0.36, 0.46, 0.45)), ("S", rect(0.55, 0.37, 0.64, 0.44)),
+        ("J", rect(0.70, 0.36, 0.81, 0.44)),
+    ]
+
+
+def origami_crane():
+    return [
+        ("E", circle(0.50, 0.50, 0.46)), ("T", rect(0.10, 0.70, 0.90, 0.83)),
+        ("W", poly((0.12, 0.43), (0.56, 0.55), (0.70, 0.30), (0.65, 0.72), (0.40, 0.72))),
+        ("A", poly((0.12, 0.43), (0.52, 0.63), (0.40, 0.72))),
+        ("C", poly((0.34, 0.19), (0.69, 0.45), (0.56, 0.64))),
+        ("W", poly((0.61, 0.49), (0.72, 0.27), (0.84, 0.34), (0.74, 0.38), (0.65, 0.68))),
+        ("J", poly((0.80, 0.33), (0.93, 0.39), (0.76, 0.43))),
+    ]
+
+
+THEMED_LEVELS = [
+    ("Лунный ушастик", lambda: pocket_creature("C", "T", 0)),
+    ("Цветущая сакура", lambda: garden_tree(True)),
+    ("Рыжая лиса", lisa), ("Звёздная ученица", lambda: anime_portrait("V", "S", 0)),
+    ("Кит у берега", kit), ("Лесной филин", filin), ("Баскетбол", basketball),
+    ("Молниехвост", lambda: pocket_creature("J", "U", 1)),
+    ("Деревянная избушка", izbushka), ("Гонка · Горный храм", mountain_temple),
+    ("Планета с кольцами", ringed_planet),
+    ("Космическая ракета", raketa), ("Портрет ниндзя", lambda: anime_portrait("E", "D", 1)),
+    ("Божья коровка", bozhya_korovka), ("Летняя берёза", bereza),
+    ("Тигрёнок", tigr), ("Паровоз", steam_train),
+    ("Ягодная рябина", ryabina), ("Узорная бабочка", babochka), ("Гонка · Парусник", korabl),
+    ("Лесной дух", lambda: pocket_creature("H", "Y", 2)),
+    ("Праздничный торт", birthday_cake), ("Рыжая заклинательница", lambda: anime_portrait("U", "V", 2)),
+    ("Подсолнух", podsolnuh), ("Морской маяк", mayak), ("Панда в бамбуке", panda),
+    ("Лесной ёжик", yozhik), ("Старый самовар", samovar), ("Петушок", petushok),
+    ("Гонка · Извержение", volcano),
+    ("Вулканчик", lambda: pocket_creature("M", "O", 1)),
+    ("Старый дуб", garden_tree), ("Уличная певица", lambda: anime_portrait("M", "T", 0)),
+    ("Лесной боровик", borovik), ("Гжельский чайник", gzhel), ("Синтезатор", synthesizer),
+    ("Балалайка", balalaika), ("Оригами", origami_crane),
+    ("Ледяная рыцарша", lambda: anime_portrait("C", "V", 1)), ("Гонка · Ледяной ушастик", lambda: pocket_creature("A", "B", 0)),
 ]
 
 
 def largest_color_patch(rows):
-    seen = set()
-    largest = 0
+    by_color = {}
     for y, row in enumerate(rows):
         for x, color in enumerate(row):
-            if color == "." or (x, y) in seen:
-                continue
-            patch = [(x, y)]
-            seen.add((x, y))
-            for px, py in patch:
-                for nx, ny in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
-                    if (0 <= ny < len(rows) and 0 <= nx < len(row)
-                            and (nx, ny) not in seen and rows[ny][nx] == color):
-                        seen.add((nx, ny))
-                        patch.append((nx, ny))
-            largest = max(largest, len(patch))
-    return largest
+            if color != ".":
+                by_color.setdefault(color, set()).add((x, y))
+    return max((len(patch) for tiles in by_color.values() for patch in color_patches(tiles)), default=0)
 
 
-def mosaic(index):
-    phase, style = divmod(index, 10)
-    size = 17 + phase + int(style % 3 == 2)
-    if style == 9:
-        size = 17 + phase
-    colors = MOSAIC_PALETTES[(style + 3 * phase) % len(MOSAIC_PALETTES)]
-    color_count = 5 if phase == 0 else 6
-    rotation = (style * 0.39 + phase * 0.61)
-    for variant in range(40):
-        rows = []
+def themed_mosaic(index, draw):
+    size = 18 + index // 10
+    if index in (19, 29):
+        size = 17
+    layers = draw()
+    grid = []
+    for row in range(size):
+        line = []
+        for col in range(size):
+            x, y = (col + 0.5) / size, (row + 0.5) / size
+            line.append(next((color for color, shape in reversed(layers) if shape(x, y)), "."))
+        grid.append(line)
+    counts = Counter(cell for row in grid for cell in row)
+    # Маленькие детали берут ближайший из уже использованных оттенков.
+    common = [color for color, count in counts.items() if color != "." and count >= 12]
+    if "N" in counts and 0 < counts["N"] < 12:
         for y in range(size):
-            row = []
             for x in range(size):
-                u, v = (2 * x + 1) / size - 1, (2 * y + 1) / size - 1
-                angle = math.atan2(v, u) + rotation
-                radius = math.hypot(u, v)
-                lobes = 3 + style % 5
-                outline = 0.88 + 0.09 * math.cos(lobes * angle) + 0.045 * math.sin(2 * angle + phase)
-                if style % 5 == 1:
-                    outline -= 0.08 * math.cos(2 * angle)
-                if radius > outline or (style % 5 == 3 and radius < 0.17):
-                    row.append(".")
-                    continue
-                ring = int(radius * (5.8 + (style % 3) * 0.65) + 0.4 * math.sin(lobes * angle))
-                tile = (x + (y // 2) * (1 + style % 2) + variant + (y * (variant // 2)) % 5) // 2 + y // 2
-                if radius > 0.59:
-                    color = (tile + ring + style) % 3
-                elif radius > 0.48:
-                    color = (tile + ring + phase) % (color_count - 1)
-                else:
-                    color = (tile + ring + 2) % (color_count - 2) + 2
-                row.append(colors[color])
-            rows.append("".join(row))
-        counts = Counter("".join(rows))
-        if min(counts[c] for c in colors[:color_count]) >= 12 and largest_color_patch(rows) <= 12:
-            return rows
-    raise ValueError(f"Мозаика {index + 41}: не удалось распределить цвета")
+                if grid[y][x] == "." and 1 <= x < size - 1 and 1 <= y < size - 1:
+                    if (x + 2 * y) % 9 == 0 and any(grid[y + dy][x + dx] != "." for dx, dy in NEIGHBORS):
+                        grid[y][x] = "N"
+                        counts["N"] += 1
+                        if counts["N"] >= 12:
+                            break
+            if counts["N"] >= 12:
+                common.append("N")
+                break
+    remap = {color: min(common, key=lambda other: color_distance(color, other))
+             for color in counts if color != "." and color not in common}
+    grid = [[remap.get(color, color) for color in row] for row in grid]
+    shaded = shade_mosaic(grid, index % 9)
+    assert largest_color_patch(shaded) <= 12
+    return shaded
+
+
+NEIGHBORS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+BASE_PALETTE = PALETTE.copy()
+
+
+def color_distance(a, b):
+    return sum((int(PALETTE[a][i:i + 2], 16) - int(PALETTE[b][i:i + 2], 16)) ** 2 for i in (0, 2, 4))
+
+
+def mosaic_shade(color):
+    toward = {
+        "W": (116, 154, 184), "N": (74, 81, 129), "V": (42, 24, 95),
+        "E": (39, 54, 75), "S": (139, 14, 85), "J": (177, 80, 24),
+    }.get(color, (24, 23, 56))
+    return "".join(f"{round(int(PALETTE[color][i:i + 2], 16) * 0.69 + toward[i // 2] * 0.31):02x}"
+                   for i in (0, 2, 4))
+
+
+PALETTE.update({color.lower(): mosaic_shade(color) for color in BASE_PALETTE})
+
+
+def shade_mosaic(grid, phase):
+    counts = Counter(cell for row in grid for cell in row)
+    shades = {color for color, count in counts.items() if color != "." and count >= 28}
+    rows = []
+    for y, row in enumerate(grid):
+        adjusted = []
+        for x, color in enumerate(row):
+            tile = ((x + phase % 3) // 3 + (y + phase // 3) // 3) % 2
+            adjusted.append(color.lower() if color in shades and tile else color)
+        rows.append(adjusted)
+    used = Counter(cell for row in rows for cell in row)
+    for row in rows:
+        for x, color in enumerate(row):
+            if color != "." and used[color] < 12:
+                row[x] = color.swapcase()
+
+    for color in sorted(set(cell for row in rows for cell in row) - {"."}):
+        remaining = {(x, y) for y, row in enumerate(rows) for x, cell in enumerate(row) if cell == color}
+        for patch in color_patches(remaining):
+            split_patch(rows, patch)
+    return ["".join(row) for row in rows]
+
+
+def color_patches(points):
+    remaining = points.copy()
+    while remaining:
+        first = min(remaining)
+        remaining.remove(first)
+        pending = [first]
+        for x, y in pending:
+            for dx, dy in NEIGHBORS:
+                neighbor = (x + dx, y + dy)
+                if neighbor in remaining:
+                    remaining.remove(neighbor)
+                    pending.append(neighbor)
+        yield set(pending)
+
+
+def split_patch(rows, patch):
+    if len(patch) <= 12:
+        return
+    # В узком месте достаточно одного прозрачного шва, чтобы сохранить детали рисунка.
+    cut = min(patch, key=lambda tile: (max(map(len, color_patches(patch - {tile}))), tile))
+    x, y = cut
+    rows[y][x] = "."
+    for part in color_patches(patch - {cut}):
+        split_patch(rows, part)
 
 
 def main():
@@ -1226,9 +1448,9 @@ def main():
     out = ["# Сгенерировано tools/make_levels.py — не редактируй руками.",
            "class_name Levels", "", "const LIST := ["]
     rendered = []
-    for i, (name, fn) in enumerate(LEVELS + [(name, None) for name in MOSAIC_NAMES]):
-        if fn is None:
-            rows = mosaic(i - len(LEVELS))
+    for i, (name, fn) in enumerate(LEVELS + THEMED_LEVELS):
+        if i >= len(LEVELS):
+            rows = themed_mosaic(i - len(LEVELS), fn)
         elif name in FIGURES:
             rows = render(fit(fn()), FIGURE_SIZES[i // 10], name)
         else:

@@ -28,6 +28,28 @@ const COLORS := {
 	"C": Color("bc91ee"),
 	"J": Color("ffbd48"),
 	"E": Color("56828f"),
+	# Строчные буквы — контрастные оттенки для тематических рисунков.
+	"r": Color("b72842"),
+	"w": Color("d4dcdf"),
+	"y": Color("b7a111"),
+	"g": Color("57ac2a"),
+	"b": Color("0c75c1"),
+	"p": Color("7925c1"),
+	"o": Color("b76318"),
+	"k": Color("7f4b38"),
+	"n": Color("30304e"),
+	"d": Color("077c5d"),
+	"s": Color("db2d90"),
+	"a": Color("7f88a2"),
+	"l": Color("b79780"),
+	"t": Color("23a4a3"),
+	"v": Color("3f3bac"),
+	"m": Color("6b2c4c"),
+	"h": Color("576d39"),
+	"u": Color("ae605f"),
+	"c": Color("896bb6"),
+	"j": Color("e79b39"),
+	"e": Color("476a7a"),
 }
 
 # После четырёх обучающих уровней в каждом цикле из девяти уровней идут
