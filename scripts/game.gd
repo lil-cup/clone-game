@@ -708,14 +708,13 @@ func column_position(c: int, tier: int) -> Vector3:
 
 func layout_columns(animated: bool) -> void:
 	var visible_bottom := get_viewport().get_visible_rect().end.y
-	if booster_bar:
-		visible_bottom = booster_bar.get_global_rect().position.y - 8.0
 	for c in columns.size():
 		for tier in columns[c].size():
 			var s: Shooter = columns[c][tier]
 			var target := column_position(c, tier)
-			var footprint := to_global(target + Vector3(0, 0, 1.8))
-			s.visible = camera.unproject_position(footprint).y <= visible_bottom
+			# Оставляем даже частично видимую пушку у нижнего края окна.
+			var top := to_global(target + Vector3(0, 1.7 * BIG, -BIG))
+			s.visible = camera.unproject_position(top).y <= visible_bottom
 			if not s.visible:
 				s.position = target
 				continue
