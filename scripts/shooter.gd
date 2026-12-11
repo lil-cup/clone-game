@@ -16,9 +16,9 @@ var linked: Array[Shooter] = []  # остальные пушки связки
 var hideable := false  # уровень разрешает ему прятать цвет, пока он не впереди
 var hidden := false  # цвет и заряды скрыты, пока стрелок не выйдет вперёд в колонке
 var body: MeshInstance3D
+var belt_sprite: Sprite3D
 var label: Label3D
 var ammo_outline := Color.WHITE
-var highlights := true
 signal geometry_changed
 var visual: Node3D  # всё, что видно; прыгает отдельно от позиции стрелка
 
@@ -30,7 +30,6 @@ const NUMBERS_FONT := preload("res://fonts/nunito_numbers.tres")
 # Общие на всех: материалы по цвету и мягкое пятно-тень под ногами
 # (настоящие тени от солнца на телефонах дорогие — каждая панда рисовалась бы дважды).
 static var materials := {}
-static var matte_materials := {}
 static var blob_mesh: PlaneMesh
 static var blob_material: StandardMaterial3D
 
@@ -70,6 +69,32 @@ func setup(new_color: String, new_ammo: int, individual_shadow := true, individu
 	if individual_label or not (ammo >= 0 and ammo <= 99):
 		make_label()
 	paint()
+
+
+func set_belt_sprite(atlas: BeltPandaAtlas) -> void:
+	if not atlas:
+		if belt_sprite:
+			belt_sprite.hide()
+			body.show()
+		return
+	if not belt_sprite:
+		belt_sprite = Sprite3D.new()
+		belt_sprite.position = BeltPandaAtlas.CENTER
+		belt_sprite.pixel_size = BeltPandaAtlas.WORLD_SIZE / BeltPandaAtlas.FRAME_SIZE
+		belt_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		belt_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		belt_sprite.region_enabled = true
+		belt_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		visual.add_child(belt_sprite)
+	var texture := atlas.get_texture()
+	if belt_sprite.texture != texture:
+		belt_sprite.texture = texture
+	var region := atlas.region_for(color, rotation.y)
+	if belt_sprite.region_rect != region:
+		belt_sprite.region_rect = region
+	if not belt_sprite.visible:
+		belt_sprite.show()
+		body.hide()
 
 
 func make_label() -> void:
@@ -139,7 +164,7 @@ func set_hidden(value: bool, animated: bool) -> void:
 
 func paint() -> void:
 	var c: Color = MYSTERY if hidden else Level.COLORS[color]
-	body.material_override = material_for(c, highlights)
+	body.material_override = material_for(c)
 	# Тонкая обводка тёмным оттенком цвета стрелка — мягче, чем чёрная.
 	ammo_outline = Color(c.darkened(0.55), ammo_outline.a)
 	if label:
@@ -147,26 +172,15 @@ func paint() -> void:
 	update_label()
 
 
-func set_highlights(enabled: bool) -> void:
-	if highlights == enabled:
-		return
-	highlights = enabled
-	var tint: Color = MYSTERY if hidden else Level.COLORS[color]
-	body.material_override = material_for(tint, highlights)
-
-
-static func material_for(c: Color, gloss := true) -> StandardMaterial3D:
-	var cache := materials if gloss else matte_materials
-	if not cache.has(c):
+static func material_for(c: Color) -> StandardMaterial3D:
+	if not materials.has(c):
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = c
 		mat.vertex_color_use_as_albedo = true
 		mat.roughness = 0.29
 		mat.metallic_specular = 0.4
-		if not gloss:
-			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		cache[c] = mat
-	return cache[c]
+		materials[c] = mat
+	return materials[c]
 
 
 # Пятно-тень: квадрат с круглым мягким градиентом, общий на всех панд.

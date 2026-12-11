@@ -219,49 +219,6 @@ static func write(key: String, value: int) -> void:
 	save_config(cfg)
 
 
-enum GraphicsQuality { HIGH, MEDIUM, LOW }
-const GRAPHICS_NAMES := ["Высокое", "Среднее", "Низкое"]
-
-
-enum GraphicsLight { REFLECTIONS, SIMPLE_FIELD, PANDA_HIGHLIGHTS }
-const GRAPHICS_LIGHT_NAMES := ["Отражения окружения", "Простой свет поля", "Блики на пандах"]
-const DEFAULT_GRAPHICS_LIGHTING := (1 << GraphicsLight.REFLECTIONS) | (1 << GraphicsLight.PANDA_HIGHLIGHTS)
-
-
-static func graphics_lighting() -> int:
-	return int(load_saved_config().get_value("progress", "graphics_lighting", DEFAULT_GRAPHICS_LIGHTING))
-
-
-static func toggle_graphics_light(option: GraphicsLight) -> int:
-	var cfg := load_saved_config()
-	var lighting := int(cfg.get_value("progress", "graphics_lighting", DEFAULT_GRAPHICS_LIGHTING)) ^ (1 << option)
-	cfg.set_value("progress", "graphics_lighting", lighting)
-	save_saved_config(cfg)
-	return lighting
-
-
-static func board_cache_enabled() -> bool:
-	return bool(load_saved_config().get_value("progress", "board_cache", false))
-
-
-static func set_board_cache_enabled(enabled: bool) -> void:
-	var cfg := load_saved_config()
-	cfg.set_value("progress", "board_cache", enabled)
-	save_saved_config(cfg)
-
-
-static func graphics_quality() -> GraphicsQuality:
-	var cfg := load_saved_config()
-	return clampi(int(cfg.get_value("progress", "graphics_quality", GraphicsQuality.HIGH)),
-		GraphicsQuality.HIGH, GraphicsQuality.LOW) as GraphicsQuality
-
-
-static func set_graphics_quality(quality: GraphicsQuality) -> void:
-	var cfg := load_saved_config()
-	cfg.set_value("progress", "graphics_quality", quality)
-	save_saved_config(cfg)
-
-
 static func save_config(cfg: ConfigFile) -> void:
 	if test_config == null:
 		save_saved_config(cfg)

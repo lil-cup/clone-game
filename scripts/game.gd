@@ -22,8 +22,6 @@ const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
 const MOBILE_FRAGMENT_LIMIT := 4
-const MEDIUM_3D_WIDTH := 500.0
-const LOW_3D_WIDTH := 440.0
 const WEB_3D_WIDTH := 560.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
@@ -83,9 +81,8 @@ var backdrop_layer: CanvasLayer
 var board_cache_viewport: SubViewport
 var board_cache_camera: Camera3D
 var board_cache_image: TextureRect
-var board_cache_active := false
-var graphics_quality := Progress.GraphicsQuality.HIGH
-var graphics_lighting := Progress.DEFAULT_GRAPHICS_LIGHTING
+var belt_panda_atlas: BeltPandaAtlas
+var belt_panda_preview := false
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
@@ -122,8 +119,6 @@ func _ready() -> void:
 	bullet_batch = make_effect_batch(bullet_mesh)
 	fragment_batch = make_effect_batch(RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1))
 	entry_3d_scale = get_viewport().scaling_3d_scale
-	graphics_quality = Progress.graphics_quality()
-	graphics_lighting = Progress.graphics_lighting()
 	$WorldEnvironment.environment = $WorldEnvironment.environment.duplicate()
 	get_window().size_changed.connect(fit_3d_resolution)
 	# На телефонах используем более лёгкое сглаживание, на ПК — более точное.
@@ -170,12 +165,11 @@ func _ready() -> void:
 			link(group[i - 1], group[i])
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
-	set_board_cache(Progress.board_cache_enabled())
+	make_board_cache()
 	make_shadow_batch()
 	ammo_batch = PandaAmmoBatch.new()
 	ammo_batch.setup(shooters.size())
 	add_child(ammo_batch)
-	apply_graphics_lighting()
 	update_panda_visuals()
 	update_belt_label()
 
@@ -246,18 +240,12 @@ func steady_delta(delta: float) -> float:
 # до экрана. Для мобильного браузера держим меньшую ширину 3D-буфера,
 # интерфейс и текст рисуются в полном разрешении.
 func fit_3d_resolution() -> void:
-	if not mobile_web and graphics_quality == Progress.GraphicsQuality.HIGH:
-		get_viewport().scaling_3d_scale = entry_3d_scale
-		refresh_board_cache()
-		return
-	var target_width := WEB_3D_WIDTH
-	match graphics_quality:
-		Progress.GraphicsQuality.MEDIUM:
-			target_width = MEDIUM_3D_WIDTH
-		Progress.GraphicsQuality.LOW:
-			target_width = LOW_3D_WIDTH
-	get_viewport().scaling_3d_scale = clampf(target_width / maxf(get_window().size.x, 1.0), 0.3, 1.0)
+	var target_scale := entry_3d_scale
+	if mobile_web:
+		target_scale = clampf(WEB_3D_WIDTH / maxf(get_window().size.x, 1.0), 0.3, 1.0)
+	get_viewport().scaling_3d_scale = target_scale
 	refresh_board_cache()
+
 
 
 func _exit_tree() -> void:
@@ -398,7 +386,8 @@ func try_enter() -> void:
 		s.state = Shooter.State.ON_BELT
 		s.distance = 0.0
 		s.last_lane = Vector2i(-1, -1)
-		belt.append(s))
+		belt.append(s)
+		update_belt_panda(s))
 
 
 # Передний стрелок первой непустой колонки.
@@ -464,6 +453,7 @@ func move_on_belt(s: Shooter, delta: float) -> void:
 				return
 	s.position = conveyor.point(s.distance)
 	s.rotation.y = rotation_towards(conveyor.inward(s.distance))
+	update_belt_panda(s)
 
 
 # Возвращает true, если стрелок исчез с ленты.
@@ -531,6 +521,7 @@ func partner_parked(s: Shooter) -> bool:
 
 func finish_lap(s: Shooter) -> void:
 	belt.erase(s)
+	s.set_belt_sprite(null)
 	var i := slots.find(null)
 	if i == -1:
 		show_result(false)
@@ -936,24 +927,12 @@ func make_board_cache() -> void:
 	board_cache_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop_layer.add_child(board_cache_image)
 
-
-func set_board_cache(enabled: bool) -> void:
-	if board_cache_active == enabled:
-		return
-	board_cache_active = enabled
-	if enabled and not board_cache_viewport:
-		make_board_cache()
-	grid.visible = not enabled
-	board_plate.visible = not enabled
-	board_cache_image.visible = enabled
-	if enabled:
-		refresh_board_cache()
-	else:
-		board_cache_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-
+	grid.hide()
+	board_plate.hide()
+	refresh_board_cache()
 
 func refresh_board_cache() -> void:
-	if not board_cache_active:
+	if not board_cache_viewport:
 		return
 	var root_viewport := get_viewport()
 	var target_size := Vector2(get_window().size) * root_viewport.scaling_3d_scale
@@ -1249,53 +1228,35 @@ func show_pause() -> void:
 
 
 func show_graphics() -> void:
-	show_panel("Графика", "Разрешение 3D")
-	for i in Progress.GRAPHICS_NAMES.size():
-		var color := UI.GREEN if graphics_quality == i else UI.PURPLE
-		add_button(Progress.GRAPHICS_NAMES[i], set_graphics_quality.bind(i), color)
-	add_button("Освещение", show_graphics_lighting, UI.PURPLE)
-	var cache_caption := "Кэш поля · вкл" if board_cache_active else "Кэш поля · выкл"
-	add_button(cache_caption, toggle_board_cache, UI.GREEN if board_cache_active else UI.PURPLE)
+	show_panel("Графика", "")
+	var mode := "Спрайты" if belt_panda_preview else "3D"
+	add_button("Панды на ленте · " + mode, toggle_belt_panda_preview, UI.GREEN if belt_panda_preview else UI.PURPLE)
 	add_button("Назад", show_pause, UI.PURPLE)
 
 
-func set_graphics_quality(quality: Progress.GraphicsQuality) -> void:
-	Progress.set_graphics_quality(quality)
-	graphics_quality = quality
-	fit_3d_resolution()
+func toggle_belt_panda_preview() -> void:
+	belt_panda_preview = not belt_panda_preview
+	if belt_panda_preview:
+		bake_belt_pandas()
+	else:
+		for shooter: Shooter in shooters:
+			shooter.set_belt_sprite(null)
 	show_graphics()
 
 
-func toggle_board_cache() -> void:
-	set_board_cache(not board_cache_active)
-	Progress.set_board_cache_enabled(board_cache_active)
-	show_graphics()
+func bake_belt_pandas() -> void:
+	if belt_panda_atlas:
+		return
+	belt_panda_atlas = BeltPandaAtlas.new()
+	add_child(belt_panda_atlas)
+	await belt_panda_atlas.bake(shooters, camera, $DirectionalLight3D, $WorldEnvironment.environment)
+	for shooter: Shooter in belt:
+		update_belt_panda(shooter)
 
 
-func show_graphics_lighting() -> void:
-	show_panel("Освещение", "")
-	for i in Progress.GRAPHICS_LIGHT_NAMES.size():
-		var enabled := (graphics_lighting & (1 << i)) != 0
-		var text := "%s · %s" % [Progress.GRAPHICS_LIGHT_NAMES[i], "вкл" if enabled else "выкл"]
-		var color := UI.GREEN if enabled else UI.PURPLE
-		result_buttons.add_child(UI.button(text, color, toggle_graphics_light.bind(i), Vector2(410, 82), 29))
-	add_button("Назад", show_graphics, UI.PURPLE)
-
-
-func toggle_graphics_light(option: Progress.GraphicsLight) -> void:
-	graphics_lighting = Progress.toggle_graphics_light(option)
-	apply_graphics_lighting()
-	show_graphics_lighting()
-
-
-func apply_graphics_lighting() -> void:
-	var reflections := (graphics_lighting & (1 << Progress.GraphicsLight.REFLECTIONS)) != 0
-	$WorldEnvironment.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if reflections else Environment.REFLECTION_SOURCE_DISABLED
-	grid.set_simple_lighting((graphics_lighting & (1 << Progress.GraphicsLight.SIMPLE_FIELD)) != 0)
-	var highlights := (graphics_lighting & (1 << Progress.GraphicsLight.PANDA_HIGHLIGHTS)) != 0
-	for shooter in shooters:
-		shooter.set_highlights(highlights)
-	refresh_board_cache()
+func update_belt_panda(shooter: Shooter) -> void:
+	if belt_panda_preview and belt_panda_atlas and belt_panda_atlas.ready_to_use:
+		shooter.set_belt_sprite(belt_panda_atlas)
 
 
 func show_test_picker() -> void:
