@@ -42,11 +42,11 @@ var finished := false
 var time_left := 0.0
 var time_label: Label
 var board_cleared := false
+var blocks_remaining := 0
 var reward_claimed := false
 var belt_speed := SPEED
 var owns_speed_boost := false
 var speed_boost_active := false
-var speed_button: Button
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_cylinder: CylinderMesh
 var link_sphere: SphereMesh
@@ -81,6 +81,7 @@ func _ready() -> void:
 	speed_boost_active = Progress.speed_boost_enabled()
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	level = Level.load_map(level_index)
+	blocks_remaining = level.blocks_left()
 	time_left = Level.time_limit_for(level_index)
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
@@ -102,11 +103,11 @@ func _ready() -> void:
 	make_hud()
 	make_sounds()
 
-	for c in Level.COLUMNS:
-		columns.append([])
 	var data := level.attempt_columns()
+	for c in data.size():
+		columns.append([])
 	var groups := {}
-	for c in Level.COLUMNS:
+	for c in columns.size():
 		for item in data[c]:
 			var s := Shooter.new()
 			add_child(s)
@@ -240,7 +241,7 @@ func pick(point: Vector3) -> Shooter:
 func pick_in_columns(point: Vector3) -> Shooter:
 	for col in columns:
 		for s: Shooter in col:
-			if absf(s.position.x - point.x) < 1.8 and absf(s.position.z - point.z) < 1.8:
+			if s.visible and absf(s.position.x - point.x) < 1.8 and absf(s.position.z - point.z) < 1.8:
 				return s
 	return null
 
@@ -284,6 +285,7 @@ func can_go(s: Shooter, group: Array[Shooter]) -> bool:
 
 func launch(s: Shooter) -> void:
 	if s.state == Shooter.State.IN_COLUMN:
+		s.show()
 		# Бустером можно взять и скрытого из глубины колонки — он сразу открывается.
 		s.set_hidden(false, false)
 		s.set_dimmed(false)
@@ -405,11 +407,12 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 		return false
 
 	level.remove(cell)
+	blocks_remaining -= 1
 	s.ammo -= 1
 	s.update_label()
 	fire_projectile(s, cell)
 
-	if level.blocks_left() == 0:
+	if blocks_remaining == 0:
 		board_cleared = true
 		# false: таймер стоит, пока игра на паузе.
 		get_tree().create_timer(0.8, false).timeout.connect(show_result.bind(true))
@@ -597,6 +600,15 @@ func update_links() -> void:
 	for l in links:
 		var a: Shooter = l.a
 		var b: Shooter = l.b
+		var shown := a.visible and b.visible
+		if l.get("shown", true) != shown:
+			l.shown = shown
+			for piece: MeshInstance3D in l.parts + l.joints:
+				piece.visible = shown
+		if not shown or (l.get("last_a") == a.transform and l.get("last_b") == b.transform):
+			continue
+		l.last_a = a.transform
+		l.last_b = b.transform
 		var size := (a.scale.x + b.scale.x) / 2.0
 		var from := a.position + Vector3(0, 1.05 * a.scale.x, 0)
 		var to := b.position + Vector3(0, 1.05 * b.scale.x, 0)
@@ -648,20 +660,25 @@ func compact_slots() -> void:
 
 
 func column_position(c: int, tier: int) -> Vector3:
-	return Vector3((c - (Level.COLUMNS - 1) / 2.0) * COLUMN_STEP.x, 0, bottom_edge() + 10.7 + tier * COLUMN_STEP.y)
+	return Vector3((c - (columns.size() - 1) / 2.0) * COLUMN_STEP.x, 0, bottom_edge() + 10.7 + tier * COLUMN_STEP.y)
 
 
 func layout_columns(animated: bool) -> void:
-	for c in Level.COLUMNS:
+	for c in columns.size():
 		for tier in columns[c].size():
 			var s: Shooter = columns[c][tier]
+			s.visible = level_index < Level.MOSAIC_FROM or tier < 3
+			if not s.visible:
+				s.position = column_position(c, tier)
+				continue
 			s.set_dimmed(tier > 0)
 			# Связанных не прячем: игрок должен видеть, кого тянет за собой пара.
 			s.set_hidden(s.hideable and tier > 0 and s.linked.is_empty(), animated)
-			if animated:
-				move(s, column_position(c, tier))
+			var target := column_position(c, tier)
+			if animated and not s.position.is_equal_approx(target):
+				move(s, target)
 			else:
-				s.position = column_position(c, tier)
+				s.position = target
 
 
 # Ожидающие въезда стоят стопкой под точкой въезда.
@@ -831,8 +848,6 @@ func make_hud() -> void:
 	var coins_counter := make_coins_counter()
 	hud.add_child(coins_counter)
 	UI.center_header_counter(coins_counter, center_y)
-	if owns_speed_boost:
-		make_speed_button(top_inset)
 
 	# Счётчик стрелков на ленте: белый значок над слотами (место задаёт fit_camera).
 	belt_badge = PanelContainer.new()
@@ -849,7 +864,7 @@ func make_hud() -> void:
 	belt_badge.add_child(belt_label)
 	hud.add_child(belt_badge)
 
-	if level_index >= BOOSTERS_FROM:
+	if level_index >= BOOSTERS_FROM or owns_speed_boost:
 		booster_bar = BoosterBar.make(self)
 		hud.add_child(booster_bar)
 		booster_bar.position.y -= UI.web_safe_vertical(get_viewport(), "bottom")
@@ -928,25 +943,13 @@ func make_pause_button() -> Button:
 	return button
 
 
-func make_speed_button(top_inset: float) -> void:
-	speed_button = UI.speed_button(toggle_speed)
-	speed_button.process_mode = Node.PROCESS_MODE_PAUSABLE
-	speed_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	speed_button.offset_left = -172
-	speed_button.offset_right = -24
-	speed_button.offset_top = 102 + top_inset
-	speed_button.offset_bottom = 170 + top_inset
-	hud.add_child(speed_button)
-	UI.update_speed_button(speed_button, speed_boost_active)
-
-
 func toggle_speed() -> void:
 	if finished:
 		return
 	speed_boost_active = not speed_boost_active
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	Progress.set_speed_boost_enabled(speed_boost_active)
-	UI.update_speed_button(speed_button, speed_boost_active)
+	booster_bar.refresh_speed_button()
 
 
 func add_button(text: String, action: Callable, color: Color) -> void:

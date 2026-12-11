@@ -9,6 +9,7 @@ const DEPTH := 0.09  # высота подошвы, доля размера
 
 var color := Color.WHITE
 var number := ""
+var timed := false
 # Увеличение при «дыхании». Рисуем его сами в _draw, а не через scale узла:
 # позиция контрола привязана к целым пикселям, и при scale кнопка дёргалась по пикселю.
 var grow := 1.0:
@@ -52,6 +53,16 @@ func _draw() -> void:
 	draw_string_outline(NUMBER_FONT, base, number, HORIZONTAL_ALIGNMENT_CENTER, width, font_size,
 			int(r * 0.16), color.darkened(0.6))
 	draw_string(NUMBER_FONT, base, number, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, Color.WHITE)
+	if timed:
+		var at := c + Vector2(r * 0.58, -r * 0.48)
+		var icon_radius := r * 0.24
+		draw_circle(at, icon_radius, Color("573b1b"), true, -1.0, true)
+		var top := at + Vector2(0, -icon_radius * 0.56)
+		var bottom := at + Vector2(0, icon_radius * 0.56)
+		var half := Vector2(icon_radius * 0.48, 0)
+		draw_colored_polygon(PackedVector2Array([top - half, top + half, at]), Color("fff3bc"))
+		draw_colored_polygon(PackedVector2Array([bottom - half, bottom + half, at]), Color("fff3bc"))
+
 
 
 # Заливка без сглаживания даёт «лесенку» по краям, поэтому обводим её тонкой сглаженной линией.

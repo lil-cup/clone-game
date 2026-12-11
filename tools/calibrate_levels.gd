@@ -15,6 +15,9 @@ var lane_orders: Dictionary[int, Array] = {}
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	if "--bake" in args:
+		bake_layouts()
+		return
 	var report := "--report" in args
 	var refine := "--refine" in args
 	var only := Array(args).filter(func(arg): return arg.is_valid_int()).map(func(arg): return int(arg) - 1)
@@ -46,6 +49,25 @@ func _initialize() -> void:
 			var seeds: Array = variants[index]
 			file.store_string("\t%s,  # %d\n" % [str(seeds), index + 1])
 		file.store_string("]\n")
+	quit()
+
+
+
+# Готовые очереди исключают перебор выстрелов при открытии позднего уровня.
+func bake_layouts() -> void:
+	var file := FileAccess.open("res://scripts/level_layouts.gd", FileAccess.WRITE)
+	if not file:
+		quit(1)
+		return
+	file.store_string("# Сгенерировано tools/calibrate_levels.gd -- --bake.\nextends RefCounted\n\nconst DATA := {\n")
+	for index in range(Level.MOSAIC_FROM, Level.count()):
+		var level := Level.load_map(index)
+		var seeds: Array = LevelSeeds.VARIANTS[index]
+		file.store_string("\t%d: [\n" % index)
+		for seed_value in seeds:
+			file.store_string("\t\t%s,\n" % JSON.stringify(columns_for(level, seed_value)))
+		file.store_string("\t],\n")
+	file.store_string("}\n")
 	quit()
 
 
@@ -88,15 +110,22 @@ func select_planning_variants(level: Level, existing: Array, refine: bool) -> Ar
 	var layouts := {}
 	for seed_value in candidates:
 		var columns := columns_for(level, seed_value)
-		if columns.any(func(col): return col.any(func(s): return s.ammo < Level.MIN_AMMO)):
+		var min_ammo: int = level.settings.min_ammo
+		if columns.any(func(col): return col.any(func(shooter): return shooter.ammo < min_ammo)):
 			continue
-		if level.index >= Level.MOSAIC_FROM and not mosaic_has_dependencies(level, columns):
+		var mosaic := level.index >= Level.MOSAIC_FROM
+		if mosaic and not mosaic_has_dependencies(level, columns):
 			continue
 		var signature := str(columns)
 		if layouts.has(signature):
 			continue
 		layouts[signature] = true
-		if not low_random_win_rate(level, columns):
+		if mosaic:
+			var random_rate := rate(level, columns, false, 16, 2813)
+			var maximum: float = [0.625, 0.3125, 0.125][level.difficulty]
+			if random_rate > maximum:
+				continue
+		elif not low_random_win_rate(level, columns):
 			continue
 		if rate(level, columns, true, 12, 961) < 0.58:
 			continue
@@ -109,25 +138,25 @@ func select_planning_variants(level: Level, existing: Array, refine: bool) -> Ar
 
 
 func mosaic_has_dependencies(level: Level, columns: Array[Array]) -> bool:
-	var triples := {}
 	var front_colors := {}
+	var count := 0
 	for col in columns:
+		count += col.size()
 		if not col.is_empty():
 			front_colors[col[0].color] = true
-	var buried := false
+	if count < 12:
+		return false
 	for col in columns:
-		for tier in col.size():
+		for tier in range(1, mini(col.size(), 5)):
 			var item: Dictionary = col[tier]
-			if item.get("group_size", 1) == 3:
-				if not triples.has(item.pair):
-					triples[item.pair] = []
-				triples[item.pair].append(tier)
-			if tier in [1, 2] and not front_colors.has(item.color):
-				var preview := Level.new()
-				preview.size = level.size
-				preview.cells = level.cells.duplicate()
-				buried = buried or preview.simulate_lap(item.color, item.ammo) >= 5
-	return buried and triples.values().any(func(tiers): return tiers.min() != tiers.max())
+			if front_colors.has(item.color):
+				continue
+			var preview := Level.new()
+			preview.size = level.size
+			preview.cells = level.cells.duplicate()
+			if preview.simulate_lap(item.color, item.ammo) >= 4:
+				return true
+	return false
 
 
 func low_random_win_rate(level: Level, columns: Array[Array]) -> bool:

@@ -1,55 +1,22 @@
 class_name Level
 extends RefCounted
 
-# Цвета блоков и стрелков. Буква в карте уровня -> цвет.
-# Должны совпадать с PALETTE в tools/make_levels.py.
-# Насыщенные цвета как на заставке. Лаймовый и изумрудный, красный и розовый,
-# жёлтый и персиковый сохраняют разные оттенки на поле. Фиолетовый ярче цвета
-# скрытых пушек (Shooter.MYSTERY).
+# Палитра блоков и пушек совпадает с PALETTE в tools/make_levels.py.
 const COLORS := {
-	"R": Color("ff3046"),  # кораллово-красный
-	"W": Color("fff9f0"),  # тёплый белый
-	"Y": Color("ffdf00"),  # солнечно-жёлтый
-	"G": Color("74ef24"),  # лаймовый
-	"B": Color("079fff"),  # голубой
-	"P": Color("a52bff"),  # виноградный
-	"O": Color("ff850a"),  # мандариновый
-	"K": Color("ae6338"),  # шоколадный
-	"N": Color("242137"),  # почти чёрный (контуры)
-	"D": Color("00a96d"),  # изумрудный
-	"S": Color("ff3bab"),  # розовый
-	"A": Color("aebbd2"),  # серо-голубой
-	"L": Color("ffd1a0"),  # персиковый
-	"T": Color("28e3d3"),
-	"V": Color("494bcf"),
-	"M": Color("913555"),
-	"H": Color("739439"),
-	"U": Color("f28170"),
-	"C": Color("bc91ee"),
-	"J": Color("ffbd48"),
-	"E": Color("56828f"),
-	# Строчные буквы — контрастные оттенки для тематических рисунков.
-	"r": Color("b72842"),
-	"w": Color("d4dcdf"),
-	"y": Color("b7a111"),
-	"g": Color("57ac2a"),
-	"b": Color("0c75c1"),
-	"p": Color("7925c1"),
-	"o": Color("b76318"),
-	"k": Color("7f4b38"),
-	"n": Color("30304e"),
-	"d": Color("077c5d"),
-	"s": Color("db2d90"),
-	"a": Color("7f88a2"),
-	"l": Color("b79780"),
-	"t": Color("23a4a3"),
-	"v": Color("3f3bac"),
-	"m": Color("6b2c4c"),
-	"h": Color("576d39"),
-	"u": Color("ae605f"),
-	"c": Color("896bb6"),
-	"j": Color("e79b39"),
-	"e": Color("476a7a"),
+	"W": Color("ffffff"),
+	"N": Color("404349"),
+	"G": Color("55f62d"),
+	"D": Color("2a9a88"),
+	"B": Color("00a4ff"),
+	"Y": Color("ffee3a"),
+	"R": Color("da1314"),
+	"S": Color("ffbaff"),
+	"O": Color("ff9800"),
+	"V": Color("1352ff"),
+	"T": Color("40f4ff"),
+	"P": Color("a33aff"),
+	"M": Color("bf5c77"),
+	"H": Color("058a00"),
 }
 
 # После четырёх обучающих уровней в каждом цикле из девяти уровней идут
@@ -117,6 +84,7 @@ var name := ""
 var difficulty := 0
 var color_order := COLORS.keys()
 var settings: Dictionary
+var column_count := COLUMNS
 
 
 static func count() -> int:
@@ -141,6 +109,13 @@ func attempt_columns() -> Array[Array]:
 			columns.push_back(columns.pop_front())
 		return columns
 
+	var prepared: Array = preload("res://scripts/level_layouts.gd").DATA.get(index, [])
+	if not prepared.is_empty():
+		var selection := Progress.take_layout_variant(index, prepared.size())
+		var columns: Array[Array] = []
+		columns.assign(prepared[selection].duplicate(true))
+		return columns
+
 	if index < LevelSeeds.VARIANTS.size():
 		var seeds: Array = LevelSeeds.VARIANTS[index]
 		if seeds.size() > 1:
@@ -152,7 +127,7 @@ func attempt_columns() -> Array[Array]:
 static func difficulty_of(index: int) -> int:
 	if index >= MOSAIC_FROM:
 		var step := (index - MOSAIC_FROM) % TIMED_INTERVAL
-		return 2 if step in [4, 7, 9] else 1
+		return [0, 1, 0, 1, 2, 0, 1, 2, 1, 2][step]
 	if index < INTRO_TWISTS.size():
 		return 0
 	var stage := (index - INTRO_TWISTS.size()) % CYCLE
@@ -164,13 +139,16 @@ static func load_map(index: int) -> Level:
 	var data: Dictionary = Levels.LIST[index]
 	var map: Array = data.map
 	level.name = data.name
-	# Порядок обхода цветов старых карт влияет на их откалиброванные раскладки.
 	level.color_order = data.get("color_order", level.color_order)
-	if index < MOSAIC_FROM and not data.has("color_order"):
-		level.color_order = level.color_order.slice(0, 13)
 	level.index = index
 	level.difficulty = difficulty_of(index)
 	level.settings = DIFFICULTIES[level.difficulty]
+	if index >= MOSAIC_FROM:
+		level.settings = level.settings.duplicate()
+		level.settings.caps = [13, 17, 22] if time_limit_for(index) == 0 else [16, 20, 25]
+		level.settings.min_ammo = 7
+		if posmod(index - MOSAIC_FROM, 10) in [0, 2, 5, 7]:
+			level.column_count = 3
 	level.size = map.size()
 	for row in level.size:
 		var line: String = map[row]
@@ -392,28 +370,31 @@ func make_columns(rng: RandomNumberGenerator) -> Array[Array]:
 
 
 func mosaic_columns(list: Array[Dictionary], rng: RandomNumberGenerator) -> Array[Array]:
-	var columns: Array[Array] = [[], [], [], []]
+	var columns: Array[Array] = []
+	for c in column_count:
+		columns.append([])
 	var i := 0
 	var group_id := 0
-	var triple_at := rng.randi_range(2, 4)
-	var vertical_at := triple_at + 4
-	var second_triple := vertical_at + 4
+	var style := posmod(index - MOSAIC_FROM, 10)
+	var triple_at := rng.randi_range(3, 5) if style in [3, 4, 7, 9] else -1
+	var pair_at := 2 if style in [1, 4, 5, 6, 8, 9] else -1
+	var hidden: float = [0.0, 0.18, 0.26, 0.12, 0.26, 0.0, 0.32, 0.0, 0.18, 0.25][style]
 	while i < list.size():
 		var length := 1
 		var vertical := false
-		if i == triple_at or (i == second_triple and difficulty == 2):
-			length = mini(3, list.size() - i)
-		elif i == vertical_at or (i > vertical_at and i % 4 == 1):
-			length = mini(2, list.size() - i)
-			vertical = i == vertical_at
+		if i == triple_at and i + 2 < list.size():
+			length = 3
+		elif (i == pair_at or (pair_at >= 0 and i > 7 and i % 5 == 2)) and i + 1 < list.size():
+			length = 2
+			vertical = style in [4, 8] and i == pair_at
 		var shortest: int = columns.map(func(col): return col.size()).min()
-		var start := rng.randi_range(0, COLUMNS - length) if length > 1 and not vertical else -1
+		var start := rng.randi_range(0, column_count - length) if length > 1 and not vertical else -1
 		if start < 0:
-			var allowed := range(COLUMNS).filter(func(c): return columns[c].size() <= shortest + 1)
+			var allowed := range(column_count).filter(func(c): return columns[c].size() <= shortest + 1)
 			start = allowed[rng.randi_range(0, allowed.size() - 1)]
 		for offset in length:
 			var item := list[i + offset]
-			item.hide = length == 1 and rng.randf() < (0.12 if difficulty == 1 else 0.20)
+			item.hide = length == 1 and rng.randf() < hidden
 			if length > 1:
 				item.pair = group_id
 				item.group_size = length

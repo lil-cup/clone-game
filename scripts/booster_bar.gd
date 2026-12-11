@@ -29,6 +29,7 @@ const PAW_PAD := Color("ffe1f6")
 var game: Game
 var buttons := {}  # id -> {button, badge, label}
 var active_tween: Tween
+var speed_button: Button
 
 
 static func make(for_game: Game) -> BoosterBar:
@@ -83,7 +84,34 @@ func build() -> void:
 			add_child(make_booster(kind.id))
 		else:
 			add_child(make_locked(kind.level))
+	if game.owns_speed_boost:
+		speed_button = make_speed_booster()
+		add_child(speed_button)
+		refresh_speed_button()
 	refresh()
+
+
+func make_speed_booster() -> Button:
+	var button := UI.button("", COLOR, game.toggle_speed, SIZE, 36, 30)
+	button.process_mode = Node.PROCESS_MODE_PAUSABLE
+	button.draw.connect(func():
+		var center := SIZE / 2.0 - Vector2(0, 15)
+		for i in 2:
+			var x := center.x + (i - 0.5) * 27.0
+			var points := PackedVector2Array([Vector2(x - 9, center.y - 20),
+				Vector2(x + 11, center.y), Vector2(x - 9, center.y + 20)])
+			button.draw_polyline(points, ResultScreen.OUTLINE, 15.0, true)
+			button.draw_polyline(points, Color("ffe181") if game.speed_boost_active else Color("84ecff"), 8.0, true)
+		var font := UI.number_font()
+		var value := "×2" if game.speed_boost_active else "×1"
+		button.draw_string_outline(font, Vector2(0, 98), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 33, 7, ResultScreen.OUTLINE)
+		button.draw_string(font, Vector2(0, 98), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 33, Color.WHITE))
+	return button
+
+
+func refresh_speed_button() -> void:
+	speed_button.accessibility_name = "Скорость ×2" if game.speed_boost_active else "Скорость ×1"
+	speed_button.queue_redraw()
 
 
 func make_booster(id: String) -> Button:

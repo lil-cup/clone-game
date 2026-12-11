@@ -1340,9 +1340,9 @@ def largest_color_patch(rows):
 
 
 def themed_mosaic(index, draw):
-    size = 18 + index // 10
-    if index in (19, 29):
-        size = 17
+    size = 21 + index // 10
+    if index % 10 == 9:
+        size = 18 + int(index >= 30)
     layers = draw()
     grid = []
     for row in range(size):
@@ -1375,41 +1375,50 @@ def themed_mosaic(index, draw):
 
 
 NEIGHBORS = ((1, 0), (-1, 0), (0, 1), (0, -1))
-BASE_PALETTE = PALETTE.copy()
+SOURCE_PALETTE = PALETTE
+PALETTE = {'W': 'ffffff', 'N': '404349', 'G': '55f62d', 'D': '2a9a88', 'B': '00a4ff', 'Y': 'ffee3a', 'R': 'da1314', 'S': 'ffbaff', 'O': 'ff9800', 'V': '1352ff', 'T': '40f4ff', 'P': 'a33aff', 'M': 'bf5c77', 'H': '058a00'}
+
+
+def rgb(code):
+    return tuple(int(code[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def distance(a, b):
+    return sum((x - y) ** 2 for x, y in zip(rgb(a), rgb(b)))
 
 
 def color_distance(a, b):
-    return sum((int(PALETTE[a][i:i + 2], 16) - int(PALETTE[b][i:i + 2], 16)) ** 2 for i in (0, 2, 4))
+    return distance(SOURCE_PALETTE[a], SOURCE_PALETTE[b])
 
 
-def mosaic_shade(color):
-    toward = {
-        "W": (116, 154, 184), "N": (74, 81, 129), "V": (42, 24, 95),
-        "E": (39, 54, 75), "S": (139, 14, 85), "J": (177, 80, 24),
-    }.get(color, (24, 23, 56))
-    return "".join(f"{round(int(PALETTE[color][i:i + 2], 16) * 0.69 + toward[i // 2] * 0.31):02x}"
-                   for i in (0, 2, 4))
-
-
-PALETTE.update({color.lower(): mosaic_shade(color) for color in BASE_PALETTE})
+def map_palette(rows, contrast=False):
+    counts = Counter("".join(rows))
+    counts.pop(".", None)
+    used = {}
+    for color in sorted(counts, key=lambda c: (-counts[c], c)):
+        choices = [c for c in PALETTE if c not in used.values()]
+        distinct = [c for c in choices if all(distance(PALETTE[c], PALETTE[d]) >= 95**2 for d in used.values())]
+        used[color] = min(distinct if contrast and distinct else choices,
+                          key=lambda c: distance(SOURCE_PALETTE[color], PALETTE[c]))
+    return used
 
 
 def shade_mosaic(grid, phase):
-    counts = Counter(cell for row in grid for cell in row)
-    shades = {color for color, count in counts.items() if color != "." and count >= 28}
-    rows = []
-    for y, row in enumerate(grid):
-        adjusted = []
-        for x, color in enumerate(row):
-            tile = ((x + phase % 3) // 3 + (y + phase // 3) // 3) % 2
-            adjusted.append(color.lower() if color in shades and tile else color)
-        rows.append(adjusted)
-    used = Counter(cell for row in rows for cell in row)
-    for row in rows:
-        for x, color in enumerate(row):
-            if color != "." and used[color] < 12:
-                row[x] = color.swapcase()
-
+    palette = map_palette(["".join(row) for row in grid], contrast=True)
+    rows = [[palette.get(color, color) for color in row] for row in grid]
+    # Разделяем фоновую заливку контрастными цветовыми участками.
+    counts = Counter(cell for row in rows for cell in row)
+    counts.pop(".", None)
+    dominant = counts.most_common(1)[0][0]
+    if counts[dominant] >= 55:
+        choices = [c for c in PALETTE if c not in counts and
+                   min(distance(PALETTE[c], PALETTE[d]) for d in counts) >= 95**2]
+        if choices:
+            accent = min(choices, key=lambda c: distance(PALETTE[c], PALETTE[dominant]))
+            for y, row in enumerate(rows):
+                for x, color in enumerate(row):
+                    if color == dominant and ((x + phase % 3) // 3 + (y + phase // 3) // 3) % 2:
+                        row[x] = accent
     for color in sorted(set(cell for row in rows for cell in row) - {"."}):
         remaining = {(x, y) for y, row in enumerate(rows) for x, cell in enumerate(row) if cell == color}
         for patch in color_patches(remaining):
@@ -1458,14 +1467,20 @@ def main():
         translation = str.maketrans({ch: cycle[(j + 1) % len(cycle)]
                                      for cycle in ART_PALETTES.get(name, ()) for j, ch in enumerate(cycle)})
         rows = [row.translate(translation) for row in rows]
+        order = []
+        if i < len(LEVELS):
+            colors = map_palette(rows)
+            order = [colors[c.translate(translation)] for c in list(SOURCE_PALETTE)[:13]
+                     if c.translate(translation) in colors]
+            order.extend(c for c in colors.values() if c not in order)
+            rows = [row.translate(str.maketrans(colors)) for row in rows]
         rendered.append((name, rows))
         out.append("\t{")
         out.append('\t\t"name": "%s",' % name)
         if name in FIGURES:
             out.append('\t\t"figure": true,')
-        if translation:
-            order = ", ".join('"%s"' % ch.translate(translation) for ch in list(PALETTE)[:13])
-            out.append('\t\t"color_order": [%s],' % order)
+        if order:
+            out.append('\t\t"color_order": [%s],' % ", ".join('"%s"' % c for c in order))
         out.append('\t\t"map": [')
         out.extend('\t\t\t"%s",' % r for r in rows)
         out.append("\t\t],")

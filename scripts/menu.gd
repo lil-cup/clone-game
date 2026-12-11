@@ -14,7 +14,7 @@ const STEP := 210.0       # расстояние между уровнями п�
 const AHEAD := 3          # сколько следующих уровней видно
 const CURRENT_AT := 0.83  # высота текущего уровня (доля высоты дорожки сверху)
 # Все обычные уровни одного цвета, выделяются только сложный и очень сложный (Level.CYCLE).
-const TIMED_LEVEL_COLOR := Color("259949")
+const TIMED_LEVEL_COLOR := Color("f0bc28")
 const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
 const SETTINGS_COLOR := Color("17357a")
 const COUNTER_COLOR := Color("112d60")
@@ -303,6 +303,7 @@ func make_level_button(i: int) -> HexButton:
 	var color: Color = TIMED_LEVEL_COLOR if Level.time_limit_for(i) > 0 else DIFFICULTY_COLORS[difficulty_of(i)]
 	var fill := color.darkened(0.1 * (i - completed))
 	var b := HexButton.make(str(i + 1), fill, CURRENT_SIZE if current else NODE_SIZE)
+	b.timed = Level.time_limit_for(i) > 0
 	if current:
 		b.pressed.connect(start.bind(i))
 	else:
