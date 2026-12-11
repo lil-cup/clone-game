@@ -73,8 +73,13 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var mobile_render_width := WEB_3D_WIDTH
 var slow_frames_time := 0.0
-const PERF_PHASES := ["Начало", "≤5, лента пустая", "≤5, панды едут"]
+const PERF_PHASES := ["Начало", "До 5, лента пустая", "До 5, панды едут"]
 var perf_phase := -1
+var perf_previous_tick := 0
+var perf_wall_peak := 0.0
+var perf_min_step := INF
+var perf_max_step := 0.0
+var perf_window_scores: Dictionary[int, float] = {}
 var perf_elapsed := 0.0
 var perf_frames := 0
 var perf_slow_frames := 0
@@ -190,24 +195,26 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var profile_frame := Progress.test_config != null and not finished
 	var started := Time.get_ticks_usec() if profile_frame else 0
-	update_gameplay(delta)
+	var movement := update_gameplay(delta)
 	if profile_frame and not finished:
-		sample_performance(delta, Time.get_ticks_usec() - started)
+		var wall := (started - perf_previous_tick) / 1000000.0 if perf_previous_tick > 0 else delta
+		perf_previous_tick = started
+		sample_performance(delta, Time.get_ticks_usec() - started, wall, movement)
 
 
-func update_gameplay(delta: float) -> void:
+func update_gameplay(delta: float) -> float:
 	if mobile_web and not finished:
 		adjust_mobile_resolution(delta)
 	update_shot_effects(delta)
 	if finished:
 		update_links()
-		return
+		return 0.0
 	if time_label and not board_cleared:
 		time_left = maxf(0.0, time_left - delta)
 		update_time_label()
 		if time_left == 0.0:
 			show_result(false, "Время вышло")
-			return
+			return 0.0
 	delta = steady_delta(delta)
 	belt_clock += delta
 	belt_speed = move_toward(belt_speed, target_belt_speed(), ACCELERATION * delta)
@@ -217,10 +224,11 @@ func update_gameplay(delta: float) -> void:
 		move_on_belt(s, delta)
 	update_links()
 	update_belt_label()
+	return delta
 
 
-# Keep one baseline and the latest complete sample for each endgame case.
-func sample_performance(delta: float, cpu_usec: int) -> void:
+# Keep one baseline and the window with the longest observed frame gap for each endgame case.
+func sample_performance(delta: float, cpu_usec: int, wall: float, movement: float) -> void:
 	var phase := 0
 	if endgame():
 		phase = 1 if on_belt_count() == 0 else 2
@@ -231,18 +239,28 @@ func sample_performance(delta: float, cpu_usec: int) -> void:
 		return
 	perf_elapsed += delta
 	perf_frames += 1
-	perf_slow_frames += int(delta > 0.025)
+	perf_slow_frames += int(wall > 0.025)
+	perf_wall_peak = maxf(perf_wall_peak, wall)
+	perf_min_step = minf(perf_min_step, movement)
+	perf_max_step = maxf(perf_max_step, movement)
 	perf_peak = maxf(perf_peak, delta)
 	perf_cpu_usec += cpu_usec
 	if perf_elapsed < 2.0:
 		return
+	if perf_wall_peak <= perf_window_scores.get(phase, 0.0):
+		reset_perf_window()
+		return
+	perf_window_scores[phase] = perf_wall_peak
 	perf_samples[phase] = (
-		"%.1f мс/кадр · пик %.1f · >25 мс: %d/%d\n"
+		"%.1f мс/кадр · пик движка %.1f\n"
+		+ "Пауза кадров %.1f мс · >25 мс: %d/%d\n"
+		+ "Шаг движения %.1f–%.1f мс\n"
 		+ "Логика %.2f мс · лента ×%.2f · 3D %.0f%%\n"
 		+ "Узлы %d · твины %d · отрисовки %d\n"
 		+ "Кубики %d · эффекты %d · в пуле %d"
 	) % [
-		perf_elapsed * 1000.0 / perf_frames, perf_peak * 1000.0, perf_slow_frames, perf_frames,
+		perf_elapsed * 1000.0 / perf_frames, perf_peak * 1000.0, perf_wall_peak * 1000.0, perf_slow_frames, perf_frames,
+		perf_min_step * 1000.0, perf_max_step * 1000.0,
 		perf_cpu_usec / (1000.0 * perf_frames), belt_speed / SPEED, get_viewport().scaling_3d_scale * 100.0,
 		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), get_tree().get_processed_tweens().size(),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
@@ -256,6 +274,9 @@ func reset_perf_window() -> void:
 	perf_frames = 0
 	perf_slow_frames = 0
 	perf_peak = 0.0
+	perf_wall_peak = 0.0
+	perf_min_step = INF
+	perf_max_step = 0.0
 	perf_cpu_usec = 0
 
 
@@ -1167,7 +1188,7 @@ func show_pause() -> void:
 func show_performance() -> void:
 	show_panel("Кадры · ур. %d" % (level_index + 1), "")
 	for phase in PERF_PHASES.size():
-		var sample := UI.label("%s\n%s" % [PERF_PHASES[phase], perf_samples.get(phase, "Нужно 2 секунды")], 23)
+		var sample := UI.label("%s\n%s" % [PERF_PHASES[phase], perf_samples.get(phase, "Нужно 2 секунды")], 20)
 		result_buttons.add_child(sample)
 	add_button("Продолжить", resume, UI.GREEN)
 	add_button("Назад", show_pause, UI.PURPLE)
@@ -1217,6 +1238,7 @@ func restart() -> void:
 
 
 func resume() -> void:
+	perf_previous_tick = 0
 	result_panel.hide()
 	get_tree().paused = false
 
