@@ -58,6 +58,15 @@ func block_material(color: Color) -> StandardMaterial3D:
 	return mat
 
 
+func set_simple_lighting(enabled: bool) -> void:
+	var mode := BaseMaterial3D.SHADING_MODE_PER_VERTEX if enabled else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	for child in get_children():
+		var instance := child as MultiMeshInstance3D
+		if instance and not instance.is_queued_for_deletion():
+			var material := instance.material_override as StandardMaterial3D
+			material.shading_mode = mode
+
+
 func remove_block(cell: Vector2i) -> void:
 	if not blocks.has(cell):
 		return

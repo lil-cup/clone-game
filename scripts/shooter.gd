@@ -18,6 +18,7 @@ var hidden := false  # цвет и заряды скрыты, пока стре�
 var body: MeshInstance3D
 var label: Label3D
 var ammo_outline := Color.WHITE
+var highlights := true
 signal geometry_changed
 var visual: Node3D  # всё, что видно; прыгает отдельно от позиции стрелка
 
@@ -29,6 +30,7 @@ const NUMBERS_FONT := preload("res://fonts/nunito_numbers.tres")
 # Общие на всех: материалы по цвету и мягкое пятно-тень под ногами
 # (настоящие тени от солнца на телефонах дорогие — каждая панда рисовалась бы дважды).
 static var materials := {}
+static var matte_materials := {}
 static var blob_mesh: PlaneMesh
 static var blob_material: StandardMaterial3D
 
@@ -137,7 +139,7 @@ func set_hidden(value: bool, animated: bool) -> void:
 
 func paint() -> void:
 	var c: Color = MYSTERY if hidden else Level.COLORS[color]
-	body.material_override = material_for(c)
+	body.material_override = material_for(c, highlights)
 	# Тонкая обводка тёмным оттенком цвета стрелка — мягче, чем чёрная.
 	ammo_outline = Color(c.darkened(0.55), ammo_outline.a)
 	if label:
@@ -145,15 +147,26 @@ func paint() -> void:
 	update_label()
 
 
-static func material_for(c: Color) -> StandardMaterial3D:
-	if not materials.has(c):
+func set_highlights(enabled: bool) -> void:
+	if highlights == enabled:
+		return
+	highlights = enabled
+	var tint: Color = MYSTERY if hidden else Level.COLORS[color]
+	body.material_override = material_for(tint, highlights)
+
+
+static func material_for(c: Color, gloss := true) -> StandardMaterial3D:
+	var cache := materials if gloss else matte_materials
+	if not cache.has(c):
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = c
 		mat.vertex_color_use_as_albedo = true
 		mat.roughness = 0.29
 		mat.metallic_specular = 0.4
-		materials[c] = mat
-	return materials[c]
+		if not gloss:
+			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		cache[c] = mat
+	return cache[c]
 
 
 # Пятно-тень: квадрат с круглым мягким градиентом, общий на всех панд.

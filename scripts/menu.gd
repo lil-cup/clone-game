@@ -935,6 +935,7 @@ func show_graphics() -> void:
 	for i in Progress.GRAPHICS_NAMES.size():
 		var color := UI.GREEN if quality == i else UI.PURPLE
 		actions.append([Progress.GRAPHICS_NAMES[i], color, set_graphics_quality.bind(i)])
+	actions.append(["Освещение", UI.PURPLE, show_graphics_lighting])
 	actions.append(["Назад", UI.PURPLE, show_settings])
 	show_settings_card("Графика", "Разрешение 3D", actions)
 
@@ -942,6 +943,23 @@ func show_graphics() -> void:
 func set_graphics_quality(quality: Progress.GraphicsQuality) -> void:
 	Progress.set_graphics_quality(quality)
 	show_graphics()
+
+
+func show_graphics_lighting() -> void:
+	var lighting := Progress.graphics_lighting()
+	var actions := []
+	for i in Progress.GRAPHICS_LIGHT_NAMES.size():
+		var enabled := (lighting & (1 << i)) != 0
+		var text := "%s · %s" % [Progress.GRAPHICS_LIGHT_NAMES[i], "вкл" if enabled else "выкл"]
+		var color := UI.GREEN if enabled else UI.PURPLE
+		actions.append([text, color, toggle_graphics_light.bind(i)])
+	actions.append(["Назад", UI.PURPLE, show_graphics])
+	show_settings_card("Освещение", "", actions)
+
+
+func toggle_graphics_light(option: Progress.GraphicsLight) -> void:
+	Progress.toggle_graphics_light(option)
+	show_graphics_lighting()
 
 
 func show_test_settings() -> void:

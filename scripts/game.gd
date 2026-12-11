@@ -79,6 +79,7 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var entry_3d_scale := 1.0
 var graphics_quality := Progress.GraphicsQuality.HIGH
+var graphics_lighting := Progress.DEFAULT_GRAPHICS_LIGHTING
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
@@ -116,6 +117,8 @@ func _ready() -> void:
 	fragment_batch = make_effect_batch(RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1))
 	entry_3d_scale = get_viewport().scaling_3d_scale
 	graphics_quality = Progress.graphics_quality()
+	graphics_lighting = Progress.graphics_lighting()
+	$WorldEnvironment.environment = $WorldEnvironment.environment.duplicate()
 	get_window().size_changed.connect(fit_3d_resolution)
 	# Мобильный 3D-буфер рисуется без MSAA, на ПК сглаживаем контуры.
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if mobile_web or OS.has_feature("mobile") else Viewport.MSAA_4X
@@ -164,6 +167,7 @@ func _ready() -> void:
 	ammo_batch = PandaAmmoBatch.new()
 	ammo_batch.setup(shooters.size())
 	add_child(ammo_batch)
+	apply_graphics_lighting()
 	update_panda_visuals()
 	update_belt_label()
 
@@ -1175,6 +1179,7 @@ func show_graphics() -> void:
 	for i in Progress.GRAPHICS_NAMES.size():
 		var color := UI.GREEN if graphics_quality == i else UI.PURPLE
 		add_button(Progress.GRAPHICS_NAMES[i], set_graphics_quality.bind(i), color)
+	add_button("Освещение", show_graphics_lighting, UI.PURPLE)
 	add_button("Назад", show_pause, UI.PURPLE)
 
 
@@ -1183,6 +1188,31 @@ func set_graphics_quality(quality: Progress.GraphicsQuality) -> void:
 	graphics_quality = quality
 	fit_3d_resolution()
 	show_graphics()
+
+
+func show_graphics_lighting() -> void:
+	show_panel("Освещение", "")
+	for i in Progress.GRAPHICS_LIGHT_NAMES.size():
+		var enabled := (graphics_lighting & (1 << i)) != 0
+		var text := "%s · %s" % [Progress.GRAPHICS_LIGHT_NAMES[i], "вкл" if enabled else "выкл"]
+		var color := UI.GREEN if enabled else UI.PURPLE
+		result_buttons.add_child(UI.button(text, color, toggle_graphics_light.bind(i), Vector2(410, 82), 29))
+	add_button("Назад", show_graphics, UI.PURPLE)
+
+
+func toggle_graphics_light(option: Progress.GraphicsLight) -> void:
+	graphics_lighting = Progress.toggle_graphics_light(option)
+	apply_graphics_lighting()
+	show_graphics_lighting()
+
+
+func apply_graphics_lighting() -> void:
+	var reflections := (graphics_lighting & (1 << Progress.GraphicsLight.REFLECTIONS)) != 0
+	$WorldEnvironment.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if reflections else Environment.REFLECTION_SOURCE_DISABLED
+	grid.set_simple_lighting((graphics_lighting & (1 << Progress.GraphicsLight.SIMPLE_FIELD)) != 0)
+	var highlights := (graphics_lighting & (1 << Progress.GraphicsLight.PANDA_HIGHLIGHTS)) != 0
+	for shooter in shooters:
+		shooter.set_highlights(highlights)
 
 
 func show_test_picker() -> void:
