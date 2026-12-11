@@ -105,6 +105,42 @@ static func center_header_counter(counter: Control, center_y: float) -> void:
 	align.call()
 
 
+
+class TestLevelPicker extends VBoxContainer:
+	var field := LineEdit.new()
+
+	func _init(initial: int) -> void:
+		add_theme_constant_override("separation", 10)
+		field.text = str(initial)
+		field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		field.custom_minimum_size = Vector2(0, 68)
+		field.add_theme_font_size_override("font_size", 34)
+		field.max_length = str(Level.count()).length()
+		field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+		field.select_all_on_focus = true
+		field.accessibility_name = "Номер тестового уровня"
+		add_child(field)
+
+		var jumps := HBoxContainer.new()
+		jumps.alignment = BoxContainer.ALIGNMENT_CENTER
+		jumps.add_theme_constant_override("separation", 8)
+		for offset in [-10, -1, 1, 10]:
+			var caption := ("+" if offset > 0 else "") + str(offset)
+			var jump := UI.button(caption, UI.PURPLE, shift.bind(offset), Vector2(90, 60), 21, 18)
+			jumps.add_child(jump)
+		add_child(jumps)
+
+	func level_number() -> int:
+		var value := field.text.strip_edges()
+		if not value.is_valid_int():
+			return 0
+		var number := int(value)
+		return number if number >= 1 and number <= Level.count() else 0
+
+	func shift(offset: int) -> void:
+		field.text = str(clampi(int(field.text) + offset, 1, Level.count()))
+
+
 static func label(text: String, font_size: int) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -205,6 +241,15 @@ static func draw_crystal_shard(canvas: CanvasItem, center: Vector2, height: floa
 		left.lerp(base_left, 0.45) + Vector2(height * 0.06, 0), Color("fff5ff"), maxf(1.0, height * 0.06), true)
 
 
+const SPEED_ICON := preload("res://assets/boosters/speed.png")
+const TIMER_ICON := preload("res://assets/boosters/hourglass.png")
+
+
+static func draw_centered_icon(canvas: CanvasItem, texture: Texture2D, center: Vector2, width: float, tint := Color.WHITE) -> void:
+	var size := Vector2(width, width)
+	canvas.draw_texture_rect(texture, Rect2(center - size / 2.0, size), false, tint)
+
+
 static func speed_button(action: Callable) -> Button:
 	var control := button("", PURPLE, action, Vector2(148, 68), 30, 24)
 	control.add_theme_font_override("font", number_font())
@@ -212,13 +257,7 @@ static func speed_button(action: Callable) -> Button:
 		var origin := Vector2(control.size.x / 2.0 - 45.0, control.size.y / 2.0 - 3.0)
 		if control.button_pressed:
 			origin.y += 4.0
-		var arrows := 2 if control.text == "×2" else 1
-		for i in arrows:
-			var center := origin + Vector2(13.0 * (i - (arrows - 1) / 2.0), 0)
-			var points := PackedVector2Array([center + Vector2(-4, -10),
-				center + Vector2(4, 0), center + Vector2(-4, 10)])
-			control.draw_polyline(points, Color("17304a"), 9, true)
-			control.draw_polyline(points, Color.WHITE, 5, true))
+		draw_centered_icon(control, SPEED_ICON, origin, 32.0))
 	control.button_down.connect(control.queue_redraw)
 	control.button_up.connect(control.queue_redraw)
 	return control

@@ -190,10 +190,15 @@ static func now() -> int:
 
 # Тестовая сессия живёт в памяти и использует обычные правила прогресса.
 static func start_test(level: int) -> void:
-	var wallpaper := read("menu_wallpaper")
-	test_config = ConfigFile.new()
+	if test_config == null:
+		var wallpaper := read("menu_wallpaper")
+		var speed_mode := read("belt_speed_mode")
+		test_config = ConfigFile.new()
+		test_config.set_value("progress", "menu_wallpaper", wallpaper)
+		test_config.set_value("progress", "belt_speed_mode", speed_mode)
 	test_config.set_value("progress", "completed", level - 1)
-	test_config.set_value("progress", "menu_wallpaper", wallpaper)
+	test_config.set_value("progress", "lives_lost", 0)
+	test_config.set_value("progress", "lives_since", 0)
 
 
 static func stop_test() -> void:

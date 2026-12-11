@@ -1,6 +1,9 @@
 extends SubViewportContainer
 
 const PANDA_SPRITE := preload("res://assets/panda_speed_preview.png")
+const DIRECTION_COUNT := 16
+const ATLAS_COLUMNS := 4
+const FRAME_SIZE := 128
 const PANDA_COLORS := ["S", "Y", "B", "P"]
 const BLOCK_PATTERN := [
 	".SS.SS.",
@@ -135,6 +138,13 @@ func _draw() -> void:
 				draw_rect(Rect2(pos, Vector2(15, 15)), Level.COLORS[color])
 	var circuit := track.get_baked_length()
 	for i in PANDA_COLORS.size():
-		var at := track.sample_baked(fposmod(distance + i * circuit / PANDA_COLORS.size(), circuit))
+		var at_distance := fposmod(distance + i * circuit / PANDA_COLORS.size(), circuit)
+		var at := track.sample_baked(at_distance)
+		var forward := track.sample_baked(fposmod(at_distance + 2.0, circuit))
+		forward -= track.sample_baked(fposmod(at_distance - 2.0, circuit))
+		var inward := Vector2(-forward.y, forward.x)
+		var index := posmod(roundi(inward.angle() * DIRECTION_COUNT / TAU), DIRECTION_COUNT)
+		var region := Rect2(Vector2(index % ATLAS_COLUMNS, index / ATLAS_COLUMNS) * FRAME_SIZE,
+			Vector2.ONE * FRAME_SIZE)
 		var box := Rect2(at - Vector2(18, 18), Vector2(36, 36))
-		draw_texture_rect(PANDA_SPRITE, box, false, Level.COLORS[PANDA_COLORS[i]])
+		draw_texture_rect_region(PANDA_SPRITE, box, region, Level.COLORS[PANDA_COLORS[i]])

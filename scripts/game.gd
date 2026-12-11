@@ -73,6 +73,14 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var mobile_render_width := WEB_3D_WIDTH
 var slow_frames_time := 0.0
+const PERF_PHASES := ["Начало", "≤5, лента пустая", "≤5, панды едут"]
+var perf_phase := -1
+var perf_elapsed := 0.0
+var perf_frames := 0
+var perf_slow_frames := 0
+var perf_peak := 0.0
+var perf_cpu_usec := 0
+var perf_samples: Dictionary[int, String] = {}
 var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
@@ -180,6 +188,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var profile_frame := Progress.test_config != null and not finished
+	var started := Time.get_ticks_usec() if profile_frame else 0
+	update_gameplay(delta)
+	if profile_frame and not finished:
+		sample_performance(delta, Time.get_ticks_usec() - started)
+
+
+func update_gameplay(delta: float) -> void:
 	if mobile_web and not finished:
 		adjust_mobile_resolution(delta)
 	update_shot_effects(delta)
@@ -201,6 +217,46 @@ func _process(delta: float) -> void:
 		move_on_belt(s, delta)
 	update_links()
 	update_belt_label()
+
+
+# Keep one baseline and the latest complete sample for each endgame case.
+func sample_performance(delta: float, cpu_usec: int) -> void:
+	var phase := 0
+	if endgame():
+		phase = 1 if on_belt_count() == 0 else 2
+	if phase != perf_phase:
+		perf_phase = phase
+		reset_perf_window()
+	if phase == 0 and perf_samples.has(0):
+		return
+	perf_elapsed += delta
+	perf_frames += 1
+	perf_slow_frames += int(delta > 0.025)
+	perf_peak = maxf(perf_peak, delta)
+	perf_cpu_usec += cpu_usec
+	if perf_elapsed < 2.0:
+		return
+	perf_samples[phase] = (
+		"%.1f мс/кадр · пик %.1f · >25 мс: %d/%d\n"
+		+ "Логика %.2f мс · лента ×%.2f · 3D %.0f%%\n"
+		+ "Узлы %d · твины %d · отрисовки %d\n"
+		+ "Кубики %d · эффекты %d · в пуле %d"
+	) % [
+		perf_elapsed * 1000.0 / perf_frames, perf_peak * 1000.0, perf_slow_frames, perf_frames,
+		perf_cpu_usec / (1000.0 * perf_frames), belt_speed / SPEED, get_viewport().scaling_3d_scale * 100.0,
+		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), get_tree().get_processed_tweens().size(),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		blocks_remaining, flying_bullets.size() + flying_fragments.size(), bullet_pool.size() + piece_pool.size(),
+	]
+	reset_perf_window()
+
+
+func reset_perf_window() -> void:
+	perf_elapsed = 0.0
+	perf_frames = 0
+	perf_slow_frames = 0
+	perf_peak = 0.0
+	perf_cpu_usec = 0
 
 
 # В браузере кадры выводятся ровно, но delta между ними скачет (12, 21, 16 мс…): время
@@ -913,7 +969,17 @@ func make_hud() -> void:
 		time_label = UI.label("", 30)
 		time_label.add_theme_color_override("font_outline_color", BOARD_COLOR)
 		time_label.add_theme_constant_override("outline_size", 8)
-		header.add_child(time_label)
+		var timer_row := HBoxContainer.new()
+		timer_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		var timer_icon := TextureRect.new()
+		timer_icon.texture = UI.TIMER_ICON
+		timer_icon.custom_minimum_size = Vector2(30, 30)
+		timer_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		timer_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		timer_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		timer_row.add_child(timer_icon)
+		timer_row.add_child(time_label)
+		header.add_child(timer_row)
 		update_time_label()
 
 	var center_y := UI.header_row_center(get_viewport())
@@ -1090,8 +1156,41 @@ func show_pause() -> void:
 	get_tree().paused = true
 	show_panel("Пауза", "")
 	add_button("Продолжить", resume, UI.GREEN)
+	if Progress.test_config != null:
+		add_button("Сменить уровень", show_test_picker, UI.PURPLE)
+		add_button("Диагностика фризов", show_performance, UI.PURPLE)
 	add_button("Заново", leave.bind("Заново", retry), UI.ORANGE)
 	add_button("В меню", leave.bind("Выход", go_to_menu), UI.PURPLE)
+
+
+
+func show_performance() -> void:
+	show_panel("Кадры · ур. %d" % (level_index + 1), "")
+	for phase in PERF_PHASES.size():
+		var sample := UI.label("%s\n%s" % [PERF_PHASES[phase], perf_samples.get(phase, "Нужно 2 секунды")], 23)
+		result_buttons.add_child(sample)
+	add_button("Продолжить", resume, UI.GREEN)
+	add_button("Назад", show_pause, UI.PURPLE)
+
+
+func show_test_picker() -> void:
+	var picker := UI.TestLevelPicker.new(level_index + 1)
+	show_panel("Тестовый уровень", "Уровни 1–%d" % Level.count())
+	result_buttons.add_child(picker)
+	add_button("Играть", switch_test_level.bind(picker), UI.GREEN)
+	add_button("Назад", show_pause, UI.PURPLE)
+	picker.field.text_submitted.connect(func(_value: String): switch_test_level(picker))
+
+
+func switch_test_level(picker: UI.TestLevelPicker) -> void:
+	var number := picker.level_number()
+	if number == 0:
+		result_text.text = "Введи номер от 1 до %d" % Level.count()
+		picker.field.grab_focus()
+		return
+	Progress.start_test(number)
+	level_index = number - 1
+	restart()
 
 
 # Бросить уровень посреди игры стоит жизни — сначала спрашиваем (на обучении жизни не тратятся).

@@ -700,11 +700,11 @@ func make_speed_button(shop_position: Vector2) -> Button:
 	button.draw.connect(draw_menu_badge.bind(button))
 
 	var icon := TextureRect.new()
-	icon.texture = preload("res://assets/speed_boost.png")
+	icon.texture = UI.SPEED_ICON
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.size = Vector2(146, 146)
-	var icon_rest := Vector2(83, 75) - icon.size / 2.0
+	icon.size = Vector2(84, 84)
+	var icon_rest := Vector2(77, 80) - icon.size / 2.0
 	icon.position = icon_rest
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
 	button.add_child(icon)
@@ -929,29 +929,25 @@ func show_settings() -> void:
 
 
 func show_test_settings() -> void:
-	var picker := SpinBox.new()
-	picker.min_value = 1
-	picker.max_value = Level.count()
-	picker.value = mini(SHOP_FROM if Progress.test_config == null else completed + 1, Level.count())
-	picker.custom_minimum_size.y = 68
-	picker.get_line_edit().add_theme_font_size_override("font_size", 32)
-	picker.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_CENTER
-	picker.get_line_edit().accessibility_name = "Стартовый уровень"
-
-	var actions := [["Применить", UI.GREEN, apply_test_level.bind(picker)]]
+	var picker := UI.TestLevelPicker.new(clampi(completed + 1, 1, Level.count()))
+	var actions := [["Играть", UI.GREEN, apply_test_level.bind(picker)]]
 	if Progress.test_config != null:
 		actions.append(["Выйти из теста", Color("cf6659"), stop_test_level])
 	actions.append(["Назад", UI.PURPLE, show_settings])
-	show_settings_card("Тестовый режим", "С какого уровня начать?", actions)
+	show_settings_card("Тестовый режим", "Уровни 1–%d" % Level.count(), actions)
 	settings_buttons.add_child(picker)
 	settings_buttons.move_child(picker, 0)
-	picker.get_line_edit().text_submitted.connect(func(_value: String): apply_test_level(picker))
+	picker.field.text_submitted.connect(func(_value: String): apply_test_level(picker))
 
 
-func apply_test_level(picker: SpinBox) -> void:
-	picker.apply()
-	Progress.start_test(int(picker.value))
-	get_tree().reload_current_scene()
+func apply_test_level(picker: UI.TestLevelPicker) -> void:
+	var number := picker.level_number()
+	if number == 0:
+		settings_text.text = "Введи номер от 1 до %d" % Level.count()
+		picker.field.grab_focus()
+		return
+	Progress.start_test(number)
+	start(number - 1)
 
 
 func stop_test_level() -> void:

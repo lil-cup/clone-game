@@ -16,6 +16,8 @@ var hud: CanvasLayer
 var dim: ColorRect
 var bubble: PanelContainer
 var bubble_text: Label
+var avatar: Control
+var booster_avatar := ""
 var hand: PointerHand
 var target: Shooter   # на кого показывает рука
 var waiting_tap := false
@@ -75,7 +77,7 @@ func make_bubble() -> PanelContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	panel.add_child(row)
-	var avatar := Control.new()
+	avatar = Control.new()
 	avatar.custom_minimum_size = Vector2(96, 96)
 	avatar.draw.connect(func(): draw_avatar(avatar))
 	row.add_child(avatar)
@@ -95,6 +97,9 @@ func draw_avatar(c: Control) -> void:
 	c.draw_circle(center, 48, ResultScreen.OUTLINE, true, -1.0, true)
 	c.draw_circle(center, 44, AVATAR_RING, true, -1.0, true)
 	c.draw_circle(center, 34, AVATAR_RING.lightened(0.5), true, -1.0, true)
+	if not booster_avatar.is_empty():
+		BoosterBar.draw_icon(booster_avatar, c, center, 35.0)
+		return
 	var face := Rect2(center - Vector2(26, 22), Vector2(52, 46))
 	var box := StyleBoxFlat.new()
 	box.bg_color = AVATAR_FACE
@@ -110,7 +115,9 @@ func draw_avatar(c: Control) -> void:
 	c.draw_arc(center + Vector2(0, 4), 8, 0.25, PI - 0.25, 12, ResultScreen.OUTLINE, 4, true)
 
 
-func say(text: String) -> void:
+func say(text: String, booster_id := "") -> void:
+	booster_avatar = booster_id
+	avatar.queue_redraw()
 	bubble_text.text = text
 	# Плашка по размеру текста, по центру экрана под заголовком уровня.
 	var view := get_viewport_rect().size
@@ -192,7 +199,7 @@ func landed_in_slot(s: Shooter) -> void:
 # Подарили бустер: затемняем всё, кроме панели бустеров, и показываем на него рукой.
 # Игра стоит, пока бустер не нажмут.
 func booster_hint(bar: BoosterBar, id: String) -> void:
-	say(BoosterBar.hint(id))
+	say(BoosterBar.hint(id), id)
 	get_tree().paused = true
 	dim.show()
 	dim.modulate.a = 0.0
@@ -216,13 +223,13 @@ func booster_used(id: String) -> void:
 	t.tween_callback(dim.hide)
 	match id:
 		"slot":
-			say("Теперь на ленте %d мест!" % game.belt_limit)
+			say("Теперь на ленте %d мест!" % game.belt_limit, id)
 			get_tree().create_timer(2.0, false).timeout.connect(hush)
 		"shuffle":
-			say("Стрелки перемешаны!")
+			say("Стрелки перемешаны!", id)
 			get_tree().create_timer(2.0, false).timeout.connect(hush)
 		_:
-			say("Нажми на любую пушку в очереди —\nона сразу поедет на ленту")
+			say("Нажми на любую пушку в очереди —\nона сразу поедет на ленту", id)
 
 
 # Стрелка выбрали бустером — подсказка больше не нужна.
