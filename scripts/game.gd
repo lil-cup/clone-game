@@ -48,7 +48,6 @@ var reward_claimed := false
 var belt_speed := SPEED
 var speed_boost_available := false
 var speed_boost_active := false
-var motion_debt := 0.0
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_mesh: ArrayMesh
 var ammo_batch: PandaAmmoBatch
@@ -225,15 +224,10 @@ func steady_delta(delta: float) -> float:
 		frame_time = lerpf(frame_time, minf(delta, 0.1), 0.05)
 		return delta if hitch else frame_time
 	if delta > 0.12:
-		motion_debt = 0.0
 		return frame_time
 	var cadence_sample := clampf(delta, frame_time * 0.75, frame_time * 1.25)
 	frame_time = lerpf(frame_time, cadence_sample, 0.05)
-	# Ограничиваем догоняющий шаг после задержки: на ×2 он особенно заметен.
-	var correction := clampf(motion_debt * 0.08, -frame_time * 0.06, frame_time * 0.06)
-	var movement := frame_time + correction
-	motion_debt = clampf(motion_debt + delta - movement, -frame_time * 2.0, frame_time * 2.0)
-	return movement
+	return frame_time
 
 
 # На айфоне (экран 1170 точек в ширину) 3D в 75% разрешения видеокарта не успевала
