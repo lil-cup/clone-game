@@ -1,7 +1,7 @@
 class_name PandaSpriteAtlas
 extends SubViewport
 
-const FRAME_SIZE := 64
+const FRAME_SIZE := 96
 const ANGLES := 32
 const WORLD_SIZE := 2.8
 const CENTER := Vector3(0, 0.65, 0)

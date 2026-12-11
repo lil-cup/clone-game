@@ -78,6 +78,9 @@ var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var entry_3d_scale := 1.0
 var board_plate: MeshInstance3D
 var backdrop_layer: CanvasLayer
+var board_tile_sprites: BoardTileSprites
+var board_cache_meshes: Array[MultiMeshInstance3D] = []
+var use_board_sprites := true
 var board_cache_viewport: SubViewport
 var board_cache_camera: Camera3D
 var board_cache_image: TextureRect
@@ -165,7 +168,10 @@ func _ready() -> void:
 			link(group[i - 1], group[i])
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
+	use_board_sprites = mobile_web or OS.has_feature("mobile")
 	make_board_cache()
+	if use_board_sprites:
+		bake_board_sprites()
 	use_panda_sprites = Progress.panda_sprites_enabled()
 	if use_panda_sprites:
 		bake_panda_sprites()
@@ -921,6 +927,8 @@ func make_board_cache() -> void:
 		var copy := source.duplicate(0) as GeometryInstance3D
 		board_cache_viewport.add_child(copy)
 		copy.global_transform = source.global_transform
+		if copy is MultiMeshInstance3D:
+			board_cache_meshes.append(copy)
 	board_cache_viewport.add_child(board_cache_camera)
 	board_cache_camera.make_current()
 
@@ -935,6 +943,22 @@ func make_board_cache() -> void:
 	board_plate.hide()
 	refresh_board_cache()
 
+func bake_board_sprites() -> void:
+	board_tile_sprites = BoardTileSprites.new()
+	board_cache_viewport.add_child(board_tile_sprites)
+	await board_tile_sprites.bake(grid, board_cache_camera, $DirectionalLight3D, $WorldEnvironment.environment)
+	apply_board_sprite_mode()
+
+
+func apply_board_sprite_mode() -> void:
+	var show_sprites := use_board_sprites and board_tile_sprites and board_tile_sprites.ready_to_use
+	for mesh in board_cache_meshes:
+		mesh.visible = not show_sprites
+	if board_tile_sprites:
+		board_tile_sprites.visible = show_sprites
+	refresh_board_cache()
+
+
 func refresh_board_cache() -> void:
 	if not board_cache_viewport:
 		return
@@ -944,6 +968,8 @@ func refresh_board_cache() -> void:
 	board_cache_viewport.msaa_3d = root_viewport.msaa_3d
 	board_cache_camera.global_transform = camera.global_transform
 	board_cache_camera.size = camera.size
+	if board_tile_sprites and board_tile_sprites.visible and board_tile_sprites.ready_to_use:
+		board_tile_sprites.refresh()
 	board_cache_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -1235,7 +1261,18 @@ func show_graphics() -> void:
 	show_panel("Графика", "")
 	var mode := "Спрайты" if use_panda_sprites else "3D"
 	add_button("Панды · " + mode, toggle_use_panda_sprites, UI.GREEN if use_panda_sprites else UI.PURPLE)
+	var board_mode := "Спрайты" if use_board_sprites else "3D"
+	add_button("Поле · " + board_mode, toggle_board_sprites, UI.GREEN if use_board_sprites else UI.PURPLE)
 	add_button("Назад", show_pause, UI.PURPLE)
+
+
+func toggle_board_sprites() -> void:
+	use_board_sprites = not use_board_sprites
+	if use_board_sprites and not board_tile_sprites:
+		bake_board_sprites()
+	else:
+		apply_board_sprite_mode()
+	show_graphics()
 
 
 func toggle_use_panda_sprites() -> void:
