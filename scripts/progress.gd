@@ -219,6 +219,16 @@ static func write(key: String, value: int) -> void:
 	save_config(cfg)
 
 
+static func panda_sprites_enabled() -> bool:
+	return bool(load_saved_config().get_value("progress", "panda_sprites", true))
+
+
+static func set_panda_sprites_enabled(enabled: bool) -> void:
+	var cfg := load_saved_config()
+	cfg.set_value("progress", "panda_sprites", enabled)
+	save_saved_config(cfg)
+
+
 static func save_config(cfg: ConfigFile) -> void:
 	if test_config == null:
 		save_saved_config(cfg)

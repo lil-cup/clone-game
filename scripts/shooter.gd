@@ -16,7 +16,7 @@ var linked: Array[Shooter] = []  # остальные пушки связки
 var hideable := false  # уровень разрешает ему прятать цвет, пока он не впереди
 var hidden := false  # цвет и заряды скрыты, пока стрелок не выйдет вперёд в колонке
 var body: MeshInstance3D
-var belt_sprite: Sprite3D
+var panda_sprite: Sprite3D
 var label: Label3D
 var ammo_outline := Color.WHITE
 signal geometry_changed
@@ -71,30 +71,32 @@ func setup(new_color: String, new_ammo: int, individual_shadow := true, individu
 	paint()
 
 
-func set_belt_sprite(atlas: BeltPandaAtlas) -> void:
+func set_panda_sprite(atlas: PandaSpriteAtlas) -> void:
 	if not atlas:
-		if belt_sprite:
-			belt_sprite.hide()
+		if panda_sprite:
+			panda_sprite.hide()
 			body.show()
 		return
-	if not belt_sprite:
-		belt_sprite = Sprite3D.new()
-		belt_sprite.position = BeltPandaAtlas.CENTER
-		belt_sprite.pixel_size = BeltPandaAtlas.WORLD_SIZE / BeltPandaAtlas.FRAME_SIZE
-		belt_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		belt_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		belt_sprite.region_enabled = true
-		belt_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		visual.add_child(belt_sprite)
-	var texture := atlas.get_texture()
-	if belt_sprite.texture != texture:
-		belt_sprite.texture = texture
-	var region := atlas.region_for(color, rotation.y)
-	if belt_sprite.region_rect != region:
-		belt_sprite.region_rect = region
-	if not belt_sprite.visible:
-		belt_sprite.show()
-		body.hide()
+	if not panda_sprite:
+		panda_sprite = Sprite3D.new()
+		panda_sprite.position = PandaSpriteAtlas.CENTER
+		panda_sprite.pixel_size = PandaSpriteAtlas.WORLD_SIZE / PandaSpriteAtlas.FRAME_SIZE
+		panda_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		panda_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		panda_sprite.region_enabled = true
+		panda_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		visual.add_child(panda_sprite)
+	panda_sprite.texture = atlas.get_texture()
+	update_panda_sprite(atlas)
+	panda_sprite.show()
+	body.hide()
+
+
+func update_panda_sprite(atlas: PandaSpriteAtlas) -> void:
+	var tint: Color = MYSTERY if hidden else Level.COLORS[color]
+	var region := atlas.region_for(tint, rotation.y + visual.rotation.y, visual.rotation.x)
+	if panda_sprite.region_rect != region:
+		panda_sprite.region_rect = region
 
 
 func make_label() -> void:

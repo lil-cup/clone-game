@@ -81,8 +81,8 @@ var backdrop_layer: CanvasLayer
 var board_cache_viewport: SubViewport
 var board_cache_camera: Camera3D
 var board_cache_image: TextureRect
-var belt_panda_atlas: BeltPandaAtlas
-var belt_panda_preview := false
+var panda_sprite_atlas: PandaSpriteAtlas
+var use_panda_sprites := true
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
@@ -166,6 +166,9 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
 	make_board_cache()
+	use_panda_sprites = Progress.panda_sprites_enabled()
+	if use_panda_sprites:
+		bake_panda_sprites()
 	make_shadow_batch()
 	ammo_batch = PandaAmmoBatch.new()
 	ammo_batch.setup(shooters.size())
@@ -386,8 +389,7 @@ func try_enter() -> void:
 		s.state = Shooter.State.ON_BELT
 		s.distance = 0.0
 		s.last_lane = Vector2i(-1, -1)
-		belt.append(s)
-		update_belt_panda(s))
+		belt.append(s))
 
 
 # Передний стрелок первой непустой колонки.
@@ -453,7 +455,6 @@ func move_on_belt(s: Shooter, delta: float) -> void:
 				return
 	s.position = conveyor.point(s.distance)
 	s.rotation.y = rotation_towards(conveyor.inward(s.distance))
-	update_belt_panda(s)
 
 
 # Возвращает true, если стрелок исчез с ленты.
@@ -521,7 +522,6 @@ func partner_parked(s: Shooter) -> bool:
 
 func finish_lap(s: Shooter) -> void:
 	belt.erase(s)
-	s.set_belt_sprite(null)
 	var i := slots.find(null)
 	if i == -1:
 		show_result(false)
@@ -649,6 +649,10 @@ func update_panda_visuals() -> void:
 		update_shadows()
 		update_links()
 	ammo_batch.update_labels(shooters)
+	if use_panda_sprites and panda_sprite_atlas and panda_sprite_atlas.ready_to_use:
+		for shooter: Shooter in shooters:
+			if shooter.visible:
+				shooter.update_panda_sprite(panda_sprite_atlas)
 
 
 # Мягкие пятна под всеми пушками рисуются одним MultiMesh.
@@ -1229,34 +1233,32 @@ func show_pause() -> void:
 
 func show_graphics() -> void:
 	show_panel("Графика", "")
-	var mode := "Спрайты" if belt_panda_preview else "3D"
-	add_button("Панды на ленте · " + mode, toggle_belt_panda_preview, UI.GREEN if belt_panda_preview else UI.PURPLE)
+	var mode := "Спрайты" if use_panda_sprites else "3D"
+	add_button("Панды · " + mode, toggle_use_panda_sprites, UI.GREEN if use_panda_sprites else UI.PURPLE)
 	add_button("Назад", show_pause, UI.PURPLE)
 
 
-func toggle_belt_panda_preview() -> void:
-	belt_panda_preview = not belt_panda_preview
-	if belt_panda_preview:
-		bake_belt_pandas()
+func toggle_use_panda_sprites() -> void:
+	use_panda_sprites = not use_panda_sprites
+	Progress.set_panda_sprites_enabled(use_panda_sprites)
+	if use_panda_sprites and not panda_sprite_atlas:
+		bake_panda_sprites()
 	else:
-		for shooter: Shooter in shooters:
-			shooter.set_belt_sprite(null)
+		apply_panda_sprite_mode()
 	show_graphics()
 
 
-func bake_belt_pandas() -> void:
-	if belt_panda_atlas:
-		return
-	belt_panda_atlas = BeltPandaAtlas.new()
-	add_child(belt_panda_atlas)
-	await belt_panda_atlas.bake(shooters, camera, $DirectionalLight3D, $WorldEnvironment.environment)
-	for shooter: Shooter in belt:
-		update_belt_panda(shooter)
+func bake_panda_sprites() -> void:
+	panda_sprite_atlas = PandaSpriteAtlas.new()
+	add_child(panda_sprite_atlas)
+	await panda_sprite_atlas.bake(shooters, camera, $DirectionalLight3D, $WorldEnvironment.environment)
+	apply_panda_sprite_mode()
 
 
-func update_belt_panda(shooter: Shooter) -> void:
-	if belt_panda_preview and belt_panda_atlas and belt_panda_atlas.ready_to_use:
-		shooter.set_belt_sprite(belt_panda_atlas)
+func apply_panda_sprite_mode() -> void:
+	var atlas := panda_sprite_atlas if use_panda_sprites and panda_sprite_atlas and panda_sprite_atlas.ready_to_use else null
+	for shooter: Shooter in shooters:
+		shooter.set_panda_sprite(atlas)
 
 
 func show_test_picker() -> void:

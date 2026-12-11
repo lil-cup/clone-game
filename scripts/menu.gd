@@ -922,10 +922,25 @@ func show_settings() -> void:
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
 	show_settings_card("Настройки", "", [
 		["Фоны", Color("5381ed"), show_wallpapers],
+		["Графика", UI.PURPLE, show_graphics],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
 	])
+
+
+func show_graphics() -> void:
+	var sprites := Progress.panda_sprites_enabled()
+	var mode := "Спрайты" if sprites else "3D"
+	show_settings_card("Графика", "", [
+		["Панды · " + mode, UI.GREEN if sprites else UI.PURPLE, set_panda_sprites.bind(not sprites)],
+		["Назад", UI.PURPLE, show_settings],
+	])
+
+
+func set_panda_sprites(enabled: bool) -> void:
+	Progress.set_panda_sprites_enabled(enabled)
+	show_graphics()
 
 
 func show_test_settings() -> void:
