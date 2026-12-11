@@ -58,8 +58,9 @@ var shooters: Array[Shooter] = []
 var shadow_transforms: Array[Transform3D] = []
 var links: Array[Dictionary] = []  # дуги между соседними пушками связки
 var materials := {}
-var bullet_mesh := SphereMesh.new()
-class ShotEffect extends MeshInstance3D:
+var bullet_batch: MultiMesh
+var fragment_batch: MultiMesh
+class ShotEffect extends RefCounted:
 	var age: float
 	var origin: Vector3
 	var target: Vector3
@@ -77,7 +78,6 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var mobile_render_width := WEB_3D_WIDTH
 var slow_frames_time := 0.0
-var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
@@ -106,11 +106,13 @@ func _ready() -> void:
 	blocks_remaining = level.blocks_left()
 	level.cache_lane_fronts()
 	time_left = Level.time_limit_for(level_index)
+	var bullet_mesh := SphereMesh.new()
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
 	bullet_mesh.radial_segments = 8 if mobile_web else 12
 	bullet_mesh.rings = 4 if mobile_web else 6
-	piece_mesh = RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1)
+	bullet_batch = make_effect_batch(bullet_mesh)
+	fragment_batch = make_effect_batch(RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1))
 	# Ограничиваем ширину 3D только на телефонах, на компьютере оставляем полное разрешение.
 	if mobile_web:
 		fit_3d_resolution()
@@ -539,25 +541,20 @@ func finish_lap(s: Shooter) -> void:
 
 
 func fire_projectile(s: Shooter, cell: Vector2i) -> void:
-	var bullet := take_effect(bullet_pool, bullet_mesh)
+	var bullet := take_effect(bullet_pool)
 	bullet.cell = cell
 	bullet.color = Level.COLORS[s.color]
 	bullet.origin = s.muzzle_position()
 	bullet.target = grid.cell_to_world(cell)
-	bullet.material_override = color_material(bullet.color.lightened(0.3))
-	bullet.position = bullet.origin
-	bullet.scale = Vector3.ONE
 	flying_bullets.append(bullet)
 
 
 func pop_effect(pos: Vector3, color: Color) -> void:
 	if mobile_web and flying_fragments.size() >= MOBILE_FRAGMENT_LIMIT:
 		return
-	var piece := take_effect(piece_pool, piece_mesh)
-	piece.material_override = color_material(color)
+	var piece := take_effect(piece_pool)
+	piece.color = color
 	piece.origin = pos
-	piece.position = pos
-	piece.scale = grid.scale
 	flying_fragments.append(piece)
 
 
@@ -568,10 +565,6 @@ func update_shot_effects(delta: float) -> void:
 		piece.age += delta
 		if piece.age >= FRAGMENT_TIME:
 			release_effect(flying_fragments, piece_pool, i)
-		else:
-			var progress := piece.age / FRAGMENT_TIME
-			piece.scale = grid.scale * (1.0 - progress)
-			piece.position.y = piece.origin.y + 1.5 * progress
 
 	var hit := false
 	for i in range(flying_bullets.size() - 1, -1, -1):
@@ -582,33 +575,66 @@ func update_shot_effects(delta: float) -> void:
 			pop_effect(bullet.target, bullet.color)
 			release_effect(flying_bullets, bullet_pool, i)
 			hit = true
-		else:
-			bullet.position = bullet.origin.lerp(bullet.target, bullet.age / BULLET_TIME)
 	if hit and hit_sound_cooldown == 0.0:
 		pop_sound.play()
 		hit_sound_cooldown = HIT_SOUND_INTERVAL
 
 
-# Объекты эффектов возвращаются в запас вместе с их состоянием анимации.
-func take_effect(pool: Array[ShotEffect], mesh: Mesh) -> ShotEffect:
-	var node: ShotEffect = pool.pop_back() if not pool.is_empty() else null
-	if not node:
-		node = ShotEffect.new()
-		node.mesh = mesh
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(node)
-	node.age = 0.0
-	node.show()
-	return node
+# Каждый тип эффекта рисуется одним MultiMesh, цвета задаются для экземпляров.
+func make_effect_batch(mesh: Mesh) -> MultiMesh:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = mesh
+	batch.instance_count = 8
+	batch.visible_instance_count = 0
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = batch
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	return batch
+
+
+func fit_effect_batch(batch: MultiMesh, count: int) -> void:
+	if count > batch.instance_count:
+		batch.instance_count = maxi(count, batch.instance_count * 2)
+	if count != batch.visible_instance_count:
+		batch.visible_instance_count = count
+
+
+func update_effect_batches() -> void:
+	fit_effect_batch(bullet_batch, flying_bullets.size())
+	for i in flying_bullets.size():
+		var bullet := flying_bullets[i]
+		var position_on_path := bullet.origin.lerp(bullet.target, bullet.age / BULLET_TIME)
+		bullet_batch.set_instance_transform(i, Transform3D(Basis.IDENTITY, position_on_path))
+		bullet_batch.set_instance_color(i, bullet.color.lightened(0.3))
+
+	fit_effect_batch(fragment_batch, flying_fragments.size())
+	for i in flying_fragments.size():
+		var piece := flying_fragments[i]
+		var progress := piece.age / FRAGMENT_TIME
+		var basis := Basis.from_scale(grid.scale * (1.0 - progress))
+		var origin := piece.origin + Vector3.UP * 1.5 * progress
+		fragment_batch.set_instance_transform(i, Transform3D(basis, origin))
+		fragment_batch.set_instance_color(i, piece.color)
+
+
+func take_effect(pool: Array[ShotEffect]) -> ShotEffect:
+	var effect: ShotEffect = pool.pop_back() if not pool.is_empty() else ShotEffect.new()
+	effect.age = 0.0
+	return effect
 
 
 func release_effect(active: Array[ShotEffect], pool: Array[ShotEffect], index: int) -> void:
-	var node := active[index]
+	var effect := active[index]
 	var last: ShotEffect = active.pop_back()
 	if index < active.size():
 		active[index] = last
-	node.hide()
-	pool.append(node)
+	pool.append(effect)
 
 
 func mark_geometry_dirty() -> void:
@@ -616,6 +642,7 @@ func mark_geometry_dirty() -> void:
 
 
 func update_panda_visuals() -> void:
+	update_effect_batches()
 	if geometry_dirty:
 		geometry_dirty = false
 		update_shadows()
@@ -866,7 +893,6 @@ func make_board_visuals() -> void:
 		add_child(slot)
 
 
-# Материалы кэшируются: выстрелов много, и создавать их каждый раз дорого (особенно в браузере).
 func color_material(color: Color) -> StandardMaterial3D:
 	if not materials.has(color):
 		var mat := StandardMaterial3D.new()
