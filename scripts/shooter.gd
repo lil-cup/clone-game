@@ -17,10 +17,13 @@ var hideable := false  # уровень разрешает ему прятать
 var hidden := false  # цвет и заряды скрыты, пока стрелок не выйдет вперёд в колонке
 var body: MeshInstance3D
 var label: Label3D
+var ammo_outline := Color.WHITE
+signal geometry_changed
 var visual: Node3D  # всё, что видно; прыгает отдельно от позиции стрелка
 
 const MYSTERY := Color("8a6cf0")  # цвет скрытого стрелка
 
+const AMMO_HEIGHT := 1.6
 const NUMBERS_FONT := preload("res://fonts/nunito_numbers.tres")
 
 # Общие на всех: материалы по цвету и мягкое пятно-тень под ногами
@@ -42,7 +45,7 @@ const MUZZLE := Vector3(0, 0.74, -0.92)
 const LEAN := 0.45
 
 
-func setup(new_color: String, new_ammo: int, individual_shadow := true) -> void:
+func setup(new_color: String, new_ammo: int, individual_shadow := true, individual_label := true) -> void:
 	color = new_color
 	ammo = new_ammo
 
@@ -62,6 +65,12 @@ func setup(new_color: String, new_ammo: int, individual_shadow := true) -> void:
 	body = model.find_children("*", "MeshInstance3D", true, false)[0]
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+	if individual_label or not (ammo >= 0 and ammo <= 99):
+		make_label()
+	paint()
+
+
+func make_label() -> void:
 	label = Label3D.new()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
@@ -69,10 +78,13 @@ func setup(new_color: String, new_ammo: int, individual_shadow := true) -> void:
 	label.font_size = 72
 	label.outline_size = 11
 	label.pixel_size = 0.012
-	# На макушке: камера наклонена, и метка повыше съезжала бы вверх с пушки.
-	label.position.y = 1.6
+	label.position.y = AMMO_HEIGHT
 	visual.add_child(label)
-	paint()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+		geometry_changed.emit()
 
 
 # Кончик ствола в мировых координатах (учитывает поворот и масштаб стрелка).
@@ -109,7 +121,8 @@ func wiggle() -> void:
 
 
 func update_label() -> void:
-	label.text = "?" if hidden else str(ammo)
+	if label:
+		label.text = "?" if hidden else str(ammo)
 
 
 # Скрыть или открыть цвет. Открытие — с прыжком, чтобы было заметно.
@@ -126,8 +139,9 @@ func paint() -> void:
 	var c: Color = MYSTERY if hidden else Level.COLORS[color]
 	body.material_override = material_for(c)
 	# Тонкая обводка тёмным оттенком цвета стрелка — мягче, чем чёрная.
-	var alpha := label.outline_modulate.a
-	label.outline_modulate = Color(c.darkened(0.55), alpha)
+	ammo_outline = Color(c.darkened(0.55), ammo_outline.a)
+	if label:
+		label.outline_modulate = ammo_outline
 	update_label()
 
 
@@ -165,5 +179,7 @@ static func shadow_blob() -> PlaneMesh:
 
 
 func set_dimmed(dimmed: bool) -> void:
-	label.modulate.a = 0.45 if dimmed else 1.0
-	label.outline_modulate.a = 0.45 if dimmed else 1.0
+	ammo_outline.a = 0.45 if dimmed else 1.0
+	if label:
+		label.modulate.a = ammo_outline.a
+		label.outline_modulate.a = ammo_outline.a

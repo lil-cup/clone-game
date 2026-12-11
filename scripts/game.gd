@@ -22,7 +22,7 @@ const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
 const MOBILE_FRAGMENT_LIMIT := 4
-const WEB_3D_WIDTH := 440.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
+const WEB_3D_WIDTH := 560.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
 
@@ -51,8 +51,10 @@ var speed_boost_active := false
 var motion_debt := 0.0
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_mesh: ArrayMesh
+var ammo_batch: PandaAmmoBatch
+var geometry_dirty := true
 var shadow_batch: MultiMesh
-var shadow_shooters: Array[Shooter] = []
+var shooters: Array[Shooter] = []
 var shadow_transforms: Array[Transform3D] = []
 var links: Array[Dictionary] = []  # дуги между соседними пушками связки
 var materials := {}
@@ -73,6 +75,8 @@ var flying_bullets: Array[ShotEffect] = []
 var flying_fragments: Array[ShotEffect] = []
 var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
+var mobile_render_width := WEB_3D_WIDTH
+var slow_frames_time := 0.0
 var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
@@ -131,8 +135,11 @@ func _ready() -> void:
 			var s := Shooter.new()
 			add_child(s)
 			s.scale = Vector3.ONE * BIG
-			s.setup(item.color, item.ammo, false)
-			shadow_shooters.append(s)
+			s.setup(item.color, item.ammo, false, false)
+			s.set_notify_local_transform(true)
+			s.geometry_changed.connect(mark_geometry_dirty)
+			s.visibility_changed.connect(mark_geometry_dirty)
+			shooters.append(s)
 			s.rotation.y = PI  # мордой к игроку
 			s.face_player(true, false)
 			s.hideable = item.hide
@@ -152,8 +159,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
 	make_shadow_batch()
-	update_shadows()
-	update_links()
+	ammo_batch = PandaAmmoBatch.new()
+	ammo_batch.setup(shooters.size())
+	add_child(ammo_batch)
+	update_panda_visuals()
 	update_belt_label()
 
 	if level_index == 0 and Progress.completed() == 0:
@@ -183,10 +192,11 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if mobile_web and not finished:
+		adjust_mobile_resolution(delta)
 	update_shot_effects(delta)
 	if finished:
-		update_links()
-		update_shadows()
+		update_panda_visuals()
 		return
 	if time_label and not board_cleared:
 		time_left = maxf(0.0, time_left - delta)
@@ -201,8 +211,7 @@ func _process(delta: float) -> void:
 	try_enter()
 	for s in belt.duplicate():
 		move_on_belt(s, delta)
-	update_links()
-	update_shadows()
+	update_panda_visuals()
 	update_belt_label()
 
 
@@ -230,7 +239,19 @@ func steady_delta(delta: float) -> float:
 # до экрана. Для мобильного браузера держим меньшую ширину 3D-буфера,
 # интерфейс и текст рисуются в полном разрешении.
 func fit_3d_resolution() -> void:
-	get_viewport().scaling_3d_scale = clampf(WEB_3D_WIDTH / maxf(get_window().size.x, 1.0), 0.3, 1.0)
+	get_viewport().scaling_3d_scale = clampf(mobile_render_width / maxf(get_window().size.x, 1.0), 0.3, 1.0)
+
+
+func adjust_mobile_resolution(delta: float) -> void:
+	# Единичное подвисание и возвращение из фона не меняют разрешение.
+	if delta > 0.024 and delta < 0.12:
+		slow_frames_time += delta
+	else:
+		slow_frames_time = maxf(0.0, slow_frames_time - delta * 2.0)
+	if slow_frames_time >= 0.8 and mobile_render_width > 480.0:
+		mobile_render_width = maxf(480.0, mobile_render_width - 80.0)
+		slow_frames_time = 0.0
+		fit_3d_resolution()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -483,7 +504,8 @@ func vanish(s: Shooter) -> void:
 	var t := create_tween()
 	t.tween_property(s, "scale", Vector3.ZERO, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	t.tween_callback(func():
-		shadow_shooters.erase(s)
+		shooters.erase(s)
+		mark_geometry_dirty()
 		s.queue_free())
 
 
@@ -589,13 +611,25 @@ func release_effect(active: Array[ShotEffect], pool: Array[ShotEffect], index: i
 	pool.append(node)
 
 
+func mark_geometry_dirty() -> void:
+	geometry_dirty = true
+
+
+func update_panda_visuals() -> void:
+	if geometry_dirty:
+		geometry_dirty = false
+		update_shadows()
+		update_links()
+	ammo_batch.update_labels(shooters)
+
+
 # Мягкие пятна под всеми пушками рисуются одним MultiMesh.
 func make_shadow_batch() -> void:
 	shadow_batch = MultiMesh.new()
 	shadow_batch.transform_format = MultiMesh.TRANSFORM_3D
 	shadow_batch.mesh = Shooter.shadow_blob()
-	shadow_batch.instance_count = shadow_shooters.size()
-	shadow_transforms.resize(shadow_shooters.size())
+	shadow_batch.instance_count = shooters.size()
+	shadow_transforms.resize(shooters.size())
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = shadow_batch
 	instance.material_override = Shooter.blob_material
@@ -605,7 +639,7 @@ func make_shadow_batch() -> void:
 
 func update_shadows() -> void:
 	var visible_count := 0
-	for shooter in shadow_shooters:
+	for shooter in shooters:
 		if not shooter.visible:
 			continue
 		var placement := shooter.transform.translated_local(Vector3(0, 0.03, 0))
