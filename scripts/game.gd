@@ -80,8 +80,6 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var mobile_render_width := WEB_3D_WIDTH
 var slow_frames_time := 0.0
-var default_msaa: Viewport.MSAA
-var entry_msaa: Viewport.MSAA
 var entry_3d_scale := 1.0
 var test_low_resolution := false
 var test_fragments := true
@@ -120,17 +118,13 @@ func _ready() -> void:
 	bullet_mesh.rings = 4 if mobile_web else 6
 	bullet_batch = make_effect_batch(bullet_mesh)
 	fragment_batch = make_effect_batch(RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1))
-	entry_msaa = get_viewport().msaa_3d
 	entry_3d_scale = get_viewport().scaling_3d_scale
-	default_msaa = entry_msaa
 	if mobile_web or Progress.test_config != null:
 		get_window().size_changed.connect(fit_3d_resolution)
+	# Мобильный 3D-буфер рисуется без MSAA, на ПК сглаживаем контуры.
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if mobile_web or OS.has_feature("mobile") else Viewport.MSAA_4X
 	if mobile_web:
 		fit_3d_resolution()
-	elif not OS.has_feature("mobile"):
-		# На ПК сглаживаем контуры сильнее, сохраняя разрешение и геометрию модели.
-		default_msaa = Viewport.MSAA_4X
-		get_viewport().msaa_3d = default_msaa
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
@@ -258,7 +252,6 @@ func fit_3d_resolution() -> void:
 func _exit_tree() -> void:
 	if Progress.test_config != null:
 		get_viewport().scaling_3d_scale = entry_3d_scale
-		get_viewport().msaa_3d = entry_msaa
 
 
 func adjust_mobile_resolution(delta: float) -> void:
@@ -1197,7 +1190,6 @@ func show_pause() -> void:
 func show_test_graphics() -> void:
 	show_panel("Графика", "")
 	add_graphics_toggle("Разрешение", "low_resolution", test_low_resolution, "ниже", "обычное")
-	add_graphics_toggle("Сглаживание", "msaa", get_viewport().msaa_3d != Viewport.MSAA_DISABLED)
 	add_graphics_toggle("Тени", "shadows", shadow_view.visible)
 	add_graphics_toggle("Осколки", "fragments", test_fragments)
 	result_buttons.add_child(UI.button("Сбросить", UI.ORANGE, reset_test_graphics, Vector2(380, 70), 28))
@@ -1230,11 +1222,6 @@ func apply_test_graphics() -> void:
 		return
 	test_low_resolution = config.get_value(TEST_GRAPHICS, "low_resolution", false)
 	fit_3d_resolution()
-	var msaa_enabled: bool = config.get_value(TEST_GRAPHICS, "msaa", default_msaa != Viewport.MSAA_DISABLED)
-	if msaa_enabled:
-		get_viewport().msaa_3d = default_msaa if default_msaa != Viewport.MSAA_DISABLED else Viewport.MSAA_2X
-	else:
-		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	shadow_view.visible = config.get_value(TEST_GRAPHICS, "shadows", true)
 	if shadow_view.visible:
 		update_shadows()
