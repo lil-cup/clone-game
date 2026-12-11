@@ -22,7 +22,7 @@ const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
 const MOBILE_FRAGMENT_LIMIT := 4
-const WEB_3D_WIDTH := 560.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
+const WEB_3D_WIDTH := 440.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
 
@@ -48,11 +48,8 @@ var reward_claimed := false
 var belt_speed := SPEED
 var speed_boost_available := false
 var speed_boost_active := false
-const BELT_TICK := 1.0 / 60.0
-const MAX_BELT_CATCHUP := 0.1
-var belt_accumulator := 0.0
-var belt_travel := 0.0
-var last_belt_step := 0.0
+var motion_debt := 0.0
+var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_mesh: ArrayMesh
 var shadow_batch: MultiMesh
 var shadow_shooters: Array[Shooter] = []
@@ -76,8 +73,6 @@ var flying_bullets: Array[ShotEffect] = []
 var flying_fragments: Array[ShotEffect] = []
 var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
-var mobile_render_width := WEB_3D_WIDTH
-var slow_frames_time := 0.0
 var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
@@ -188,8 +183,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if mobile_web and not finished:
-		adjust_mobile_resolution(delta)
 	update_shot_effects(delta)
 	if finished:
 		update_links()
@@ -201,39 +194,35 @@ func _process(delta: float) -> void:
 		if time_left == 0.0:
 			show_result(false, "Время вышло")
 			return
-	advance_belt(delta)
+	delta = steady_delta(delta)
+	belt_clock += delta
+	belt_speed = move_toward(belt_speed, target_belt_speed(), ACCELERATION * delta)
+	conveyor.scroll(belt_speed * delta)
+	try_enter()
+	for s in belt.duplicate():
+		move_on_belt(s, delta)
 	update_links()
 	update_shadows()
 	update_belt_label()
 
 
-# Стрельба и движение считаются с постоянным шагом. Рисуем промежуточную
-# позицию по расстоянию вдоль ленты, чтобы панды не срезали повороты.
-func advance_belt(delta: float) -> void:
-	belt_accumulator += minf(delta, MAX_BELT_CATCHUP)
-	while belt_accumulator >= BELT_TICK and not finished:
-		belt_accumulator -= BELT_TICK
-		belt_clock += BELT_TICK
-		belt_speed = move_toward(belt_speed, target_belt_speed(), ACCELERATION * BELT_TICK)
-		last_belt_step = belt_speed * BELT_TICK
-		belt_travel = fposmod(belt_travel + last_belt_step, conveyor.length)
-		try_enter()
-		for s in belt.duplicate():
-			move_on_belt(s, last_belt_step)
-			if finished:
-				break
-	if finished:
-		return
-	var alpha := belt_accumulator / BELT_TICK
-	conveyor.show_travel(belt_travel - last_belt_step * (1.0 - alpha))
-	for s in belt:
-		var step := fposmod(s.distance - s.previous_distance, conveyor.length)
-		pose_on_belt(s, s.previous_distance + step * alpha)
-
-
-func pose_on_belt(s: Shooter, distance: float) -> void:
-	s.position = conveyor.point(distance)
-	s.rotation.y = rotation_towards(conveyor.inward(distance))
+# У ленты и панд один сглаженный шаг. Редкая задержка почти не меняет
+# оценку частоты кадров, но серия медленных кадров постепенно её сдвигает.
+func steady_delta(delta: float) -> float:
+	if not mobile_web:
+		var hitch := delta > frame_time * 1.8
+		frame_time = lerpf(frame_time, minf(delta, 0.1), 0.05)
+		return delta if hitch else frame_time
+	if delta > 0.12:
+		motion_debt = 0.0
+		return frame_time
+	var cadence_sample := clampf(delta, frame_time * 0.75, frame_time * 1.25)
+	frame_time = lerpf(frame_time, cadence_sample, 0.05)
+	# Ограничиваем догоняющий шаг после задержки: на ×2 он особенно заметен.
+	var correction := clampf(motion_debt * 0.08, -frame_time * 0.06, frame_time * 0.06)
+	var movement := frame_time + correction
+	motion_debt = clampf(motion_debt + delta - movement, -frame_time * 2.0, frame_time * 2.0)
+	return movement
 
 
 # На айфоне (экран 1170 точек в ширину) 3D в 75% разрешения видеокарта не успевала
@@ -241,19 +230,7 @@ func pose_on_belt(s: Shooter, distance: float) -> void:
 # до экрана. Для мобильного браузера держим меньшую ширину 3D-буфера,
 # интерфейс и текст рисуются в полном разрешении.
 func fit_3d_resolution() -> void:
-	get_viewport().scaling_3d_scale = clampf(mobile_render_width / maxf(get_window().size.x, 1.0), 0.3, 1.0)
-
-
-func adjust_mobile_resolution(delta: float) -> void:
-	# Единичное подвисание и возвращение из фона не меняют разрешение.
-	if delta > 0.024 and delta < 0.12:
-		slow_frames_time += delta
-	else:
-		slow_frames_time = maxf(0.0, slow_frames_time - delta * 2.0)
-	if slow_frames_time >= 0.8 and mobile_render_width > 480.0:
-		mobile_render_width = maxf(480.0, mobile_render_width - 80.0)
-		slow_frames_time = 0.0
-		fit_3d_resolution()
+	get_viewport().scaling_3d_scale = clampf(WEB_3D_WIDTH / maxf(get_window().size.x, 1.0), 0.3, 1.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -389,7 +366,6 @@ func try_enter() -> void:
 		entering.erase(s)
 		s.state = Shooter.State.ON_BELT
 		s.distance = 0.0
-		s.previous_distance = 0.0
 		s.last_lane = Vector2i(-1, -1)
 		belt.append(s))
 
@@ -432,12 +408,12 @@ func on_belt_count() -> int:
 
 # ---------- Лента и стрельба ----------
 
-func move_on_belt(s: Shooter, left: float) -> void:
+func move_on_belt(s: Shooter, delta: float) -> void:
 	# Мог исчезнуть в этом же кадре вместе с напарником.
 	if s.state != Shooter.State.ON_BELT:
 		return
-	s.previous_distance = s.distance
-	# Проверяем полосы короткими отрезками, в том числе при ускорении.
+	# Двигаемся маленькими шагами, чтобы не пропустить полосу при подлагивании.
+	var left := belt_speed * delta
 	while left > 0.0:
 		var step := minf(left, 0.5)
 		left -= step
@@ -455,6 +431,8 @@ func move_on_belt(s: Shooter, left: float) -> void:
 			s.last_lane = lane
 			if lane.x >= 0 and shoot(s, lane):
 				return
+	s.position = conveyor.point(s.distance)
+	s.rotation.y = rotation_towards(conveyor.inward(s.distance))
 
 
 # Возвращает true, если стрелок исчез с ленты.
@@ -469,7 +447,6 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 	blocks_remaining -= 1
 	s.ammo -= 1
 	s.update_label()
-	pose_on_belt(s, s.distance)
 	fire_projectile(s, cell)
 
 	if blocks_remaining == 0:

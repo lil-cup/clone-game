@@ -84,10 +84,6 @@ func scroll(distance: float) -> void:
 	chevron_material.set_shader_parameter("scroll_offset", scroll_offset)
 
 
-func show_travel(distance: float) -> void:
-	chevron_material.set_shader_parameter("scroll_offset", fposmod(distance * CHEVRON_SPEED, length))
-
-
 # Плоская «галочка» острием вдоль оси X: два крыла, расходящихся назад.
 # Крылья — полоски со скруглёнными концами.
 func make_chevron_mesh() -> ArrayMesh:

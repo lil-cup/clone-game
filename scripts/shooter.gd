@@ -6,7 +6,6 @@ enum State { IN_COLUMN, WAITING, MOVING, ON_BELT, IN_SLOT }
 var color := ""
 var ammo := 0
 var state := State.IN_COLUMN
-var previous_distance := 0.0
 var distance := 0.0           # сколько проехал по ленте за этот круг
 var last_lane := Vector2i(-1, -1)
 var column := -1
