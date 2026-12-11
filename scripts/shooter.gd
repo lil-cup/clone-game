@@ -36,6 +36,7 @@ static var blob_material: StandardMaterial3D
 # пятна у глаз серые, глаза и нос чёрные. Материал умножает их на цвет пушки, поэтому
 # панда однотонная, а один материал на цвет годится для всех панд этого цвета.
 const MODEL := preload("res://models/panda.glb")
+const MOBILE_MODEL := preload("res://models/panda_mobile.glb")
 
 # Откуда вылетают снаряды (мордочка), в координатах пушки. Морда смотрит в −Z.
 const MUZZLE := Vector3(0, 0.74, -0.92)
@@ -60,7 +61,8 @@ func setup(new_color: String, new_ammo: int, individual_shadow := true, individu
 	visual = Node3D.new()
 	add_child(visual)
 
-	var model := MODEL.instantiate()
+	var mobile_web := OS.has_feature("web_ios") or OS.has_feature("web_android")
+	var model := (MOBILE_MODEL if mobile_web else MODEL).instantiate()
 	visual.add_child(model)
 	body = model.find_children("*", "MeshInstance3D", true, false)[0]
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
