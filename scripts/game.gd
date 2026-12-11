@@ -22,6 +22,8 @@ const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
 const MOBILE_FRAGMENT_LIMIT := 4
+const TEST_LOW_3D_WIDTH := 440.0
+const TEST_GRAPHICS := "graphics_test"
 const WEB_3D_WIDTH := 560.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
@@ -52,6 +54,7 @@ var frame_time := 1.0 / 60.0  # сглаженное время кадра дл�
 var link_mesh: ArrayMesh
 var ammo_batch: PandaAmmoBatch
 var geometry_dirty := true
+var shadow_view: MultiMeshInstance3D
 var shadow_batch: MultiMesh
 var shooters: Array[Shooter] = []
 var shadow_transforms: Array[Transform3D] = []
@@ -77,6 +80,11 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var mobile_render_width := WEB_3D_WIDTH
 var slow_frames_time := 0.0
+var default_msaa: Viewport.MSAA
+var entry_msaa: Viewport.MSAA
+var entry_3d_scale := 1.0
+var test_low_resolution := false
+var test_fragments := true
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
@@ -112,13 +120,17 @@ func _ready() -> void:
 	bullet_mesh.rings = 4 if mobile_web else 6
 	bullet_batch = make_effect_batch(bullet_mesh)
 	fragment_batch = make_effect_batch(RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1))
-	# Ограничиваем ширину 3D только на телефонах, на компьютере оставляем полное разрешение.
+	entry_msaa = get_viewport().msaa_3d
+	entry_3d_scale = get_viewport().scaling_3d_scale
+	default_msaa = entry_msaa
+	if mobile_web or Progress.test_config != null:
+		get_window().size_changed.connect(fit_3d_resolution)
 	if mobile_web:
 		fit_3d_resolution()
-		get_window().size_changed.connect(fit_3d_resolution)
 	elif not OS.has_feature("mobile"):
 		# На ПК сглаживаем контуры сильнее, сохраняя разрешение и геометрию модели.
-		get_viewport().msaa_3d = Viewport.MSAA_4X
+		default_msaa = Viewport.MSAA_4X
+		get_viewport().msaa_3d = default_msaa
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
@@ -160,6 +172,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
 	make_shadow_batch()
+	apply_test_graphics()
 	ammo_batch = PandaAmmoBatch.new()
 	ammo_batch.setup(shooters.size())
 	add_child(ammo_batch)
@@ -193,7 +206,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if mobile_web and not finished:
+	if mobile_web and not finished and Progress.test_config == null:
 		adjust_mobile_resolution(delta)
 	update_shot_effects(delta)
 	if finished:
@@ -235,7 +248,17 @@ func steady_delta(delta: float) -> float:
 # до экрана. Для мобильного браузера держим меньшую ширину 3D-буфера,
 # интерфейс и текст рисуются в полном разрешении.
 func fit_3d_resolution() -> void:
-	get_viewport().scaling_3d_scale = clampf(mobile_render_width / maxf(get_window().size.x, 1.0), 0.3, 1.0)
+	if not mobile_web and not test_low_resolution:
+		get_viewport().scaling_3d_scale = entry_3d_scale
+		return
+	var target_width := TEST_LOW_3D_WIDTH if test_low_resolution else mobile_render_width
+	get_viewport().scaling_3d_scale = clampf(target_width / maxf(get_window().size.x, 1.0), 0.3, 1.0)
+
+
+func _exit_tree() -> void:
+	if Progress.test_config != null:
+		get_viewport().scaling_3d_scale = entry_3d_scale
+		get_viewport().msaa_3d = entry_msaa
 
 
 func adjust_mobile_resolution(delta: float) -> void:
@@ -544,7 +567,7 @@ func fire_projectile(s: Shooter, cell: Vector2i) -> void:
 
 
 func pop_effect(pos: Vector3, color: Color) -> void:
-	if mobile_web and flying_fragments.size() >= MOBILE_FRAGMENT_LIMIT:
+	if not test_fragments or (mobile_web and flying_fragments.size() >= MOBILE_FRAGMENT_LIMIT):
 		return
 	var piece := take_effect(piece_pool)
 	piece.color = color
@@ -639,7 +662,8 @@ func update_panda_visuals() -> void:
 	update_effect_batches()
 	if geometry_dirty:
 		geometry_dirty = false
-		update_shadows()
+		if shadow_view.visible:
+			update_shadows()
 		update_links()
 	ammo_batch.update_labels(shooters)
 
@@ -651,11 +675,11 @@ func make_shadow_batch() -> void:
 	shadow_batch.mesh = Shooter.shadow_blob()
 	shadow_batch.instance_count = shooters.size()
 	shadow_transforms.resize(shooters.size())
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = shadow_batch
-	instance.material_override = Shooter.blob_material
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
+	shadow_view = MultiMeshInstance3D.new()
+	shadow_view.multimesh = shadow_batch
+	shadow_view.material_override = Shooter.blob_material
+	shadow_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shadow_view)
 
 
 func update_shadows() -> void:
@@ -1164,9 +1188,61 @@ func show_pause() -> void:
 	add_button("Продолжить", resume, UI.GREEN)
 	if Progress.test_config != null:
 		add_button("Сменить уровень", show_test_picker, UI.PURPLE)
+		add_button("Графика", show_test_graphics, UI.PURPLE)
 	add_button("Заново", leave.bind("Заново", retry), UI.ORANGE)
 	add_button("В меню", leave.bind("Выход", go_to_menu), UI.PURPLE)
 
+
+
+func show_test_graphics() -> void:
+	show_panel("Графика", "")
+	add_graphics_toggle("Разрешение", "low_resolution", test_low_resolution, "ниже", "обычное")
+	add_graphics_toggle("Сглаживание", "msaa", get_viewport().msaa_3d != Viewport.MSAA_DISABLED)
+	add_graphics_toggle("Тени", "shadows", shadow_view.visible)
+	add_graphics_toggle("Осколки", "fragments", test_fragments)
+	result_buttons.add_child(UI.button("Сбросить", UI.ORANGE, reset_test_graphics, Vector2(380, 70), 28))
+	result_buttons.add_child(UI.button("Назад", UI.PURPLE, show_pause, Vector2(380, 70), 28))
+
+
+func add_graphics_toggle(title: String, key: String, value: bool, on := "вкл", off := "выкл") -> void:
+	var button := UI.button("", UI.PURPLE, Callable(), Vector2(380, 70), 28)
+	button.text = "%s · %s" % [title, on if value else off]
+	button.set_meta("enabled", value)
+	button.pressed.connect(func():
+		var enabled := not bool(button.get_meta("enabled"))
+		button.set_meta("enabled", enabled)
+		Progress.test_config.set_value(TEST_GRAPHICS, key, enabled)
+		apply_test_graphics()
+		button.text = "%s · %s" % [title, on if enabled else off])
+	result_buttons.add_child(button)
+
+
+func reset_test_graphics() -> void:
+	if Progress.test_config.has_section(TEST_GRAPHICS):
+		Progress.test_config.erase_section(TEST_GRAPHICS)
+	apply_test_graphics()
+	show_test_graphics()
+
+
+func apply_test_graphics() -> void:
+	var config := Progress.test_config
+	if config == null:
+		return
+	test_low_resolution = config.get_value(TEST_GRAPHICS, "low_resolution", false)
+	fit_3d_resolution()
+	var msaa_enabled: bool = config.get_value(TEST_GRAPHICS, "msaa", default_msaa != Viewport.MSAA_DISABLED)
+	if msaa_enabled:
+		get_viewport().msaa_3d = default_msaa if default_msaa != Viewport.MSAA_DISABLED else Viewport.MSAA_2X
+	else:
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	shadow_view.visible = config.get_value(TEST_GRAPHICS, "shadows", true)
+	if shadow_view.visible:
+		update_shadows()
+	test_fragments = config.get_value(TEST_GRAPHICS, "fragments", true)
+	if not test_fragments:
+		piece_pool.append_array(flying_fragments)
+		flying_fragments.clear()
+		fragment_batch.visible_instance_count = 0
 
 
 func show_test_picker() -> void:
