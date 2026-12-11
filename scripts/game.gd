@@ -129,11 +129,9 @@ func _ready() -> void:
 			member.linked.assign(group.filter(func(other): return other != member))
 		for i in range(1, group.size()):
 			link(group[i - 1], group[i])
-	layout_columns(false)
-	update_links()
-
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
+	update_links()
 	update_belt_label()
 
 	if level_index == 0 and Progress.completed() == 0:
@@ -664,17 +662,21 @@ func column_position(c: int, tier: int) -> Vector3:
 
 
 func layout_columns(animated: bool) -> void:
+	var visible_bottom := get_viewport().get_visible_rect().end.y
+	if booster_bar:
+		visible_bottom = booster_bar.get_global_rect().position.y - 8.0
 	for c in columns.size():
 		for tier in columns[c].size():
 			var s: Shooter = columns[c][tier]
-			s.visible = level_index < Level.MOSAIC_FROM or tier < 3
+			var target := column_position(c, tier)
+			var footprint := to_global(target + Vector3(0, 0, 1.8))
+			s.visible = camera.unproject_position(footprint).y <= visible_bottom
 			if not s.visible:
-				s.position = column_position(c, tier)
+				s.position = target
 				continue
 			s.set_dimmed(tier > 0)
 			# Связанных не прячем: игрок должен видеть, кого тянет за собой пара.
 			s.set_hidden(s.hideable and tier > 0 and s.linked.is_empty(), animated)
-			var target := column_position(c, tier)
 			if animated and not s.position.is_equal_approx(target):
 				move(s, target)
 			else:
@@ -779,6 +781,7 @@ func fit_camera() -> void:
 	var center := Vector3(0, 0, top + visible_depth / 2.0)
 	camera.position = center + camera.basis.z * 60.0
 	place_belt_badge()
+	layout_columns(false)
 
 
 # Значок счётчика — над слотами, по центру, в масштабе поля.
