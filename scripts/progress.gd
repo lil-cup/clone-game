@@ -219,9 +219,28 @@ static func write(key: String, value: int) -> void:
 	save_config(cfg)
 
 
+enum GraphicsQuality { HIGH, MEDIUM, LOW }
+const GRAPHICS_NAMES := ["Высокое", "Среднее", "Низкое"]
+
+
+static func graphics_quality() -> GraphicsQuality:
+	var cfg := load_saved_config()
+	return clampi(int(cfg.get_value("progress", "graphics_quality", GraphicsQuality.HIGH)),
+		GraphicsQuality.HIGH, GraphicsQuality.LOW) as GraphicsQuality
+
+
+static func set_graphics_quality(quality: GraphicsQuality) -> void:
+	var cfg := load_saved_config()
+	cfg.set_value("progress", "graphics_quality", quality)
+	save_saved_config(cfg)
+
+
 static func save_config(cfg: ConfigFile) -> void:
-	if test_config != null:
-		return
+	if test_config == null:
+		save_saved_config(cfg)
+
+
+static func save_saved_config(cfg: ConfigFile) -> void:
 	if OS.has_feature("web"):
 		var revision := int(cfg.get_value("save", REVISION_KEY, 0))
 		cfg.set_value("save", REVISION_KEY, revision + 1)
@@ -231,8 +250,10 @@ static func save_config(cfg: ConfigFile) -> void:
 
 
 static func load_config() -> ConfigFile:
-	if test_config != null:
-		return test_config
+	return test_config if test_config != null else load_saved_config()
+
+
+static func load_saved_config() -> ConfigFile:
 	var disk := ConfigFile.new()
 	if disk.load(PATH) != OK:
 		disk.clear()

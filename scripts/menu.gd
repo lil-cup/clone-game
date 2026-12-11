@@ -922,10 +922,26 @@ func show_settings() -> void:
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
 	show_settings_card("Настройки", "", [
 		["Фоны", Color("5381ed"), show_wallpapers],
+		["Графика", UI.PURPLE, show_graphics],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
 	])
+
+
+func show_graphics() -> void:
+	var quality := Progress.graphics_quality()
+	var actions := []
+	for i in Progress.GRAPHICS_NAMES.size():
+		var color := UI.GREEN if quality == i else UI.PURPLE
+		actions.append([Progress.GRAPHICS_NAMES[i], color, set_graphics_quality.bind(i)])
+	actions.append(["Назад", UI.PURPLE, show_settings])
+	show_settings_card("Графика", "Разрешение 3D", actions)
+
+
+func set_graphics_quality(quality: Progress.GraphicsQuality) -> void:
+	Progress.set_graphics_quality(quality)
+	show_graphics()
 
 
 func show_test_settings() -> void:
