@@ -75,6 +75,9 @@ func bake(source: Board, view: Camera3D, sun: DirectionalLight3D, environment: E
 		cube.mesh = mesh
 		var material := board.block_material(tint)
 		material.vertex_color_use_as_albedo = false
+		# При уменьшении спрайта яркий блик сливается в пятно. Смягчаем его при запекании.
+		material.roughness = 0.42
+		material.metallic_specular = 0.27
 		cube.material_override = material
 		var x := tile.x - float(ATLAS_COLUMNS - 1) * 0.5
 		var y := float(rows - 1) * 0.5 - tile.y
