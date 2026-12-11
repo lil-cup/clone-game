@@ -210,19 +210,18 @@ func _process(delta: float) -> void:
 	update_belt_label()
 
 
-# В браузере кадры выводятся ровно, но delta между ними скачет (12, 21, 16 мс…): время
-# меряется не по моменту показа кадра. Пушки на быстрой ленте проезжали то больше, то меньше
-# и дёргались при нормальном FPS. Берём среднее время кадра, а настоящий delta — только
-# при явном подвисании, чтобы лента не отставала от часов.
+# У ленты и панд один сглаженный шаг. Редкая задержка почти не меняет
+# оценку частоты кадров, но серия медленных кадров постепенно её сдвигает.
 func steady_delta(delta: float) -> float:
-	var hitch := delta > frame_time * 1.8
-	frame_time = lerpf(frame_time, minf(delta, 0.1), 0.05)
 	if not mobile_web:
+		var hitch := delta > frame_time * 1.8
+		frame_time = lerpf(frame_time, minf(delta, 0.1), 0.05)
 		return delta if hitch else frame_time
-	# Распределяем отставание по нескольким кадрам, чтобы панды не рыскали рывками.
 	if delta > 0.12:
 		motion_debt = 0.0
 		return frame_time
+	var cadence_sample := clampf(delta, frame_time * 0.75, frame_time * 1.25)
+	frame_time = lerpf(frame_time, cadence_sample, 0.05)
 	# Ограничиваем догоняющий шаг после задержки: на ×2 он особенно заметен.
 	var correction := clampf(motion_debt * 0.08, -frame_time * 0.06, frame_time * 0.06)
 	var movement := frame_time + correction
