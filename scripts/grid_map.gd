@@ -1,16 +1,14 @@
 class_name Board
 extends Node3D
 
-# Поле из блоков. Все блоки одного цвета — один MultiMesh: рисуются одним вызовом,
-# а сбитый блок просто сжимается в ноль. Раньше поле было GridMap, и он при каждом
-# удалении пересобирал меш целого куска поля — когда стреляли несколько пушек сразу,
-# игра подлагивала (особенно в браузере).
+# Каждый цвет рисуется одним MultiMesh. Живые блоки занимают начало его буфера,
+# поэтому после попадания скрытый куб больше не отправляется на отрисовку.
 
 const BLOCK_SIZE := Vector3(0.9, 0.6, 0.9)
 const BLOCK_RADIUS := 0.14
 
 var level: Level
-var blocks := {}  # клетка -> [MultiMesh, номер блока в нём]
+var blocks := {}  # клетка -> [MultiMesh, активные клетки цвета, номер блока]
 
 
 # field — сторона поля в мире: она постоянная, а блоки масштабируются, чтобы влезть в неё.
@@ -42,7 +40,7 @@ func build_level(new_level: Level, field: float) -> void:
 		multimesh.instance_count = cells.size()
 		for i in cells.size():
 			multimesh.set_instance_transform(i, Transform3D(Basis(), cell_center(cells[i])))
-			blocks[cells[i]] = [multimesh, i]
+			blocks[cells[i]] = [multimesh, cells, i]
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = multimesh
 		instance.material_override = block_material(Level.COLORS[color])
@@ -64,7 +62,14 @@ func remove_block(cell: Vector2i) -> void:
 	var entry: Array = blocks[cell]
 	blocks.erase(cell)
 	var multimesh: MultiMesh = entry[0]
-	multimesh.set_instance_transform(entry[1], Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
+	var cells: Array = entry[1]
+	var index: int = entry[2]
+	var last: Vector2i = cells.pop_back()
+	if index < cells.size():
+		cells[index] = last
+		blocks[last][2] = index
+		multimesh.set_instance_transform(index, Transform3D(Basis(), cell_center(last)))
+	multimesh.visible_instance_count = cells.size()
 
 
 func cell_to_world(cell: Vector2i) -> Vector3:

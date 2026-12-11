@@ -21,6 +21,7 @@ const SLOT_COLOR := Color("2a2942")
 const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
+const MOBILE_FRAGMENT_LIMIT := 4
 const WEB_3D_WIDTH := 640.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
@@ -53,8 +54,22 @@ var link_sphere: SphereMesh
 var links: Array[Dictionary] = []  # дуги между соседними пушками связки
 var materials := {}
 var bullet_mesh := SphereMesh.new()
-var bullet_pool: Array[MeshInstance3D] = []
-var piece_pool: Array[MeshInstance3D] = []
+class ShotEffect extends MeshInstance3D:
+	var age: float
+	var origin: Vector3
+	var target: Vector3
+	var cell: Vector2i
+	var color: Color
+
+const BULLET_TIME := 0.12
+const FRAGMENT_TIME := 0.25
+const HIT_SOUND_INTERVAL := 0.045
+var bullet_pool: Array[ShotEffect] = []
+var piece_pool: Array[ShotEffect] = []
+var flying_bullets: Array[ShotEffect] = []
+var flying_fragments: Array[ShotEffect] = []
+var hit_sound_cooldown := 0.0
+var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
@@ -82,14 +97,15 @@ func _ready() -> void:
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	level = Level.load_map(level_index)
 	blocks_remaining = level.blocks_left()
+	level.cache_lane_fronts()
 	time_left = Level.time_limit_for(level_index)
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
-	bullet_mesh.radial_segments = 12
-	bullet_mesh.rings = 6
+	bullet_mesh.radial_segments = 8 if mobile_web else 12
+	bullet_mesh.rings = 4 if mobile_web else 6
 	piece_mesh = RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1)
 	# Ограничиваем ширину 3D только на телефонах, на компьютере оставляем полное разрешение.
-	if OS.has_feature("web_android") or OS.has_feature("web_ios"):
+	if mobile_web:
 		fit_3d_resolution()
 		get_window().size_changed.connect(fit_3d_resolution)
 	elif not OS.has_feature("mobile"):
@@ -161,6 +177,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	update_shot_effects(delta)
 	update_links()
 	if finished:
 		return
@@ -360,7 +377,9 @@ func endgame() -> bool:
 
 # Обновляется и в _process, и отдельно: на паузе (подарок, обучение) _process стоит.
 func update_belt_label() -> void:
-	belt_label.text = "%d/%d" % [on_belt_count(), belt_limit]
+	var value := "%d/%d" % [on_belt_count(), belt_limit]
+	if belt_label.text != value:
+		belt_label.text = value
 
 
 func on_belt_count() -> int:
@@ -476,49 +495,75 @@ func finish_lap(s: Shooter) -> void:
 
 
 func fire_projectile(s: Shooter, cell: Vector2i) -> void:
-	var target: Vector3 = grid.cell_to_world(cell)
-	var bullet := take_from(bullet_pool, bullet_mesh)
-	bullet.material_override = color_material(Level.COLORS[s.color].lightened(0.3))
-	bullet.position = s.muzzle_position()
+	var bullet := take_effect(bullet_pool, bullet_mesh)
+	bullet.cell = cell
+	bullet.color = Level.COLORS[s.color]
+	bullet.origin = s.muzzle_position()
+	bullet.target = grid.cell_to_world(cell)
+	bullet.material_override = color_material(bullet.color.lightened(0.3))
+	bullet.position = bullet.origin
 	bullet.scale = Vector3.ONE
-
-	var color: Color = Level.COLORS[s.color]
-	var t := create_tween()
-	t.tween_property(bullet, "position", target, 0.12)
-	t.tween_callback(func():
-		give_back(bullet_pool, bullet)
-		grid.remove_block(cell)
-		pop_sound.play()
-		pop_effect(target, color))
+	flying_bullets.append(bullet)
 
 
 func pop_effect(pos: Vector3, color: Color) -> void:
-	var piece := take_from(piece_pool, piece_mesh)
+	if mobile_web and flying_fragments.size() >= MOBILE_FRAGMENT_LIMIT:
+		return
+	var piece := take_effect(piece_pool, piece_mesh)
 	piece.material_override = color_material(color)
+	piece.origin = pos
 	piece.position = pos
 	piece.scale = grid.scale
-	var t := create_tween().set_parallel()
-	t.tween_property(piece, "scale", Vector3.ZERO, 0.25)
-	t.tween_property(piece, "position:y", pos.y + 1.5, 0.25)
-	t.chain().tween_callback(give_back.bind(piece_pool, piece))
+	flying_fragments.append(piece)
 
 
-# Снаряды и кусочки сбитых блоков берутся из запаса и возвращаются в него, а не создаются
-# на каждый выстрел: в браузере на телефоне создание узлов дорогое, и при частой стрельбе
-# движение пушек подлагивало.
-func take_from(pool: Array[MeshInstance3D], mesh: Mesh) -> MeshInstance3D:
-	var node: MeshInstance3D = pool.pop_back() if not pool.is_empty() else null
+func update_shot_effects(delta: float) -> void:
+	hit_sound_cooldown = maxf(0.0, hit_sound_cooldown - delta)
+	for i in range(flying_fragments.size() - 1, -1, -1):
+		var piece := flying_fragments[i]
+		piece.age += delta
+		if piece.age >= FRAGMENT_TIME:
+			release_effect(flying_fragments, piece_pool, i)
+		else:
+			var progress := piece.age / FRAGMENT_TIME
+			piece.scale = grid.scale * (1.0 - progress)
+			piece.position.y = piece.origin.y + 1.5 * progress
+
+	var hit := false
+	for i in range(flying_bullets.size() - 1, -1, -1):
+		var bullet := flying_bullets[i]
+		bullet.age += delta
+		if bullet.age >= BULLET_TIME:
+			grid.remove_block(bullet.cell)
+			pop_effect(bullet.target, bullet.color)
+			release_effect(flying_bullets, bullet_pool, i)
+			hit = true
+		else:
+			bullet.position = bullet.origin.lerp(bullet.target, bullet.age / BULLET_TIME)
+	if hit and hit_sound_cooldown == 0.0:
+		pop_sound.play()
+		hit_sound_cooldown = HIT_SOUND_INTERVAL
+
+
+# Объекты эффектов возвращаются в запас вместе с их состоянием анимации.
+func take_effect(pool: Array[ShotEffect], mesh: Mesh) -> ShotEffect:
+	var node: ShotEffect = pool.pop_back() if not pool.is_empty() else null
 	if not node:
-		node = MeshInstance3D.new()
+		node = ShotEffect.new()
 		node.mesh = mesh
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
-	node.visible = true
+	node.age = 0.0
+	node.show()
 	return node
 
 
-func give_back(pool: Array[MeshInstance3D], node: MeshInstance3D) -> void:
-	node.visible = false
+func release_effect(active: Array[ShotEffect], pool: Array[ShotEffect], index: int) -> void:
+	var node := active[index]
+	var last: ShotEffect = active.pop_back()
+	if index < active.size():
+		active[index] = last
+	node.hide()
 	pool.append(node)
 
 
@@ -974,7 +1019,10 @@ func show_panel(title: String, text: String) -> void:
 
 func update_time_label() -> void:
 	var seconds := ceili(time_left)
-	time_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
+	var value := "%d:%02d" % [seconds / 60, seconds % 60]
+	if time_label.text == value:
+		return
+	time_label.text = value
 	time_label.modulate = Color("ff665d") if seconds <= 15 else Color.WHITE
 
 

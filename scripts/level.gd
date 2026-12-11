@@ -79,6 +79,7 @@ const DIFFICULTIES := [
 
 var index := 0
 var size := 0
+var lane_fronts: Array[Vector2i] = []
 var cells: Array[String] = []  # "" = пусто, иначе буква цвета
 var name := ""
 var difficulty := 0
@@ -167,6 +168,35 @@ func get_cell(col: int, row: int) -> String:
 
 func remove(cell: Vector2i) -> void:
 	cells[cell.y * size + cell.x] = ""
+	if lane_fronts.is_empty():
+		return
+	refresh_lane(0, cell.x, cell, Vector2i.UP)
+	refresh_lane(1, size - 1 - cell.y, cell, Vector2i.LEFT)
+	refresh_lane(2, size - 1 - cell.x, cell, Vector2i.DOWN)
+	refresh_lane(3, cell.y, cell, Vector2i.RIGHT)
+
+
+# Симулятор раскладок использует исходный поиск; кэш включается для игрового поля.
+func cache_lane_fronts() -> void:
+	lane_fronts.clear()
+	var fronts: Array[Vector2i] = []
+	for side in 4:
+		for lane in size:
+			fronts.append(first_block(side, lane))
+	lane_fronts = fronts
+
+
+func refresh_lane(side: int, lane: int, removed: Vector2i, direction: Vector2i) -> void:
+	var index := side * size + lane
+	if lane_fronts[index] != removed:
+		return
+	var candidate := removed + direction
+	while candidate.x >= 0 and candidate.x < size and candidate.y >= 0 and candidate.y < size:
+		if get_cell(candidate.x, candidate.y) != "":
+			lane_fronts[index] = candidate
+			return
+		candidate += direction
+	lane_fronts[index] = Vector2i(-1, -1)
 
 
 func blocks_left() -> int:
@@ -176,6 +206,8 @@ func blocks_left() -> int:
 # Первый блок, в который попадёт выстрел с дорожки.
 # side: 0 низ, 1 право, 2 верх, 3 лево (по ходу ленты), lane: номер полосы на этой стороне.
 func first_block(side: int, lane: int) -> Vector2i:
+	if not lane_fronts.is_empty():
+		return lane_fronts[side * size + lane]
 	var cell: Vector2i
 	var dir: Vector2i
 	match side:
