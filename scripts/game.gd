@@ -78,6 +78,12 @@ var flying_fragments: Array[ShotEffect] = []
 var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var entry_3d_scale := 1.0
+var board_plate: MeshInstance3D
+var backdrop_layer: CanvasLayer
+var board_cache_viewport: SubViewport
+var board_cache_camera: Camera3D
+var board_cache_image: TextureRect
+var board_cache_active := false
 var graphics_quality := Progress.GraphicsQuality.HIGH
 var graphics_lighting := Progress.DEFAULT_GRAPHICS_LIGHTING
 var launch_sound: AudioStreamPlayer
@@ -164,6 +170,7 @@ func _ready() -> void:
 			link(group[i - 1], group[i])
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
+	set_board_cache(Progress.board_cache_enabled())
 	make_shadow_batch()
 	ammo_batch = PandaAmmoBatch.new()
 	ammo_batch.setup(shooters.size())
@@ -241,6 +248,7 @@ func steady_delta(delta: float) -> float:
 func fit_3d_resolution() -> void:
 	if not mobile_web and graphics_quality == Progress.GraphicsQuality.HIGH:
 		get_viewport().scaling_3d_scale = entry_3d_scale
+		refresh_board_cache()
 		return
 	var target_width := WEB_3D_WIDTH
 	match graphics_quality:
@@ -249,6 +257,7 @@ func fit_3d_resolution() -> void:
 		Progress.GraphicsQuality.LOW:
 			target_width = LOW_3D_WIDTH
 	get_viewport().scaling_3d_scale = clampf(target_width / maxf(get_window().size.x, 1.0), 0.3, 1.0)
+	refresh_board_cache()
 
 
 func _exit_tree() -> void:
@@ -574,6 +583,8 @@ func update_shot_effects(delta: float) -> void:
 			pop_effect(bullet.target, bullet.color)
 			release_effect(flying_bullets, bullet_pool, i)
 			hit = true
+	if hit:
+		refresh_board_cache()
 	if hit and hit_sound_cooldown == 0.0:
 		pop_sound.play()
 		hit_sound_cooldown = HIT_SOUND_INTERVAL
@@ -874,13 +885,13 @@ func make_player(stream: AudioStream, polyphony: int) -> AudioStreamPlayer:
 # ---------- Оформление ----------
 
 func make_board_visuals() -> void:
-	var board := MeshInstance3D.new()
+	board_plate = MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(FIELD + 0.4, 0.2, FIELD + 0.4)
-	board.mesh = box
-	board.material_override = color_material(BOARD_COLOR)
-	board.position.y = 0.05
-	add_child(board)
+	board_plate.mesh = box
+	board_plate.material_override = color_material(BOARD_COLOR)
+	board_plate.position.y = 0.05
+	add_child(board_plate)
 
 	for i in slots.size():
 		var slot := MeshInstance3D.new()
@@ -890,6 +901,67 @@ func make_board_visuals() -> void:
 		slot.material_override = color_material(SLOT_COLOR)
 		slot.position = slot_position(i)
 		add_child(slot)
+
+
+# Кэш рисует только поле с таким же светом. Копии используют общие
+# MultiMesh и материалы, поэтому попадания и настройки видны в обоих режимах.
+func make_board_cache() -> void:
+	board_cache_viewport = SubViewport.new()
+	board_cache_viewport.own_world_3d = true
+	board_cache_viewport.transparent_bg = true
+	board_cache_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(board_cache_viewport)
+
+	board_cache_camera = camera.duplicate() as Camera3D
+	var sun := $DirectionalLight3D as DirectionalLight3D
+	var cache_sun := sun.duplicate(0) as DirectionalLight3D
+	board_cache_viewport.add_child(cache_sun)
+	cache_sun.global_transform = sun.global_transform
+
+	board_cache_camera.environment = $WorldEnvironment.environment
+	for visual in grid.get_children() + [board_plate]:
+		var source := visual as GeometryInstance3D
+		if not source or source.is_queued_for_deletion():
+			continue
+		var copy := source.duplicate(0) as GeometryInstance3D
+		board_cache_viewport.add_child(copy)
+		copy.global_transform = source.global_transform
+	board_cache_viewport.add_child(board_cache_camera)
+	board_cache_camera.make_current()
+
+	board_cache_image = TextureRect.new()
+	board_cache_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board_cache_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	board_cache_image.texture = board_cache_viewport.get_texture()
+	board_cache_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop_layer.add_child(board_cache_image)
+
+
+func set_board_cache(enabled: bool) -> void:
+	if board_cache_active == enabled:
+		return
+	board_cache_active = enabled
+	if enabled and not board_cache_viewport:
+		make_board_cache()
+	grid.visible = not enabled
+	board_plate.visible = not enabled
+	board_cache_image.visible = enabled
+	if enabled:
+		refresh_board_cache()
+	else:
+		board_cache_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+func refresh_board_cache() -> void:
+	if not board_cache_active:
+		return
+	var root_viewport := get_viewport()
+	var target_size := Vector2(get_window().size) * root_viewport.scaling_3d_scale
+	board_cache_viewport.size = Vector2i(target_size.round()).max(Vector2i(2, 2))
+	board_cache_viewport.msaa_3d = root_viewport.msaa_3d
+	board_cache_camera.global_transform = camera.global_transform
+	board_cache_camera.size = camera.size
+	board_cache_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func color_material(color: Color) -> StandardMaterial3D:
@@ -921,6 +993,7 @@ func fit_camera() -> void:
 	camera.position = center + camera.basis.z * 60.0
 	place_belt_badge()
 	layout_columns(false)
+	refresh_board_cache()
 
 
 # Значок счётчика — над слотами, по центру, в масштабе поля.
@@ -945,15 +1018,15 @@ func screen_to_world(screen: Vector2) -> Vector3:
 # ---------- Интерфейс ----------
 
 func make_wallpaper() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = -1
-	add_child(layer)
+	backdrop_layer = CanvasLayer.new()
+	backdrop_layer.layer = -1
+	add_child(backdrop_layer)
 	var backdrop := Wallpaper.new()
 	backdrop.muted = true
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.apply(Wallpaper.current_id())
-	layer.add_child(backdrop)
+	backdrop_layer.add_child(backdrop)
 
 
 func make_hud() -> void:
@@ -1181,6 +1254,8 @@ func show_graphics() -> void:
 		var color := UI.GREEN if graphics_quality == i else UI.PURPLE
 		add_button(Progress.GRAPHICS_NAMES[i], set_graphics_quality.bind(i), color)
 	add_button("Освещение", show_graphics_lighting, UI.PURPLE)
+	var cache_caption := "Кэш поля · вкл" if board_cache_active else "Кэш поля · выкл"
+	add_button(cache_caption, toggle_board_cache, UI.GREEN if board_cache_active else UI.PURPLE)
 	add_button("Назад", show_pause, UI.PURPLE)
 
 
@@ -1188,6 +1263,12 @@ func set_graphics_quality(quality: Progress.GraphicsQuality) -> void:
 	Progress.set_graphics_quality(quality)
 	graphics_quality = quality
 	fit_3d_resolution()
+	show_graphics()
+
+
+func toggle_board_cache() -> void:
+	set_board_cache(not board_cache_active)
+	Progress.set_board_cache_enabled(board_cache_active)
 	show_graphics()
 
 
@@ -1214,6 +1295,7 @@ func apply_graphics_lighting() -> void:
 	var highlights := (graphics_lighting & (1 << Progress.GraphicsLight.PANDA_HIGHLIGHTS)) != 0
 	for shooter in shooters:
 		shooter.set_highlights(highlights)
+	refresh_board_cache()
 
 
 func show_test_picker() -> void:

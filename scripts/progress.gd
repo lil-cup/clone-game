@@ -240,6 +240,16 @@ static func toggle_graphics_light(option: GraphicsLight) -> int:
 	return lighting
 
 
+static func board_cache_enabled() -> bool:
+	return bool(load_saved_config().get_value("progress", "board_cache", false))
+
+
+static func set_board_cache_enabled(enabled: bool) -> void:
+	var cfg := load_saved_config()
+	cfg.set_value("progress", "board_cache", enabled)
+	save_saved_config(cfg)
+
+
 static func graphics_quality() -> GraphicsQuality:
 	var cfg := load_saved_config()
 	return clampi(int(cfg.get_value("progress", "graphics_quality", GraphicsQuality.HIGH)),

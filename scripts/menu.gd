@@ -936,12 +936,20 @@ func show_graphics() -> void:
 		var color := UI.GREEN if quality == i else UI.PURPLE
 		actions.append([Progress.GRAPHICS_NAMES[i], color, set_graphics_quality.bind(i)])
 	actions.append(["Освещение", UI.PURPLE, show_graphics_lighting])
+	var cached := Progress.board_cache_enabled()
+	var cache_caption := "Кэш поля · вкл" if cached else "Кэш поля · выкл"
+	actions.append([cache_caption, UI.GREEN if cached else UI.PURPLE, toggle_board_cache.bind(not cached)])
 	actions.append(["Назад", UI.PURPLE, show_settings])
 	show_settings_card("Графика", "Разрешение 3D", actions)
 
 
 func set_graphics_quality(quality: Progress.GraphicsQuality) -> void:
 	Progress.set_graphics_quality(quality)
+	show_graphics()
+
+
+func toggle_board_cache(enabled: bool) -> void:
+	Progress.set_board_cache_enabled(enabled)
 	show_graphics()
 
 
