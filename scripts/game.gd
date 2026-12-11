@@ -50,8 +50,10 @@ var speed_boost_available := false
 var speed_boost_active := false
 var motion_debt := 0.0
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
-var link_cylinder: CylinderMesh
-var link_sphere: SphereMesh
+var link_mesh: ArrayMesh
+var shadow_batch: MultiMesh
+var shadow_shooters: Array[Shooter] = []
+var shadow_transforms: Array[Transform3D] = []
 var links: Array[Dictionary] = []  # дуги между соседними пушками связки
 var materials := {}
 var bullet_mesh := SphereMesh.new()
@@ -73,19 +75,6 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var mobile_render_width := WEB_3D_WIDTH
 var slow_frames_time := 0.0
-const PERF_PHASES := ["Начало", "До 5, лента пустая", "До 5, панды едут"]
-var perf_phase := -1
-var perf_previous_tick := 0
-var perf_wall_peak := 0.0
-var perf_min_step := INF
-var perf_max_step := 0.0
-var perf_window_scores: Dictionary[int, float] = {}
-var perf_elapsed := 0.0
-var perf_frames := 0
-var perf_slow_frames := 0
-var perf_peak := 0.0
-var perf_cpu_usec := 0
-var perf_samples: Dictionary[int, String] = {}
 var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
@@ -144,7 +133,8 @@ func _ready() -> void:
 			var s := Shooter.new()
 			add_child(s)
 			s.scale = Vector3.ONE * BIG
-			s.setup(item.color, item.ammo)
+			s.setup(item.color, item.ammo, false)
+			shadow_shooters.append(s)
 			s.rotation.y = PI  # мордой к игроку
 			s.face_player(true, false)
 			s.hideable = item.hide
@@ -163,6 +153,8 @@ func _ready() -> void:
 			link(group[i - 1], group[i])
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
+	make_shadow_batch()
+	update_shadows()
 	update_links()
 	update_belt_label()
 
@@ -193,28 +185,19 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var profile_frame := Progress.test_config != null and not finished
-	var started := Time.get_ticks_usec() if profile_frame else 0
-	var movement := update_gameplay(delta)
-	if profile_frame and not finished:
-		var wall := (started - perf_previous_tick) / 1000000.0 if perf_previous_tick > 0 else delta
-		perf_previous_tick = started
-		sample_performance(delta, Time.get_ticks_usec() - started, wall, movement)
-
-
-func update_gameplay(delta: float) -> float:
 	if mobile_web and not finished:
 		adjust_mobile_resolution(delta)
 	update_shot_effects(delta)
 	if finished:
 		update_links()
-		return 0.0
+		update_shadows()
+		return
 	if time_label and not board_cleared:
 		time_left = maxf(0.0, time_left - delta)
 		update_time_label()
 		if time_left == 0.0:
 			show_result(false, "Время вышло")
-			return 0.0
+			return
 	delta = steady_delta(delta)
 	belt_clock += delta
 	belt_speed = move_toward(belt_speed, target_belt_speed(), ACCELERATION * delta)
@@ -223,61 +206,8 @@ func update_gameplay(delta: float) -> float:
 	for s in belt.duplicate():
 		move_on_belt(s, delta)
 	update_links()
+	update_shadows()
 	update_belt_label()
-	return delta
-
-
-# Keep one baseline and the window with the longest observed frame gap for each endgame case.
-func sample_performance(delta: float, cpu_usec: int, wall: float, movement: float) -> void:
-	var phase := 0
-	if endgame():
-		phase = 1 if on_belt_count() == 0 else 2
-	if phase != perf_phase:
-		perf_phase = phase
-		reset_perf_window()
-	if phase == 0 and perf_samples.has(0):
-		return
-	perf_elapsed += delta
-	perf_frames += 1
-	perf_slow_frames += int(wall > 0.025)
-	perf_wall_peak = maxf(perf_wall_peak, wall)
-	perf_min_step = minf(perf_min_step, movement)
-	perf_max_step = maxf(perf_max_step, movement)
-	perf_peak = maxf(perf_peak, delta)
-	perf_cpu_usec += cpu_usec
-	if perf_elapsed < 2.0:
-		return
-	if perf_wall_peak <= perf_window_scores.get(phase, 0.0):
-		reset_perf_window()
-		return
-	perf_window_scores[phase] = perf_wall_peak
-	perf_samples[phase] = (
-		"%.1f мс/кадр · пик движка %.1f\n"
-		+ "Пауза кадров %.1f мс · >25 мс: %d/%d\n"
-		+ "Шаг движения %.1f–%.1f мс\n"
-		+ "Логика %.2f мс · лента ×%.2f · 3D %.0f%%\n"
-		+ "Узлы %d · твины %d · отрисовки %d\n"
-		+ "Кубики %d · эффекты %d · в пуле %d"
-	) % [
-		perf_elapsed * 1000.0 / perf_frames, perf_peak * 1000.0, perf_wall_peak * 1000.0, perf_slow_frames, perf_frames,
-		perf_min_step * 1000.0, perf_max_step * 1000.0,
-		perf_cpu_usec / (1000.0 * perf_frames), belt_speed / SPEED, get_viewport().scaling_3d_scale * 100.0,
-		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), get_tree().get_processed_tweens().size(),
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-		blocks_remaining, flying_bullets.size() + flying_fragments.size(), bullet_pool.size() + piece_pool.size(),
-	]
-	reset_perf_window()
-
-
-func reset_perf_window() -> void:
-	perf_elapsed = 0.0
-	perf_frames = 0
-	perf_slow_frames = 0
-	perf_peak = 0.0
-	perf_wall_peak = 0.0
-	perf_min_step = INF
-	perf_max_step = 0.0
-	perf_cpu_usec = 0
 
 
 # В браузере кадры выводятся ровно, но delta между ними скачет (12, 21, 16 мс…): время
@@ -293,7 +223,9 @@ func steady_delta(delta: float) -> float:
 	if delta > 0.12:
 		motion_debt = 0.0
 		return frame_time
-	var movement := clampf(frame_time + motion_debt * 0.22, frame_time * 0.8, frame_time * 1.28)
+	# Ограничиваем догоняющий шаг после задержки: на ×2 он особенно заметен.
+	var correction := clampf(motion_debt * 0.08, -frame_time * 0.06, frame_time * 0.06)
+	var movement := frame_time + correction
 	motion_debt = clampf(motion_debt + delta - movement, -frame_time * 2.0, frame_time * 2.0)
 	return movement
 
@@ -567,7 +499,9 @@ func vanish(s: Shooter) -> void:
 	s.state = Shooter.State.MOVING
 	var t := create_tween()
 	t.tween_property(s, "scale", Vector3.ZERO, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	t.tween_callback(s.queue_free)
+	t.tween_callback(func():
+		shadow_shooters.erase(s)
+		s.queue_free())
 
 
 # Если все оставшиеся пушки помещаются на стандартную ленту, можно добить поле
@@ -672,60 +606,84 @@ func release_effect(active: Array[ShotEffect], pool: Array[ShotEffect], index: i
 	pool.append(node)
 
 
+# Мягкие пятна под всеми пушками рисуются одним MultiMesh.
+func make_shadow_batch() -> void:
+	shadow_batch = MultiMesh.new()
+	shadow_batch.transform_format = MultiMesh.TRANSFORM_3D
+	shadow_batch.mesh = Shooter.shadow_blob()
+	shadow_batch.instance_count = shadow_shooters.size()
+	shadow_transforms.resize(shadow_shooters.size())
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = shadow_batch
+	instance.material_override = Shooter.blob_material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+
+
+func update_shadows() -> void:
+	var visible_count := 0
+	for shooter in shadow_shooters:
+		if not shooter.visible:
+			continue
+		var placement := shooter.transform.translated_local(Vector3(0, 0.03, 0))
+		if shadow_transforms[visible_count] != placement:
+			shadow_batch.set_instance_transform(visible_count, placement)
+			shadow_transforms[visible_count] = placement
+		visible_count += 1
+	if shadow_batch.visible_instance_count != visible_count:
+		shadow_batch.visible_instance_count = visible_count
+
+
 # ---------- Связанные стрелки ----------
 
-const LINK_SEGMENTS := 4  # из скольких кусков собрана дуга (половина — цвета одного стрелка)
+const LINK_SHADER := preload("res://scripts/panda_link.gdshader")
+const LINK_SIDES := 12
+const LINK_STEPS_PER_HALF := 4
 
 
-# Между соседними пушками связки рисуем дугу от макушки до макушки.
+# Обе половины в одной поверхности. Кольцо на стыке дублируется для резкой смены цвета.
+func make_link_mesh() -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for half in 2:
+		var offset := vertices.size()
+		for ring in LINK_STEPS_PER_HALF + 1:
+			var t := (half + float(ring) / LINK_STEPS_PER_HALF) * 0.5
+			for i in LINK_SIDES:
+				var radial := Vector2.from_angle(TAU * i / LINK_SIDES)
+				vertices.append(Vector3(radial.x, t, radial.y))
+				uvs.append(Vector2(half, 0))
+		for ring in LINK_STEPS_PER_HALF:
+			for i in LINK_SIDES:
+				var start := offset + ring * LINK_SIDES
+				var a := start + i
+				var b := start + (i + 1) % LINK_SIDES
+				indices.append_array(PackedInt32Array([a, a + LINK_SIDES, b, b, a + LINK_SIDES, b + LINK_SIDES]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
 func link(a: Shooter, b: Shooter) -> void:
-	# Куски дуги — цилиндры, на стыках шарики, чтобы изгиб был гладким. Меши общие на всех,
-	# каждый кадр меняется только масштаб: пересобирать меш на каждом шаге ленты дорого
-	# (раньше из-за этого на уровнях с парами подлагивало).
-	if not link_cylinder:
-		link_cylinder = CylinderMesh.new()
-		link_cylinder.top_radius = 1.0
-		link_cylinder.bottom_radius = 1.0
-		link_cylinder.height = 1.0
-		link_cylinder.radial_segments = 16
-		link_cylinder.rings = 1
-		link_cylinder.cap_top = false
-		link_cylinder.cap_bottom = false
-		link_sphere = SphereMesh.new()
-		link_sphere.radius = 1.0
-		link_sphere.height = 2.0
-		link_sphere.radial_segments = 16
-		link_sphere.rings = 8
-	var parts: Array[MeshInstance3D] = []
-	var joints: Array[MeshInstance3D] = []
-	for i in LINK_SEGMENTS:
-		var owner := a if i < LINK_SEGMENTS / 2 else b
-		parts.append(link_piece(link_cylinder, owner))
-	# Шарики только на внутренних стыках: концы дуги и так спрятаны в пандах.
-	for i in range(1, LINK_SEGMENTS):
-		var owner := a if i <= LINK_SEGMENTS / 2 else b
-		joints.append(link_piece(link_sphere, owner))
-	links.append({"a": a, "b": b, "parts": parts, "joints": joints})
-
-
-func link_piece(mesh: Mesh, owner: Shooter) -> MeshInstance3D:
-	var piece := MeshInstance3D.new()
-	piece.mesh = mesh
-	piece.material_override = tube_material(owner.color)
-	add_child(piece)
-	return piece
-
-
-# Немного светлее стрелка и с бликом, чтобы дуга читалась поверх корпуса.
-func tube_material(color: String) -> StandardMaterial3D:
-	var key := "tube_" + color
-	if not materials.has(key):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Level.COLORS[color].lightened(0.24)
-		mat.roughness = 0.25
-		mat.metallic_specular = 0.4
-		materials[key] = mat
-	return materials[key]
+	if not link_mesh:
+		link_mesh = make_link_mesh()
+	var material := ShaderMaterial.new()
+	material.shader = LINK_SHADER
+	material.set_shader_parameter("first_color", Level.COLORS[a.color].lightened(0.24))
+	material.set_shader_parameter("second_color", Level.COLORS[b.color].lightened(0.24))
+	var arc := MeshInstance3D.new()
+	arc.mesh = link_mesh
+	arc.material_override = material
+	arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arc.hide()
+	add_child(arc)
+	links.append({"a": a, "b": b, "arc": arc, "material": material})
 
 
 func unlink(s: Shooter) -> void:
@@ -736,54 +694,44 @@ func unlink(s: Shooter) -> void:
 	for l in links.duplicate():
 		if group.has(l.a):
 			links.erase(l)
-			for part: MeshInstance3D in l.parts + l.joints:
-				var t := part.create_tween()
-				t.tween_property(part, "scale", Vector3.ZERO, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-				t.tween_callback(part.queue_free)
+			var arc: MeshInstance3D = l.arc
+			var t := arc.create_tween()
+			t.tween_property(arc, "scale", Vector3.ZERO, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+			t.tween_callback(arc.queue_free)
 
 
-# Дуга — кривая Безье от макушки одного стрелка через точку повыше к макушке другого.
-# Стрелки двигаются (и меняют размер: на ленте они мельче) — дуга следует за ними.
+# Шейдер изгибает общий меш по Безье. При движении меняются только параметры дуги.
 func update_links() -> void:
 	for l in links:
 		var a: Shooter = l.a
 		var b: Shooter = l.b
-		var shown := a.visible and b.visible
-		if l.get("shown", true) != shown:
-			l.shown = shown
-			for piece: MeshInstance3D in l.parts + l.joints:
-				piece.visible = shown
-		if not shown or (l.get("last_a") == a.transform and l.get("last_b") == b.transform):
+		var arc: MeshInstance3D = l.arc
+		if not a.visible or not b.visible:
+			arc.hide()
 			continue
-		l.last_a = a.transform
-		l.last_b = b.transform
-		var size := (a.scale.x + b.scale.x) / 2.0
 		var from := a.position + Vector3(0, 1.05 * a.scale.x, 0)
 		var to := b.position + Vector3(0, 1.05 * b.scale.x, 0)
-		var top := (from + to) / 2.0 + Vector3(0, 0.45 * size, 0)
+		var span := to - from
+		if span.length_squared() < 0.000001:
+			arc.hide()
+			continue
+		arc.show()
+		var size := (a.scale.x + b.scale.x) / 2.0
+		if l.get("last_from") == from and l.get("last_to") == to and l.get("last_size") == size:
+			continue
+		l.last_from = from
+		l.last_to = to
+		l.last_size = size
 		var radius := 0.18 * size
-		var points: Array[Vector3] = []
-		for i in LINK_SEGMENTS + 1:
-			var t := float(i) / LINK_SEGMENTS
-			points.append(from.lerp(top, t).lerp(top.lerp(to, t), t))
-		for i in LINK_SEGMENTS:
-			place_tube(l.parts[i], points[i], points[i + 1], radius)
-		for i in range(1, LINK_SEGMENTS):
-			l.joints[i - 1].transform = Transform3D(Basis.from_scale(Vector3.ONE * radius), points[i])
-
-
-# Цилиндр от p до q: единичный меш, растянутый по длине и толщине.
-func place_tube(part: MeshInstance3D, p: Vector3, q: Vector3, radius: float) -> void:
-	var dir := q - p
-	var length := dir.length()
-	if length < 0.001:
-		return
-	var y := dir / length
-	var x := y.cross(Vector3.UP)
-	if x.length() < 0.01:
-		x = y.cross(Vector3.RIGHT)
-	x = x.normalized()
-	part.transform = Transform3D(Basis(x * radius, y * length, x.cross(y) * radius), (p + q) / 2.0)
+		var rise := 0.45 * size
+		var material: ShaderMaterial = l.material
+		material.set_shader_parameter("span", span)
+		material.set_shader_parameter("rise", rise)
+		material.set_shader_parameter("radius", radius)
+		arc.position = (from + to) / 2.0
+		# Границы должны учитывать смещение вершин шейдером.
+		var extent := span.abs() / 2.0 + Vector3.ONE * radius
+		arc.custom_aabb = AABB(-extent, extent * 2.0 + Vector3.UP * rise)
 
 
 # ---------- Раскладка ----------
@@ -1179,19 +1127,9 @@ func show_pause() -> void:
 	add_button("Продолжить", resume, UI.GREEN)
 	if Progress.test_config != null:
 		add_button("Сменить уровень", show_test_picker, UI.PURPLE)
-		add_button("Диагностика фризов", show_performance, UI.PURPLE)
 	add_button("Заново", leave.bind("Заново", retry), UI.ORANGE)
 	add_button("В меню", leave.bind("Выход", go_to_menu), UI.PURPLE)
 
-
-
-func show_performance() -> void:
-	show_panel("Кадры · ур. %d" % (level_index + 1), "")
-	for phase in PERF_PHASES.size():
-		var sample := UI.label("%s\n%s" % [PERF_PHASES[phase], perf_samples.get(phase, "Нужно 2 секунды")], 20)
-		result_buttons.add_child(sample)
-	add_button("Продолжить", resume, UI.GREEN)
-	add_button("Назад", show_pause, UI.PURPLE)
 
 
 func show_test_picker() -> void:
@@ -1238,7 +1176,6 @@ func restart() -> void:
 
 
 func resume() -> void:
-	perf_previous_tick = 0
 	result_panel.hide()
 	get_tree().paused = false
 

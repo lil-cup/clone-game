@@ -42,16 +42,17 @@ const MUZZLE := Vector3(0, 0.74, -0.92)
 const LEAN := 0.45
 
 
-func setup(new_color: String, new_ammo: int) -> void:
+func setup(new_color: String, new_ammo: int, individual_shadow := true) -> void:
 	color = new_color
 	ammo = new_ammo
 
-	var blob := MeshInstance3D.new()
-	blob.mesh = shadow_blob()
-	blob.material_override = blob_material
-	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	blob.position.y = 0.03
-	add_child(blob)
+	if individual_shadow:
+		var blob := MeshInstance3D.new()
+		blob.mesh = shadow_blob()
+		blob.material_override = blob_material
+		blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		blob.position.y = 0.03
+		add_child(blob)
 
 	visual = Node3D.new()
 	add_child(visual)
