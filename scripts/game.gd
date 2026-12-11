@@ -120,8 +120,9 @@ func _ready() -> void:
 	graphics_lighting = Progress.graphics_lighting()
 	$WorldEnvironment.environment = $WorldEnvironment.environment.duplicate()
 	get_window().size_changed.connect(fit_3d_resolution)
-	# Мобильный 3D-буфер рисуется без MSAA, на ПК сглаживаем контуры.
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if mobile_web or OS.has_feature("mobile") else Viewport.MSAA_4X
+	# На телефонах используем более лёгкое сглаживание, на ПК — более точное.
+	var mobile_rendering := mobile_web or OS.has_feature("mobile")
+	get_viewport().msaa_3d = Viewport.MSAA_2X if mobile_rendering else Viewport.MSAA_4X
 	fit_3d_resolution()
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD)
