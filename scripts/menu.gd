@@ -730,7 +730,7 @@ func make_speed_button(shop_position: Vector2) -> Button:
 
 
 func show_speed_offer() -> void:
-	var owned := Progress.has_speed_boost()
+	var owned := Progress.can_use_speed_boost()
 	var actions := [["Назад", UI.PURPLE, settings_panel.hide]]
 	if not owned:
 		actions.push_front(["", UI.GREEN, buy_speed_boost])

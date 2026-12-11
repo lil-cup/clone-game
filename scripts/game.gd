@@ -46,7 +46,7 @@ var board_cleared := false
 var blocks_remaining := 0
 var reward_claimed := false
 var belt_speed := SPEED
-var owns_speed_boost := false
+var speed_boost_available := false
 var speed_boost_active := false
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_cylinder: CylinderMesh
@@ -70,6 +70,8 @@ var flying_bullets: Array[ShotEffect] = []
 var flying_fragments: Array[ShotEffect] = []
 var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
+var mobile_render_width := WEB_3D_WIDTH
+var slow_frames_time := 0.0
 var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
@@ -92,7 +94,7 @@ var result_buttons: VBoxContainer
 
 
 func _ready() -> void:
-	owns_speed_boost = Progress.has_speed_boost()
+	speed_boost_available = Progress.can_use_speed_boost()
 	speed_boost_active = Progress.speed_boost_enabled()
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	level = Level.load_map(level_index)
@@ -177,6 +179,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if mobile_web and not finished:
+		adjust_mobile_resolution(delta)
 	update_shot_effects(delta)
 	update_links()
 	if finished:
@@ -189,7 +193,7 @@ func _process(delta: float) -> void:
 			return
 	delta = steady_delta(delta)
 	belt_clock += delta
-	var target := SPEED * ENDGAME_BOOST if speed_boost_active or (not owns_speed_boost and endgame()) else SPEED
+	var target := SPEED * ENDGAME_BOOST if speed_boost_active or (not speed_boost_available and endgame()) else SPEED
 	belt_speed = move_toward(belt_speed, target, ACCELERATION * delta)
 	conveyor.scroll(belt_speed * delta)
 	try_enter()
@@ -215,7 +219,19 @@ func steady_delta(delta: float) -> float:
 # до экрана. При ~600 точках по ширине было плавно. Пробуем 640 для более чётких панд,
 # сохраняя исходные пределы масштаба для разных размеров экрана.
 func fit_3d_resolution() -> void:
-	get_viewport().scaling_3d_scale = clampf(WEB_3D_WIDTH / get_window().size.x, 0.5, 1.0)
+	get_viewport().scaling_3d_scale = clampf(mobile_render_width / maxf(get_window().size.x, 1.0), 0.3, 1.0)
+
+
+func adjust_mobile_resolution(delta: float) -> void:
+	# Единичное подвисание и возвращение из фона не меняют разрешение.
+	if delta > 0.024 and delta < 0.12:
+		slow_frames_time += delta
+	else:
+		slow_frames_time = maxf(0.0, slow_frames_time - delta * 2.0)
+	if slow_frames_time >= 0.8 and mobile_render_width > 480.0:
+		mobile_render_width = maxf(480.0, mobile_render_width - 80.0)
+		slow_frames_time = 0.0
+		fit_3d_resolution()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -911,7 +927,7 @@ func make_hud() -> void:
 	belt_badge.add_child(belt_label)
 	hud.add_child(belt_badge)
 
-	if level_index >= BOOSTERS_FROM or owns_speed_boost:
+	if level_index >= BOOSTERS_FROM or speed_boost_available:
 		booster_bar = BoosterBar.make(self)
 		hud.add_child(booster_bar)
 		booster_bar.position.y -= UI.web_safe_vertical(get_viewport(), "bottom")

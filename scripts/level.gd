@@ -29,7 +29,7 @@ const HARD_LINKS := [0, 2, 4]       # сколько пар добавить к 
 const MAX_HIDDEN := [0.20, 0.30, 0.40]  # большая часть очереди видна для планирования
 
 const COLUMNS := 4
-const MOSAIC_FROM := 40
+const MOSAIC_FROM := 39
 const TIMED_INTERVAL := 10
 const TIME_LIMIT := 120
 
@@ -81,6 +81,7 @@ var index := 0
 var size := 0
 var lane_fronts: Array[Vector2i] = []
 var cells: Array[String] = []  # "" = пусто, иначе буква цвета
+var background_lighting: Array = []
 var name := ""
 var difficulty := 0
 var color_order := COLORS.keys()
@@ -127,8 +128,8 @@ func attempt_columns() -> Array[Array]:
 # 0 — обычный, 1 — сложный, 2 — очень сложный.
 static func difficulty_of(index: int) -> int:
 	if index >= MOSAIC_FROM:
-		var step := (index - MOSAIC_FROM) % TIMED_INTERVAL
-		return [0, 1, 0, 1, 2, 0, 1, 2, 1, 2][step]
+		var step := posmod(index - (MOSAIC_FROM + 1), TIMED_INTERVAL)
+		return [0, 0, 1, 0, 0, 1, 0, 2, 0, 2][step]
 	if index < INTRO_TWISTS.size():
 		return 0
 	var stage := (index - INTRO_TWISTS.size()) % CYCLE
@@ -140,6 +141,7 @@ static func load_map(index: int) -> Level:
 	var data: Dictionary = Levels.LIST[index]
 	var map: Array = data.map
 	level.name = data.name
+	level.background_lighting = data.get("lighting", [])
 	level.color_order = data.get("color_order", level.color_order)
 	level.index = index
 	level.difficulty = difficulty_of(index)
@@ -148,8 +150,12 @@ static func load_map(index: int) -> Level:
 		level.settings = level.settings.duplicate()
 		level.settings.caps = [13, 17, 22] if time_limit_for(index) == 0 else [16, 20, 25]
 		level.settings.min_ammo = 7
-		if posmod(index - MOSAIC_FROM, 10) in [0, 2, 5, 7]:
+		if posmod(index - (MOSAIC_FROM + 1), 10) in [0, 2, 5, 7]:
 			level.column_count = 3
+		if index == 77:
+			# Широкая очередь усложняет выбор на «Оригами» с её компактным силуэтом.
+			level.column_count = COLUMNS
+			level.settings.caps = [10, 14, 18]
 	level.size = map.size()
 	for row in level.size:
 		var line: String = map[row]
@@ -407,7 +413,7 @@ func mosaic_columns(list: Array[Dictionary], rng: RandomNumberGenerator) -> Arra
 		columns.append([])
 	var i := 0
 	var group_id := 0
-	var style := posmod(index - MOSAIC_FROM, 10)
+	var style := posmod(index - (MOSAIC_FROM + 1), 10)
 	var triple_at := rng.randi_range(3, 5) if style in [3, 4, 7, 9] else -1
 	var pair_at := 2 if style in [1, 4, 5, 6, 8, 9] else -1
 	var hidden: float = [0.0, 0.18, 0.26, 0.12, 0.26, 0.0, 0.32, 0.0, 0.18, 0.25][style]
@@ -426,12 +432,14 @@ func mosaic_columns(list: Array[Dictionary], rng: RandomNumberGenerator) -> Arra
 			start = allowed[rng.randi_range(0, allowed.size() - 1)]
 		for offset in length:
 			var item := list[i + offset]
-			item.hide = length == 1 and rng.randf() < hidden
+			var column := start if vertical else start + offset
+			var early := columns[column].size() in [1, 2] and i < list.size() / 2.0
+			item.hide = length == 1 and rng.randf() < hidden and early
 			if length > 1:
 				item.pair = group_id
 				item.group_size = length
 				item.link_order = offset
-			columns[start if vertical else start + offset].append(item)
+			columns[column].append(item)
 		i += length
 		group_id += 1
 	return columns

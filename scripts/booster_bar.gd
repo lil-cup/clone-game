@@ -79,12 +79,13 @@ func build() -> void:
 	offset_bottom = -28
 	offset_top = offset_bottom - SIZE.y
 
-	for kind in KINDS:
-		if unlocked(kind, game.level_index):
-			add_child(make_booster(kind.id))
-		else:
-			add_child(make_locked(kind.level))
-	if game.owns_speed_boost:
+	if game.level_index >= Game.BOOSTERS_FROM:
+		for kind in KINDS:
+			if unlocked(kind, game.level_index):
+				add_child(make_booster(kind.id))
+			else:
+				add_child(make_locked(kind.level))
+	if game.speed_boost_available:
 		speed_button = make_speed_booster()
 		add_child(speed_button)
 		refresh_speed_button()

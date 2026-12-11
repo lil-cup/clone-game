@@ -4,6 +4,8 @@ class_name Progress
 # пройденные закрыты, открыт только следующий за ними.
 
 const PATH := "user://progress.cfg"
+# Временный доступ к ×2 для проверки мобильной производительности.
+const FREE_SPEED_TEST := true
 const WEB_KEY := "clone-game.progress"
 const REVISION_KEY := "revision"
 
@@ -50,8 +52,15 @@ static func has_speed_boost() -> bool:
 	return read("speed_boost") != 0
 
 
+static func can_use_speed_boost() -> bool:
+	return FREE_SPEED_TEST or has_speed_boost()
+
+
 static func speed_boost_enabled() -> bool:
-	return has_speed_boost() and read("belt_speed_mode") != 1
+	if not can_use_speed_boost():
+		return false
+	var mode := read("belt_speed_mode")
+	return mode == 2 or (mode == 0 and has_speed_boost())
 
 
 static func set_speed_boost_enabled(enabled: bool) -> void:

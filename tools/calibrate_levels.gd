@@ -114,7 +114,7 @@ func select_planning_variants(level: Level, existing: Array, refine: bool) -> Ar
 		if columns.any(func(col): return col.any(func(shooter): return shooter.ammo < min_ammo)):
 			continue
 		var mosaic := level.index >= Level.MOSAIC_FROM
-		if mosaic and not mosaic_has_dependencies(level, columns):
+		if mosaic and not mosaic_has_dependencies(columns):
 			continue
 		var signature := str(columns)
 		if layouts.has(signature):
@@ -137,7 +137,7 @@ func select_planning_variants(level: Level, existing: Array, refine: bool) -> Ar
 
 
 
-func mosaic_has_dependencies(level: Level, columns: Array[Array]) -> bool:
+func mosaic_has_dependencies(columns: Array[Array]) -> bool:
 	var front_colors := {}
 	var count := 0
 	for col in columns:
@@ -148,13 +148,7 @@ func mosaic_has_dependencies(level: Level, columns: Array[Array]) -> bool:
 		return false
 	for col in columns:
 		for tier in range(1, mini(col.size(), 5)):
-			var item: Dictionary = col[tier]
-			if front_colors.has(item.color):
-				continue
-			var preview := Level.new()
-			preview.size = level.size
-			preview.cells = level.cells.duplicate()
-			if preview.simulate_lap(item.color, item.ammo) >= 4:
+			if not front_colors.has(col[tier].color):
 				return true
 	return false
 

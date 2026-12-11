@@ -172,18 +172,10 @@ static func crystal_amount(amount: int, font_size: int, icon_size: float) -> HBo
 	crystal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crystal.draw.connect(func():
 		var center := crystal.size / 2.0
-		var r := icon_size * 0.43
-		var top := center + Vector2(0, -r)
-		var left := center + Vector2(-r, -r * 0.28)
-		var right := center + Vector2(r, -r * 0.28)
-		var bottom := center + Vector2(0, r)
-		var middle := center + Vector2(0, -r * 0.18)
-		var shape := PackedVector2Array([top, right, bottom, left])
-		smooth_polygon(crystal, shape, Color("182854"), 5.0)
-		crystal.draw_colored_polygon(PackedVector2Array([top, right, middle, left]), Color("a6faff"))
-		crystal.draw_colored_polygon(PackedVector2Array([left, middle, bottom]), Color("24cde1"))
-		crystal.draw_colored_polygon(PackedVector2Array([middle, right, bottom]), Color("456dea"))
-		crystal.draw_line(top.lerp(left, 0.38), top.lerp(left, 0.78), Color.WHITE, 2.5, true))
+		draw_crystal_shard(crystal, center + Vector2(-0.25, 0.18) * icon_size, icon_size * 0.55, -0.5)
+		draw_crystal_shard(crystal, center + Vector2(0.25, 0.18) * icon_size, icon_size * 0.55, 0.5)
+		draw_crystal_shard(crystal, center + Vector2(0, -0.06) * icon_size, icon_size * 0.83, 0.0)
+		crystal.draw_set_transform(Vector2.ZERO))
 	row.add_child(crystal)
 	var count := label(str(amount), font_size)
 	count.add_theme_color_override("font_outline_color", Color("142750"))
@@ -192,6 +184,25 @@ static func crystal_amount(amount: int, font_size: int, icon_size: float) -> HBo
 	row.add_child(count)
 	return row
 
+
+
+static func draw_crystal_shard(canvas: CanvasItem, center: Vector2, height: float, angle: float) -> void:
+	canvas.draw_set_transform(center, angle)
+	var tip := Vector2(0, -0.5) * height
+	var left := Vector2(-0.24, -0.2) * height
+	var right := Vector2(0.24, -0.2) * height
+	var shoulder := Vector2(0.02, -0.1) * height
+	var base_left := Vector2(-0.19, 0.43) * height
+	var base_right := Vector2(0.19, 0.43) * height
+	var point := Vector2(0.02, 0.5) * height
+	var outline := PackedVector2Array([tip, right, base_right, point, base_left, left])
+	smooth_polygon(canvas, outline, Color("211440"), maxf(2.0, height * 0.085))
+	canvas.draw_colored_polygon(PackedVector2Array([left, tip, shoulder]), Color("ffe6ff"))
+	canvas.draw_colored_polygon(PackedVector2Array([tip, right, shoulder]), Color("f393f8"))
+	canvas.draw_colored_polygon(PackedVector2Array([left, shoulder, point, base_left]), Color("b976f4"))
+	canvas.draw_colored_polygon(PackedVector2Array([shoulder, right, base_right, point]), Color("742be2"))
+	canvas.draw_line(left.lerp(base_left, 0.17) + Vector2(height * 0.06, 0),
+		left.lerp(base_left, 0.45) + Vector2(height * 0.06, 0), Color("fff5ff"), maxf(1.0, height * 0.06), true)
 
 
 static func speed_button(action: Callable) -> Button:

@@ -1305,76 +1305,292 @@ def origami_crane():
     ]
 
 
+
+def mountain_sunset():
+    ridge = poly((0.05, 0.79), (0.32, 0.39), (0.47, 0.57), (0.70, 0.34), (0.95, 0.79))
+    return [
+        ("S", rect(0.05, 0.11, 0.95, 0.89)),
+        ("J", circle(0.47, 0.42, 0.23)), ("V", ridge),
+        ("W", poly((0.58, 0.49), (0.70, 0.34), (0.79, 0.48), (0.71, 0.44), (0.66, 0.51))),
+        ("E", rect(0.05, 0.75, 0.95, 0.89)),
+    ]
+
+
+
+def lantern_fish():
+    body = ellipse(0.58, 0.48, 0.27, 0.20)
+    tail = poly((0.38, 0.49), (0.13, 0.27), (0.17, 0.48), (0.10, 0.68), (0.39, 0.55))
+    return [
+        ("D", rect(0.05, 0.08, 0.95, 0.91)),
+        ("V", ellipse(0.56, 0.82, 0.31, 0.067)),
+        ("R", tail),
+        ("J", both(tail, poly((0.09, 0.24), (0.38, 0.45), (0.23, 0.50)))),
+        ("O", body),
+        ("R", both(body, ellipse(0.62, 0.62, 0.26, 0.14))),
+        ("Y", both(body, ellipse(0.50, 0.37, 0.21, 0.09))),
+        ("M", poly((0.51, 0.51), (0.45, 0.69), (0.66, 0.57))),
+        ("N", circle(0.73, 0.43, 0.071)),
+        ("W", circle(0.70, 0.41, 0.027)),
+        ("T", anyof(circle(0.82, 0.21, 0.06), circle(0.90, 0.32, 0.055))),
+    ]
+
+
+def faceted_pear():
+    body = anyof(ellipse(0.51, 0.64, 0.31, 0.26), ellipse(0.50, 0.46, 0.21, 0.24))
+    return [
+        ("V", rect(0.06, 0.07, 0.95, 0.93)),
+        ("N", ellipse(0.56, 0.84, 0.35, 0.084)),
+        ("G", body),
+        ("H", both(body, poly((0.60, 0.28), (0.97, 0.42), (0.91, 0.91), (0.49, 0.92), (0.65, 0.66)))),
+        ("Y", both(body, ellipse(0.40, 0.47, 0.12, 0.16))),
+        ("O", line(0.50, 0.32, 0.57, 0.15, 0.08)),
+        ("D", ellipse(0.66, 0.23, 0.15, 0.069)),
+    ]
+
+
+def isometric_cabin():
+    return [
+        ("B", rect(0.05, 0.08, 0.95, 0.92)),
+        ("D", poly((0.11, 0.75), (0.64, 0.63), (0.94, 0.78), (0.59, 0.92))),
+        ("O", poly((0.16, 0.49), (0.52, 0.52), (0.52, 0.85), (0.16, 0.76))),
+        ("M", poly((0.52, 0.51), (0.84, 0.41), (0.84, 0.74), (0.52, 0.85))),
+        ("R", poly((0.09, 0.50), (0.29, 0.24), (0.59, 0.48), (0.52, 0.58))),
+        ("P", poly((0.29, 0.24), (0.63, 0.15), (0.91, 0.42), (0.58, 0.53))),
+        ("S", line(0.29, 0.25, 0.63, 0.15, 0.048)),
+        ("Y", anyof(rect(0.21, 0.57, 0.34, 0.69), rect(0.64, 0.54, 0.76, 0.67))),
+        ("N", rect(0.39, 0.66, 0.49, 0.80)),
+    ]
+
+
+def faceted_trophy():
+    cup = poly((0.26, 0.22), (0.73, 0.22), (0.67, 0.52), (0.55, 0.64),
+               (0.55, 0.75), (0.70, 0.81), (0.70, 0.88), (0.30, 0.88),
+               (0.30, 0.81), (0.45, 0.75), (0.45, 0.64), (0.32, 0.52))
+    return [
+        ("P", rect(0.05, 0.08, 0.95, 0.92)),
+        ("N", ellipse(0.55, 0.85, 0.34, 0.078)),
+        ("O", anyof(ring(0.25, 0.37, 0.14, 0.08), ring(0.75, 0.37, 0.14, 0.08))),
+        ("Y", cup),
+        ("O", both(cup, lambda x, y: x > 0.54 + 0.06 * (y - 0.5) or y > 0.80)),
+        ("W", both(cup, line(0.33, 0.29, 0.39, 0.50, 0.071))),
+        ("R", star(0.50, 0.41, 0.105)),
+    ]
+
+
+def shaded_panda():
+    head = ellipse(0.51, 0.53, 0.33, 0.30)
+    return [
+        ("G", rect(0.05, 0.08, 0.95, 0.92)),
+        ("H", anyof(rect(0.09, 0.09, 0.15, 0.92), rect(0.83, 0.10, 0.91, 0.92),
+                    ellipse(0.51, 0.82, 0.31, 0.085))),
+        ("N", anyof(circle(0.26, 0.31, 0.13), circle(0.75, 0.31, 0.13))),
+        ("W", head),
+        ("T", both(head, ellipse(0.64, 0.71, 0.27, 0.13))),
+        ("N", anyof(ellipse(0.38, 0.51, 0.085, 0.105), ellipse(0.64, 0.51, 0.085, 0.105),
+                    ellipse(0.52, 0.65, 0.066, 0.045))),
+        ("W", anyof(circle(0.39, 0.52, 0.029), circle(0.62, 0.52, 0.029))),
+        ("S", anyof(ellipse(0.29, 0.62, 0.06, 0.032), ellipse(0.73, 0.62, 0.06, 0.032))),
+    ]
+
+
+def shaded_sailboat():
+    return [
+        ("B", rect(0.05, 0.08, 0.95, 0.92)),
+        ("D", rect(0.05, 0.73, 0.95, 0.92)),
+        ("V", poly((0.42, 0.71), (0.92, 0.81), (0.72, 0.88), (0.25, 0.83))),
+        ("O", poly((0.15, 0.65), (0.79, 0.65), (0.88, 0.59), (0.72, 0.79), (0.28, 0.79))),
+        ("R", poly((0.22, 0.73), (0.77, 0.73), (0.72, 0.79), (0.28, 0.79))),
+        ("N", line(0.52, 0.20, 0.52, 0.68, 0.053)),
+        ("W", poly((0.49, 0.19), (0.49, 0.62), (0.20, 0.62))),
+        ("T", poly((0.49, 0.30), (0.49, 0.62), (0.33, 0.62))),
+        ("W", poly((0.56, 0.32), (0.76, 0.61), (0.55, 0.61))),
+        ("Y", poly((0.53, 0.20), (0.68, 0.23), (0.53, 0.29))),
+    ]
+
+
+
+def compass_rose():
+    return [
+        ("N", lambda x, y: False),
+        ("D", star(0.50, 0.50, 0.47, inner=0.76, n=8)),
+        ("V", ring(0.50, 0.50, 0.33, 0.073)),
+        ("T", star(0.50, 0.50, 0.43, inner=0.28, n=4)),
+        ("J", star(0.50, 0.50, 0.28, inner=0.52, n=4)),
+        ("W", circle(0.50, 0.50, 0.10)),
+        ("O", anyof(circle(0.28, 0.28, 0.055), circle(0.72, 0.28, 0.055),
+                    circle(0.28, 0.72, 0.055), circle(0.72, 0.72, 0.055))),
+    ]
+
+
+def woven_leaf():
+    leaf = poly((0.16, 0.70), (0.28, 0.37), (0.61, 0.21), (0.85, 0.17), (0.82, 0.46),
+                (0.68, 0.73), (0.43, 0.85), (0.24, 0.80))
+    ribs = anyof(*[line(x, y, x + dx, y + dy, 0.045) for x, y, dx, dy in
+        ((0.37, 0.65, -0.07, -0.18), (0.48, 0.56, -0.06, -0.19), (0.62, 0.46, -0.05, -0.16),
+         (0.39, 0.64, 0.20, 0.05), (0.52, 0.53, 0.18, 0.06), (0.64, 0.43, 0.12, 0.04))])
+    return [
+        ("N", lambda x, y: False), ("H", leaf),
+        ("G", both(leaf, lambda x, y: x + y < 1.07 and y < 0.64)),
+        ("D", both(leaf, lambda x, y: x + y > 1.29)),
+        ("T", both(leaf, ribs)),
+        ("J", line(0.19, 0.86, 0.73, 0.34, 0.041)),
+    ]
+
+
 THEMED_LEVELS = [
     ("Лунный ушастик", lambda: pocket_creature("C", "T", 0)),
     ("Цветущая сакура", lambda: garden_tree(True)),
     ("Рыжая лиса", lisa), ("Звёздная ученица", lambda: anime_portrait("V", "S", 0)),
-    ("Кит у берега", kit), ("Лесной филин", filin), ("Баскетбол", basketball),
+    ("Рыба-фонарик", lantern_fish), ("Лесной филин", filin), ("Баскетбол", basketball),
     ("Молниехвост", lambda: pocket_creature("J", "U", 1)),
-    ("Деревянная избушка", izbushka), ("Гонка · Горный храм", mountain_temple),
+    ("Деревянная избушка", isometric_cabin), ("Гонка · Горный храм", mountain_temple),
     ("Планета с кольцами", ringed_planet),
     ("Космическая ракета", raketa), ("Портрет ниндзя", lambda: anime_portrait("E", "D", 1)),
     ("Божья коровка", bozhya_korovka), ("Летняя берёза", bereza),
     ("Тигрёнок", tigr), ("Паровоз", steam_train),
-    ("Ягодная рябина", ryabina), ("Узорная бабочка", babochka), ("Гонка · Парусник", korabl),
+    ("Ягодная рябина", ryabina), ("Мозаика · Компас", compass_rose), ("Гонка · Парусник", shaded_sailboat),
     ("Лесной дух", lambda: pocket_creature("H", "Y", 2)),
     ("Праздничный торт", birthday_cake), ("Рыжая заклинательница", lambda: anime_portrait("U", "V", 2)),
-    ("Подсолнух", podsolnuh), ("Морской маяк", mayak), ("Панда в бамбуке", panda),
-    ("Лесной ёжик", yozhik), ("Старый самовар", samovar), ("Петушок", petushok),
+    ("Подсолнух", podsolnuh), ("Морской маяк", mayak), ("Панда в бамбуке", shaded_panda),
+    ("Мозаика · Лист с прожилками", woven_leaf), ("Золотой кубок", faceted_trophy), ("Петушок", petushok),
     ("Гонка · Извержение", volcano),
     ("Вулканчик", lambda: pocket_creature("M", "O", 1)),
     ("Старый дуб", garden_tree), ("Уличная певица", lambda: anime_portrait("M", "T", 0)),
-    ("Лесной боровик", borovik), ("Гжельский чайник", gzhel), ("Синтезатор", synthesizer),
+    ("Спелая груша", faceted_pear), ("Гжельский чайник", gzhel), ("Синтезатор", synthesizer),
     ("Балалайка", balalaika), ("Оригами", origami_crane),
     ("Ледяная рыцарша", lambda: anime_portrait("C", "V", 1)), ("Гонка · Ледяной ушастик", lambda: pocket_creature("A", "B", 0)),
 ]
 
 
-def largest_color_patch(rows):
-    by_color = {}
-    for y, row in enumerate(rows):
-        for x, color in enumerate(row):
-            if color != ".":
-                by_color.setdefault(color, set()).add((x, y))
-    return max((len(patch) for tiles in by_color.values() for patch in color_patches(tiles)), default=0)
-
-
-def themed_mosaic(index, draw):
+def themed_mosaic(index, draw, with_light=False):
     size = 21 + index // 10
-    if index % 10 == 9:
-        size = 18 + int(index >= 30)
+    if index < 0 or index % 10 == 9:
+        size = 18 + int(index >= 30) - int(index == 9)
+    if draw == shaded_sailboat or draw == volcano:
+        size = 16
+    elif draw in {lantern_fish, shaded_panda, compass_rose, woven_leaf}:
+        size = 27
     layers = draw()
+    scene = SCENES[index + 1]
+    subject = layers[1:]
+    landscape = layers[0][1]
+    # Портреты в парке и городе получают полноценный кадр за силуэтом.
+    if 0 <= index < 40 and index + 41 in {44, 53, 63, 73, 79}:
+        landscape = rect(0.04, 0.06, 0.96, 0.94)
+    background = scene_layers(scene, index, landscape)
     grid = []
+    lighting = []
     for row in range(size):
         line = []
+        light_row = []
         for col in range(size):
             x, y = (col + 0.5) / size, (row + 0.5) / size
-            line.append(next((color for color, shape in reversed(layers) if shape(x, y)), "."))
+            color = next((color for color, shape in reversed(subject) if shape(x, y)), None)
+            is_background = color is None
+            if is_background:
+                color = next((color for color, shape in reversed(background) if shape(x, y)), ".") if landscape(x, y) else "."
+            shade = x * 0.27 + y * 0.55 + 0.11 * math.sin(x * 5 + y * 2)
+            light_row.append(str(min(3, max(0, int(shade * 5)))) if is_background and color != "." else "0")
+            line.append(color)
         grid.append(line)
-    counts = Counter(cell for row in grid for cell in row)
-    # Маленькие детали берут ближайший из уже использованных оттенков.
-    common = [color for color, count in counts.items() if color != "." and count >= 12]
-    if "N" in counts and 0 < counts["N"] < 12:
-        for y in range(size):
-            for x in range(size):
-                if grid[y][x] == "." and 1 <= x < size - 1 and 1 <= y < size - 1:
-                    if (x + 2 * y) % 9 == 0 and any(grid[y + dy][x + dx] != "." for dx, dy in NEIGHBORS):
-                        grid[y][x] = "N"
-                        counts["N"] += 1
-                        if counts["N"] >= 12:
-                            break
-            if counts["N"] >= 12:
-                common.append("N")
-                break
-    remap = {color: min(common, key=lambda other: color_distance(color, other))
-             for color in counts if color != "." and color not in common}
-    grid = [[remap.get(color, color) for color in row] for row in grid]
-    shaded = shade_mosaic(grid, index % 9)
-    assert largest_color_patch(shaded) <= 12
-    return shaded
+        lighting.append("".join(light_row))
+    # Сначала закрепляем смысловые цвета, затем объединяем редкие клетки
+    # с ближайшим уже присутствующим цветом без изменения силуэта.
+    rows = ["".join(row) for row in grid]
+    preferred = dict(zip("AKLUCJE", "WOWOPYD"))
+    colors = map_palette(rows, contrast=True, preferred=preferred)
+    colored = [list(row.translate(str.maketrans(colors))) for row in rows]
+    colored = ["".join(row) for row in colored]
+    counts = Counter("".join(colored))
+    counts.pop(".", None)
+    common = [color for color, count in counts.items() if count >= 8]
+    remap = {color: min(common, key=lambda other: distance(PALETTE[color], PALETTE[other]))
+             for color in counts if color not in common}
+    result = [row.translate(str.maketrans(remap)) for row in colored]
+    return (result, lighting) if with_light else result
 
 
-NEIGHBORS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+
+
+# Каждый мотив собран из отдельных планов: небо, дальний силуэт и передний план.
+SCENES = (
+    "mountains",
+    "night", "garden", "woods", "park", "sea", "night", "city", "night", "woods", "mountains",
+    "night", "night", "city", "garden", "woods", "woods", "city", "garden", "garden", "sea",
+    "woods", "table", "park", "garden", "sea", "woods", "woods", "stage", "garden", "mountains",
+    "mountains", "woods", "city", "garden", "table", "stage", "stage", "sea", "park", "night",
+)
+
+
+def cloud(x, y, width):
+    return anyof(ellipse(x, y, width, width * 0.30),
+                 ellipse(x - width * 0.25, y - width * 0.20, width * 0.47, width * 0.35),
+                 ellipse(x + width * 0.31, y - width * 0.10, width * 0.43, width * 0.31))
+
+
+def scene_layers(scene, index, landscape):
+    sway = (index % 5 - 2) * 0.035
+    clouds = anyof(cloud(0.17, 0.22, 0.15), cloud(0.80, 0.18 + sway, 0.17), cloud(0.61, 0.34, 0.12))
+    if scene == "sea":
+        return [
+            ("B", landscape), ("T", clouds),
+            ("D", lambda x, y: y > 0.69 + 0.055 * math.sin(x * 12)),
+            ("T", anyof(ellipse(0.16, 0.77, 0.13, 0.026), ellipse(0.81, 0.83, 0.16, 0.030),
+                        ellipse(0.40, 0.90, 0.16, 0.027))),
+            ("V", lambda x, y: y > 0.86 + 0.046 * math.sin(x * 10 + 1)),
+        ]
+    if scene == "night":
+        return [
+            ("V", landscape), ("P", ellipse(0.5, 0.72, 0.62, 0.25)),
+            ("N", lambda x, y: y > 0.84 + 0.06 * math.cos(x * 10)),
+            ("T", anyof(star(0.18, 0.20, 0.087), star(0.75, 0.16, 0.077),
+                        star(0.89, 0.39, 0.075), star(0.12, 0.66, 0.07))),
+            ("W", minus(circle(0.77, 0.28, 0.105), circle(0.81, 0.25, 0.087))),
+        ]
+    if scene == "mountains":
+        sky = "P" if index == 29 else "B"
+        return [
+            (sky, landscape), ("O", ellipse(0.74, 0.23, 0.20, 0.15)), ("W", clouds),
+            ("V", poly((0, 0.78), (0.27, 0.33), (0.52, 0.65), (0.75, 0.41), (1, 0.72), (1, 0.93), (0, 0.93))),
+            ("S", poly((0.16, 0.51), (0.27, 0.33), (0.42, 0.52), (0.28, 0.46))),
+            ("D", lambda x, y: y > 0.82 + 0.05 * math.sin(x * 9)),
+        ]
+    if scene == "city":
+        skyline = anyof(*[rect(x, h, x + width, 0.72)
+                         for x, h, width in [(0.04, 0.38, 0.12), (0.18, 0.50, 0.12), (0.69, 0.43, 0.13), (0.84, 0.33, 0.12)]])
+        return [
+            ("B", landscape), ("W", clouds), ("V", skyline),
+            ("Y", both(skyline, lambda x, y: int(x * 22) % 3 == 1 and int(y * 20) % 4 == 2)),
+            ("D", rect(0, 0.69, 1, 1)),
+            ("N", poly((0.43, 0.62), (0.57, 0.62), (0.80, 1), (0.19, 1))),
+            ("W", anyof(line(0.50, 0.74, 0.49, 0.81, 0.028), line(0.49, 0.86, 0.48, 0.95, 0.038))),
+        ]
+    if scene in {"park", "woods", "garden"}:
+        trees = anyof(ellipse(0.11, 0.44, 0.16, 0.22), ellipse(0.90, 0.40, 0.19, 0.24),
+                      ellipse(0.22, 0.60, 0.17, 0.13), ellipse(0.82, 0.61, 0.17, 0.14))
+        path = poly((0.48, 0.67), (0.56, 0.67), (0.73, 1), (0.30, 1))
+        petals = anyof(circle(0.11, 0.78, 0.052), circle(0.81, 0.77, 0.053), circle(0.87, 0.90, 0.059))
+        return [
+            ("B", landscape), ("W", clouds),
+            ("D", trees), ("H", both(trees, lambda x, y: y > 0.46 + 0.07 * math.cos(x * 12))),
+            ("G", lambda x, y: y > 0.73 + 0.065 * math.sin(x * 9)),
+            ("J", path if scene == "park" else petals),
+        ]
+    if scene == "table":
+        return [
+            ("S", landscape), ("P", ellipse(0.50, 0.50, 0.47, 0.31)),
+            ("O", rect(0, 0.73, 1, 1)), ("N", ellipse(0.52, 0.81, 0.37, 0.086)),
+            ("J", anyof(ellipse(0.15, 0.76, 0.11, 0.024), ellipse(0.84, 0.91, 0.10, 0.028))),
+        ]
+    return [
+        ("P", landscape), ("V", rect(0.0, 0.75, 1.0, 1.0)),
+        ("M", poly((0.07, 0.08), (0.25, 0.08), (0.42, 0.75), (0.25, 0.79))),
+        ("D", poly((0.72, 0.09), (0.89, 0.09), (0.74, 0.81), (0.57, 0.75))),
+        ("N", ellipse(0.51, 0.85, 0.35, 0.098)),
+    ]
+
+
 SOURCE_PALETTE = PALETTE
 PALETTE = {'W': 'ffffff', 'N': '404349', 'G': '55f62d', 'D': '2a9a88', 'B': '00a4ff', 'Y': 'ffee3a', 'R': 'da1314', 'S': 'ffbaff', 'O': 'ff9800', 'V': '1352ff', 'T': '40f4ff', 'P': 'a33aff', 'M': 'bf5c77', 'H': '058a00'}
 
@@ -1387,69 +1603,21 @@ def distance(a, b):
     return sum((x - y) ** 2 for x, y in zip(rgb(a), rgb(b)))
 
 
-def color_distance(a, b):
-    return distance(SOURCE_PALETTE[a], SOURCE_PALETTE[b])
-
-
-def map_palette(rows, contrast=False):
+def map_palette(rows, contrast=False, preferred=None):
     counts = Counter("".join(rows))
     counts.pop(".", None)
     used = {}
     for color in sorted(counts, key=lambda c: (-counts[c], c)):
         choices = [c for c in PALETTE if c not in used.values()]
         distinct = [c for c in choices if all(distance(PALETTE[c], PALETTE[d]) >= 95**2 for d in used.values())]
-        used[color] = min(distinct if contrast and distinct else choices,
-                          key=lambda c: distance(SOURCE_PALETTE[color], PALETTE[c]))
+        options = distinct if contrast and distinct else choices
+        if preferred is not None:
+            desired = preferred.get(color, color)
+            target = PALETTE.get(desired, SOURCE_PALETTE[color])
+        else:
+            target = SOURCE_PALETTE[color]
+        used[color] = min(options, key=lambda c: distance(target, PALETTE[c]))
     return used
-
-
-def shade_mosaic(grid, phase):
-    palette = map_palette(["".join(row) for row in grid], contrast=True)
-    rows = [[palette.get(color, color) for color in row] for row in grid]
-    # Разделяем фоновую заливку контрастными цветовыми участками.
-    counts = Counter(cell for row in rows for cell in row)
-    counts.pop(".", None)
-    dominant = counts.most_common(1)[0][0]
-    if counts[dominant] >= 55:
-        choices = [c for c in PALETTE if c not in counts and
-                   min(distance(PALETTE[c], PALETTE[d]) for d in counts) >= 95**2]
-        if choices:
-            accent = min(choices, key=lambda c: distance(PALETTE[c], PALETTE[dominant]))
-            for y, row in enumerate(rows):
-                for x, color in enumerate(row):
-                    if color == dominant and ((x + phase % 3) // 3 + (y + phase // 3) // 3) % 2:
-                        row[x] = accent
-    for color in sorted(set(cell for row in rows for cell in row) - {"."}):
-        remaining = {(x, y) for y, row in enumerate(rows) for x, cell in enumerate(row) if cell == color}
-        for patch in color_patches(remaining):
-            split_patch(rows, patch)
-    return ["".join(row) for row in rows]
-
-
-def color_patches(points):
-    remaining = points.copy()
-    while remaining:
-        first = min(remaining)
-        remaining.remove(first)
-        pending = [first]
-        for x, y in pending:
-            for dx, dy in NEIGHBORS:
-                neighbor = (x + dx, y + dy)
-                if neighbor in remaining:
-                    remaining.remove(neighbor)
-                    pending.append(neighbor)
-        yield set(pending)
-
-
-def split_patch(rows, patch):
-    if len(patch) <= 12:
-        return
-    # В узком месте достаточно одного прозрачного шва, чтобы сохранить детали рисунка.
-    cut = min(patch, key=lambda tile: (max(map(len, color_patches(patch - {tile}))), tile))
-    x, y = cut
-    rows[y][x] = "."
-    for part in color_patches(patch - {cut}):
-        split_patch(rows, part)
 
 
 def main():
@@ -1457,9 +1625,10 @@ def main():
     out = ["# Сгенерировано tools/make_levels.py — не редактируй руками.",
            "class_name Levels", "", "const LIST := ["]
     rendered = []
-    for i, (name, fn) in enumerate(LEVELS + THEMED_LEVELS):
-        if i >= len(LEVELS):
-            rows = themed_mosaic(i - len(LEVELS), fn)
+    for i, (name, fn) in enumerate(LEVELS[:39] + [("Гонка · Горный закат", mountain_sunset)] + THEMED_LEVELS):
+        lighting = []
+        if i >= 39:
+            rows, lighting = themed_mosaic(i - len(LEVELS), fn, with_light=True)
         elif name in FIGURES:
             rows = render(fit(fn()), FIGURE_SIZES[i // 10], name)
         else:
@@ -1468,7 +1637,7 @@ def main():
                                      for cycle in ART_PALETTES.get(name, ()) for j, ch in enumerate(cycle)})
         rows = [row.translate(translation) for row in rows]
         order = []
-        if i < len(LEVELS):
+        if i < 39:
             colors = map_palette(rows)
             order = [colors[c.translate(translation)] for c in list(SOURCE_PALETTE)[:13]
                      if c.translate(translation) in colors]
@@ -1484,6 +1653,10 @@ def main():
         out.append('\t\t"map": [')
         out.extend('\t\t\t"%s",' % r for r in rows)
         out.append("\t\t],")
+        if lighting:
+            out.append('		"lighting": [')
+            out.extend('			"%s",' % row for row in lighting)
+            out.append("\t\t],")
         out.append("\t},")
     out.append("]")
     with open(os.path.join(root, "scripts", "levels.gd"), "w") as f:
