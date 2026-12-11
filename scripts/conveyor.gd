@@ -70,7 +70,7 @@ func scroll(distance: float) -> void:
 	var step := length / chevrons.instance_count
 	for i in chevrons.instance_count:
 		var d := scroll_offset + i * step
-		var forward := (point(d + 0.05) - point(d - 0.05)).normalized()
+		var forward := tangent(d)
 		chevrons.set_instance_transform(i, Transform3D(Basis(forward, Vector3.UP, forward.cross(Vector3.UP)), point(d) + Vector3.UP * 0.01))
 
 
@@ -124,10 +124,26 @@ func point(d: float) -> Vector3:
 	return Vector3(p.x, ROAD_HEIGHT, p.y)
 
 
+# Касательная берётся из геометрии дорожки, без двух дополнительных вычислений позиции.
+func tangent(d: float) -> Vector3:
+	var side_length := straight + arc
+	var distance := fposmod(d, length)
+	var side := int(distance / side_length)
+	var along := distance - side * side_length
+	var angle := maxf(0.0, along - straight) / corner_radius
+	var x := cos(angle)
+	var z := -sin(angle)
+	match side:
+		1: return Vector3(z, 0, -x)
+		2: return Vector3(-x, 0, -z)
+		3: return Vector3(-z, 0, x)
+	return Vector3(x, 0, z)
+
+
 # Направление внутрь поля (куда смотрит стрелок).
 func inward(d: float) -> Vector3:
-	var t := (point(d + 0.05) - point(d - 0.05)).normalized()
-	return Vector3(t.z, 0, -t.x)
+	var forward := tangent(d)
+	return Vector3(forward.z, 0, -forward.x)
 
 
 # Сторона и полоса напротив точки d, либо (-1, -1) на углах.

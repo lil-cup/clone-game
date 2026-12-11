@@ -22,7 +22,7 @@ const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
 const MOBILE_FRAGMENT_LIMIT := 4
-const WEB_3D_WIDTH := 640.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
+const WEB_3D_WIDTH := 560.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
 
@@ -48,6 +48,7 @@ var reward_claimed := false
 var belt_speed := SPEED
 var speed_boost_available := false
 var speed_boost_active := false
+var motion_debt := 0.0
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_cylinder: CylinderMesh
 var link_sphere: SphereMesh
@@ -182,8 +183,8 @@ func _process(delta: float) -> void:
 	if mobile_web and not finished:
 		adjust_mobile_resolution(delta)
 	update_shot_effects(delta)
-	update_links()
 	if finished:
+		update_links()
 		return
 	if time_label and not board_cleared:
 		time_left = maxf(0.0, time_left - delta)
@@ -193,12 +194,12 @@ func _process(delta: float) -> void:
 			return
 	delta = steady_delta(delta)
 	belt_clock += delta
-	var target := SPEED * ENDGAME_BOOST if speed_boost_active or (not speed_boost_available and endgame()) else SPEED
-	belt_speed = move_toward(belt_speed, target, ACCELERATION * delta)
+	belt_speed = move_toward(belt_speed, target_belt_speed(), ACCELERATION * delta)
 	conveyor.scroll(belt_speed * delta)
 	try_enter()
 	for s in belt.duplicate():
 		move_on_belt(s, delta)
+	update_links()
 	update_belt_label()
 
 
@@ -208,16 +209,22 @@ func _process(delta: float) -> void:
 # при явном подвисании, чтобы лента не отставала от часов.
 func steady_delta(delta: float) -> float:
 	var hitch := delta > frame_time * 1.8
-	# Среднее подстраивается и под долгие кадры (телефон перешёл на 30 FPS), но одно
-	# подвисание сильно его не сдвигает.
 	frame_time = lerpf(frame_time, minf(delta, 0.1), 0.05)
-	return delta if hitch else frame_time
+	if not mobile_web:
+		return delta if hitch else frame_time
+	# Распределяем отставание по нескольким кадрам, чтобы панды не рыскали рывками.
+	if delta > 0.12:
+		motion_debt = 0.0
+		return frame_time
+	var movement := clampf(frame_time + motion_debt * 0.22, frame_time * 0.8, frame_time * 1.28)
+	motion_debt = clampf(motion_debt + delta - movement, -frame_time * 2.0, frame_time * 2.0)
+	return movement
 
 
 # На айфоне (экран 1170 точек в ширину) 3D в 75% разрешения видеокарта не успевала
 # дорисовывать: FPS ровные 60, а пушки на ленте ехали рывками — часть кадров не доходила
-# до экрана. При ~600 точках по ширине было плавно. Пробуем 640 для более чётких панд,
-# сохраняя исходные пределы масштаба для разных размеров экрана.
+# до экрана. Для мобильного браузера держим меньшую ширину 3D-буфера,
+# интерфейс и текст рисуются в полном разрешении.
 func fit_3d_resolution() -> void:
 	get_viewport().scaling_3d_scale = clampf(mobile_render_width / maxf(get_window().size.x, 1.0), 0.3, 1.0)
 
@@ -389,6 +396,11 @@ func endgame() -> bool:
 	for col in columns:
 		remaining += col.size()
 	return remaining <= ENDGAME_SHOOTERS
+
+
+
+func target_belt_speed() -> float:
+	return SPEED * ENDGAME_BOOST if speed_boost_active or endgame() else SPEED
 
 
 # Обновляется и в _process, и отдельно: на паузе (подарок, обучение) _process стоит.
@@ -1010,7 +1022,7 @@ func toggle_speed() -> void:
 	if finished:
 		return
 	speed_boost_active = not speed_boost_active
-	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
+	belt_speed = target_belt_speed()
 	Progress.set_speed_boost_enabled(speed_boost_active)
 	booster_bar.refresh_speed_button()
 

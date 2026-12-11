@@ -31,6 +31,8 @@ const MAX_HIDDEN := [0.20, 0.30, 0.40]  # большая часть очеред
 const COLUMNS := 4
 const MOSAIC_FROM := 39
 const TIMED_INTERVAL := 10
+const FULL_SECRET_LEVELS := [48, 68]
+const EXTRA_SECRET_LEVELS := [43, 54, 63, 74]
 const TIME_LIMIT := 120
 
 # С какого уровня (с нуля) появляются связанные стрелки: пара уезжает на ленту только вместе.
@@ -417,6 +419,13 @@ func mosaic_columns(list: Array[Dictionary], rng: RandomNumberGenerator) -> Arra
 	var triple_at := rng.randi_range(3, 5) if style in [3, 4, 7, 9] else -1
 	var pair_at := 2 if style in [1, 4, 5, 6, 8, 9] else -1
 	var hidden: float = [0.0, 0.18, 0.26, 0.12, 0.26, 0.0, 0.32, 0.0, 0.18, 0.25][style]
+	var full_secret := index + 1 in FULL_SECRET_LEVELS
+	if full_secret:
+		# У связки цвет виден по трубке, поэтому в закрытой очереди оставляем одиночных пушек.
+		triple_at = -1
+		pair_at = -1
+	elif index + 1 in EXTRA_SECRET_LEVELS:
+		hidden = 0.72
 	while i < list.size():
 		var length := 1
 		var vertical := false
@@ -433,8 +442,11 @@ func mosaic_columns(list: Array[Dictionary], rng: RandomNumberGenerator) -> Arra
 		for offset in length:
 			var item := list[i + offset]
 			var column := start if vertical else start + offset
-			var early := columns[column].size() in [1, 2] and i < list.size() / 2.0
+			var tier := columns[column].size()
+			var early := tier in [1, 2] and i < list.size() / 2.0
 			item.hide = length == 1 and rng.randf() < hidden and early
+			if full_secret:
+				item.hide = tier > 0
 			if length > 1:
 				item.pair = group_id
 				item.group_size = length

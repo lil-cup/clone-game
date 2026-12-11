@@ -1,5 +1,6 @@
 extends SubViewportContainer
 
+const PANDA_SPRITE := preload("res://assets/panda_speed_preview.png")
 const PANDA_COLORS := ["S", "Y", "B", "P"]
 const BLOCK_PATTERN := [
 	".SS.SS.",
@@ -135,16 +136,5 @@ func _draw() -> void:
 	var circuit := track.get_baked_length()
 	for i in PANDA_COLORS.size():
 		var at := track.sample_baked(fposmod(distance + i * circuit / PANDA_COLORS.size(), circuit))
-		draw_flat_panda(at, Level.COLORS[PANDA_COLORS[i]])
-
-
-func draw_flat_panda(at: Vector2, color: Color) -> void:
-	var dark := color.darkened(0.7)
-	for side in [-1, 1]:
-		draw_circle(at + Vector2(side * 10, -9), 6.0, dark, true, -1.0, true)
-	draw_circle(at + Vector2(0, 2), 14.0, dark, true, -1.0, true)
-	draw_circle(at, 13.0, color, true, -1.0, true)
-	for side in [-1, 1]:
-		draw_circle(at + Vector2(side * 5, 0), 3.2, dark, true, -1.0, true)
-		draw_circle(at + Vector2(side * 5 - 1, -1), 0.9, Color.WHITE, true, -1.0, true)
-	draw_circle(at + Vector2(0, 5), 1.8, dark, true, -1.0, true)
+		var box := Rect2(at - Vector2(18, 18), Vector2(36, 36))
+		draw_texture_rect(PANDA_SPRITE, box, false, Level.COLORS[PANDA_COLORS[i]])

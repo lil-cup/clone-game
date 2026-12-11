@@ -572,14 +572,8 @@ func make_shop_button() -> Button:
 		changed.connect(button.queue_redraw)
 	button.draw.connect(draw_menu_badge.bind(button))
 
-	# Убираем прозрачные поля, чтобы относительно круга центрировался рисунок.
-	var texture := preload("res://assets/shop.png")
-	var scale_factor := texture.get_width() / 1254.0
-	var art := AtlasTexture.new()
-	art.atlas = texture
-	art.region = Rect2(Vector2(178, 101) * scale_factor, Vector2(892, 1074) * scale_factor)
 	var icon := TextureRect.new()
-	icon.texture = art
+	icon.texture = preload("res://assets/shop.png")
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.size = Vector2(124, 124)

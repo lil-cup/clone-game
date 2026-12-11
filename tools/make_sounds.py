@@ -65,18 +65,6 @@ def shot(scale, seed):
     return out
 
 
-def click():
-    """Нажатие кнопки: мягкий короткий «тук» — почти чистый тон 860 Гц
-    с призвуком 1.3 кГц, плавная атака в пару миллисекунд и затухание за ~20 мс."""
-    length = 0.05
-    out = []
-    for i in range(int(RATE * length)):
-        t = i / RATE
-        v = math.sin(2 * math.pi * 860 * t) + 0.8 * math.sin(2 * math.pi * 1335 * t) * math.exp(-t * 60)
-        out.append(min(1.0, t / 0.004) * v * math.exp(-t * 150))
-    return out
-
-
 def fail():
     """Уровень не пройден: грустный «уа-уа-уа-уааа», как у тромбона с сурдиной.
     Четыре ноты сползают вниз по полутонам (соль-диез, соль, фа-диез, фа),
@@ -200,7 +188,6 @@ def main():
     save(os.path.join(folder, "coin.wav"), coin())
     save(os.path.join(folder, "coins_burst.wav"), coins_burst())
     save(os.path.join(folder, "win.wav"), win())
-    save(os.path.join(folder, "click.wav"), click())
     save(os.path.join(folder, "fail.wav"), fail())
     for old in os.listdir(folder):
         if old.startswith("pop_") and old.endswith(".wav"):
