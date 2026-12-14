@@ -194,6 +194,61 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 const engine = new Engine(GODOT_CONFIG);
 
+// Проверяем сборку при запуске и после возвращения из фона.
+window.gameUpdates = (() => {
+	let inMenu = false;
+	let pending = false;
+	let reloading = false;
+	let checking = false;
+	function applyReadyUpdate() {
+		if (pending && inMenu && !document.hidden && !reloading) {
+			reloading = true;
+			window.location.reload();
+		}
+	}
+	async function check() {
+		if (checking || document.hidden) return;
+		checking = true;
+		try {
+			const registration = await navigator.serviceWorker.getRegistration();
+			if (registration) {
+				if (registration.waiting) registration.waiting.postMessage('claim');
+				await registration.update();
+			}
+		} catch (error) {
+			console.warn('Проверка обновлений PWA отложена', error);
+		} finally {
+			checking = false;
+		}
+	}
+	if (GODOT_CONFIG.serviceWorker && 'serviceWorker' in navigator) {
+		let controlled = Boolean(navigator.serviceWorker.controller);
+		navigator.serviceWorker.addEventListener('controllerchange', () => {
+			if (!navigator.serviceWorker.controller) return;
+			if (controlled) pending = true;
+			controlled = true;
+			applyReadyUpdate();
+		});
+		document.addEventListener('visibilitychange', () => {
+			if (!document.hidden) {
+				applyReadyUpdate();
+				check();
+			}
+		});
+		window.addEventListener('pageshow', event => {
+			if (event.persisted) check();
+		});
+		window.addEventListener('online', check);
+		check();
+	}
+	return {
+		setMenu(active) {
+			inMenu = active;
+			applyReadyUpdate();
+		},
+	};
+})();
+
 const installedDisplay = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 	(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

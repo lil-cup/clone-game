@@ -1,7 +1,6 @@
 class_name Game
 extends Node3D
 
-const Wallpaper := preload("res://scripts/wallpaper.gd")
 
 const MAX_ON_BELT := 5
 const FIELD := 18.0          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
@@ -12,7 +11,7 @@ const ACCELERATION := 6.0    # насколько быстро лента раз
 const SPACING := 2.6         # расстояние между стрелками на ленте
 const MOVE_TIME := 0.3
 const COLUMN_STEP := Vector2(4.6, 3.6)
-const SLOT_STEP := 4.0
+const SLOT_STEP := 4.75
 const BIG := 1.75            # пушки в колонках и слотах крупнее, чем на ленте
 const BELT_SCALE := 1.2      # размер пушки на ленте
 const CAMERA_TILT := 62.0    # угол камеры к полу в градусах: 90 — строго сверху, меньше — видны бока блоков
@@ -22,7 +21,7 @@ const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
 const MOBILE_FRAGMENT_LIMIT := 4
-const WEB_3D_WIDTH := 640.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
+const WEB_3D_WIDTH := 800.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
 
@@ -115,7 +114,11 @@ func _ready() -> void:
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
 	make_board_visuals()
-	make_wallpaper()
+	if OS.has_feature("web"):
+		var backdrop := JavaScriptBridge.get_interface("gameBackdrop")
+		if backdrop != null:
+			var edge: String = "#" + $WorldEnvironment.environment.background_color.to_html(false)
+			backdrop.setEdgeColors(edge, edge)
 	make_hud()
 	make_sounds()
 
@@ -210,10 +213,7 @@ func steady_delta(delta: float) -> float:
 	return delta if hitch else frame_time
 
 
-# На айфоне (экран 1170 точек в ширину) 3D в 75% разрешения видеокарта не успевала
-# дорисовывать: FPS ровные 60, а пушки на ленте ехали рывками — часть кадров не доходила
-# до экрана. При ~600 точках по ширине было плавно. Пробуем 640 для более чётких панд,
-# сохраняя исходные пределы масштаба для разных размеров экрана.
+# Ограничиваем число пикселей на экранах с высокой плотностью.
 func fit_3d_resolution() -> void:
 	get_viewport().scaling_3d_scale = clampf(WEB_3D_WIDTH / get_window().size.x, 0.5, 1.0)
 
@@ -330,7 +330,7 @@ func try_enter() -> void:
 		var group_size := 1
 		while group_size < pending.size() and s.linked.has(pending[group_size]):
 			group_size += 1
-		var room := (SPACING + belt_speed * MOVE_TIME) * group_size
+		var room := (SPACING + SPEED * ENDGAME_BOOST * MOVE_TIME) * group_size
 		for b in belt:
 			if b.distance > conveyor.length - room and starts_another_lap(b):
 				return
@@ -399,23 +399,21 @@ func move_on_belt(s: Shooter, delta: float) -> void:
 	# Двигаемся маленькими шагами, чтобы не пропустить полосу при подлагивании.
 	var left := belt_speed * delta
 	while left > 0.0:
-		var step := minf(left, 0.5)
+		var step := minf(left, minf(0.5, FIELD / level.size))
 		left -= step
 		s.distance += step
+		if s.distance >= conveyor.exit_distance and not starts_another_lap(s):
+			s.position = conveyor.point(conveyor.exit_distance)
+			finish_lap(s)
+			return
 		if s.distance >= conveyor.length:
-			# Напарница уже ушла в слот — едем за ней, а не на новый круг: иначе пара разорвана,
-			# ту, что в слоте, не отправить без напарницы, и уровень застревал навсегда.
-			if starts_another_lap(s):
-				s.distance -= conveyor.length  # последние стрелки — едет ещё круг, а не в слот
-			else:
-				finish_lap(s)
-				return
+			s.distance -= conveyor.length
 		var lane: Vector2i = conveyor.lane_at(s.distance)
 		if lane != s.last_lane:
 			s.last_lane = lane
 			if lane.x >= 0 and shoot(s, lane):
 				return
-	s.position = conveyor.point(s.distance)
+	s.position = conveyor.rider_position(s.distance)
 	s.rotation.y = rotation_towards(conveyor.inward(s.distance))
 
 
@@ -488,11 +486,20 @@ func finish_lap(s: Shooter) -> void:
 	slots[i] = s
 	s.slot = i
 	s.state = Shooter.State.MOVING
-	var t := move(s, slot_position(i))
+	# Сначала спускаемся вдоль левого края, затем поворачиваем к свободному слоту.
+	var start := s.position
+	var bend := Vector3(start.x, 0, bottom_edge() + 3.0)
+	var t := create_tween()
+	t.tween_method(func(progress: float):
+		if s.slot >= 0:
+			s.position = start.bezier_interpolate(bend, bend, slot_position(s.slot), progress),
+		0.0, 1.0, MOVE_TIME)
 	t.parallel().tween_property(s, "rotation:y", nearest_turn(s.rotation.y, PI), MOVE_TIME)
 	s.face_player(true)
 	t.parallel().tween_property(s, "scale", Vector3.ONE * BIG, MOVE_TIME)
 	t.tween_callback(func():
+		if s.slot < 0:
+			return
 		s.state = Shooter.State.IN_SLOT
 		if tutorial:
 			tutorial.landed_in_slot(s))
@@ -647,15 +654,6 @@ func update_links() -> void:
 	for l in links:
 		var a: Shooter = l.a
 		var b: Shooter = l.b
-		var shown := a.visible and b.visible
-		if l.get("shown", true) != shown:
-			l.shown = shown
-			for piece: MeshInstance3D in l.parts + l.joints:
-				piece.visible = shown
-		if not shown or (l.get("last_a") == a.transform and l.get("last_b") == b.transform):
-			continue
-		l.last_a = a.transform
-		l.last_b = b.transform
 		var size := (a.scale.x + b.scale.x) / 2.0
 		var from := a.position + Vector3(0, 1.05 * a.scale.x, 0)
 		var to := b.position + Vector3(0, 1.05 * b.scale.x, 0)
@@ -703,11 +701,12 @@ func compact_slots() -> void:
 		slots[i] = s
 		if s and s.slot != i:
 			s.slot = i
-			move(s, slot_position(i))
+			if s.state == Shooter.State.IN_SLOT:
+				move(s, slot_position(i))
 
 
 func column_position(c: int, tier: int) -> Vector3:
-	return Vector3((c - (columns.size() - 1) / 2.0) * COLUMN_STEP.x, 0, bottom_edge() + 10.7 + tier * COLUMN_STEP.y)
+	return Vector3((c - (columns.size() - 1) / 2.0) * COLUMN_STEP.x, 0, bottom_edge() + 10.1 + tier * COLUMN_STEP.y)
 
 
 func layout_columns(animated: bool) -> void:
@@ -731,10 +730,11 @@ func layout_columns(animated: bool) -> void:
 				s.position = target
 
 
-# Ожидающие въезда стоят стопкой под точкой въезда.
+# Очередь собирается справа от въезда, оставляя левый край свободным для схода в слоты.
 func layout_pending() -> void:
+	var entry := conveyor.point(0.0)
 	for i in pending.size():
-		move(pending[i], conveyor.point(0.0) * Vector3(1, 0, 1) + Vector3(0, 0, 3.0 * (i + 1)))
+		move(pending[i], Vector3(entry.x + 1.5 + i * SPACING, 0, bottom_edge() + 1.65))
 
 
 func move(s: Shooter, to: Vector3) -> Tween:
@@ -790,14 +790,22 @@ func make_board_visuals() -> void:
 	board.position.y = 0.05
 	add_child(board)
 
+	# Сплющиваем только по высоте, сохраняя радиус углов в плоскости поля.
+	var rim := RoundedBox.make(Vector3(4.38, 1.7, 4.3), 0.82, 5)
+	var inset := RoundedBox.make(Vector3(4.04, 1.5, 3.96), 0.69, 5)
 	for i in slots.size():
 		var slot := MeshInstance3D.new()
-		var plate := BoxMesh.new()
-		plate.size = Vector3(3.6, 0.1, 3.4)
-		slot.mesh = plate
-		slot.material_override = color_material(SLOT_COLOR)
+		slot.mesh = rim
+		slot.material_override = color_material(Color("777ca5"))
+		slot.scale.y = 0.09
 		slot.position = slot_position(i)
 		add_child(slot)
+		var well := MeshInstance3D.new()
+		well.mesh = inset
+		well.material_override = color_material(SLOT_COLOR)
+		well.scale.y = 0.08
+		well.position = slot_position(i) + Vector3.UP * 0.08
+		add_child(well)
 
 
 # Материалы кэшируются: выстрелов много, и создавать их каждый раз дорого (особенно в браузере).
@@ -815,7 +823,7 @@ func fit_camera() -> void:
 	# Над панелью бустеров оставляем место для первых трёх рядов пушек.
 	var top := -bottom_edge() - 8.5
 	var bottom := column_position(0, 2).z + 2.0
-	var need_width := bottom_edge() * 2.0 + 2.0
+	var need_width := bottom_edge() * 2.0 + 0.8
 	var need_height := bottom - top
 	var play_height := view.y
 	if booster_bar:
@@ -852,18 +860,6 @@ func screen_to_world(screen: Vector2) -> Vector3:
 
 
 # ---------- Интерфейс ----------
-
-func make_wallpaper() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = -1
-	add_child(layer)
-	var backdrop := Wallpaper.new()
-	backdrop.muted = true
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.apply(Wallpaper.current_id())
-	layer.add_child(backdrop)
-
 
 func make_hud() -> void:
 	hud = CanvasLayer.new()

@@ -1,0 +1,40 @@
+// Список файлов с контрольными суммами добавляет tools/export_web.py.
+const prefix = 'Панда Болл-sw-cache-' + self.registration.scope + '-';
+const cacheName = prefix + BUILD_ID;
+const root = new URL(self.registration.scope);
+const files = new Map(Object.entries(ASSETS).map(([name, hash]) => [
+	new URL(name, root).href, hash,
+]));
+
+self.addEventListener('install', event => {
+	event.waitUntil((async () => {
+		const cache = await caches.open(cacheName);
+		// addAll атомарно записывает комплект только после проверки всех ответов.
+		await cache.addAll(Array.from(files, ([url, integrity]) =>
+			new Request(url, { cache: 'no-cache', integrity })));
+		await self.skipWaiting();
+	})());
+});
+
+self.addEventListener('activate', event => {
+	event.waitUntil((async () => {
+		await self.clients.claim();
+		const names = await caches.keys();
+		await Promise.all(names.filter(name => name !== cacheName &&
+			(name.startsWith(prefix) || /^Панда Болл-sw-cache-\d+\|\d+$/.test(name)))
+			.map(name => caches.delete(name)));
+	})());
+});
+
+self.addEventListener('fetch', event => {
+	if (event.request.method !== 'GET') return;
+	const url = new URL(event.request.url);
+	if (url.origin !== root.origin) return;
+	if (url.pathname === root.pathname) url.pathname += 'index.html';
+	url.search = '';
+	if (!files.has(url.href)) return;
+	event.respondWith((async () => {
+		const cache = await caches.open(cacheName);
+		return await cache.match(url.href) || fetch(event.request);
+	})());
+});

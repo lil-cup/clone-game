@@ -15,7 +15,6 @@ const THEMES := [
 ]
 
 var theme_id := CLASSIC
-var muted := false
 var portrait_only := false
 var illustration: Texture2D
 var illustration_path := ""
@@ -58,10 +57,6 @@ func update_web_edge_colors() -> void:
 	elif theme_id == CLASSIC:
 		top = Color("1079da")
 		bottom = Color("0d73d9")
-	if muted:
-		var dim := Color(0.035, 0.045, 0.12)
-		top = top.lerp(dim, 0.40)
-		bottom = bottom.lerp(dim, 0.40)
 	backdrop.setEdgeColors("#" + top.to_html(false), "#" + bottom.to_html(false))
 	if backdrop.needsBottomBlend == true:
 		var colors := Gradient.new()
@@ -106,8 +101,6 @@ func _draw() -> void:
 		var visible_size := size / scale_to_cover
 		var source := Rect2((image_size - visible_size) * 0.5, visible_size)
 		draw_texture_rect_region(illustration, area, source)
-	if muted:
-		draw_rect(area, Color(0.035, 0.045, 0.12, 0.40))
 	if web_bottom_blend != null:
 		var blend_height := minf(94.0, size.y)
 		draw_texture_rect(web_bottom_blend,

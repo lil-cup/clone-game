@@ -58,7 +58,19 @@ var settings_text: Label
 var settings_coins: VBoxContainer  # подпись с монетками вместо settings_text, когда в ней цена
 
 
+func set_update_menu(active: bool) -> void:
+	if OS.has_feature("web"):
+		var updates := JavaScriptBridge.get_interface("gameUpdates")
+		if updates != null:
+			updates.setMenu(active)
+
+
+func _exit_tree() -> void:
+	set_update_menu(false)
+
+
 func _ready() -> void:
+	set_update_menu(true)
 	completed = Progress.completed()
 	var new_coins := Progress.take_coins_to_show()
 	coins_shown = Progress.coins() - new_coins

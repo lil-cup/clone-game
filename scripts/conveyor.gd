@@ -2,10 +2,10 @@ class_name Conveyor
 extends Node3D
 
 # Все размеры в единицах мира. Поле — квадрат со стороной field, блоки масштабируются под него.
-@export var road_width := 2.4
-@export var gap := 1.1
+@export var road_width := 3.25
+@export var gap := 1.45
 # Не больше gap + road_width / 2: иначе крайние ряды пазла окажутся напротив поворота и по ним не выстрелить.
-@export var corner_radius := 2.3
+@export var corner_radius := 2.85
 @export var road_color := Color("2f2d4a")
 @export var rail_color := Color("d5dbf2")
 @export var stripe_color := Color("4d527e")
@@ -26,6 +26,7 @@ var center := 0.0     # расстояние от центра поля до с�
 var straight := 0.0   # длина прямого участка
 var arc := 0.0        # длина скругления
 var length := 0.0     # длина всего круга
+var exit_distance := 0.0  # конец полотна перед разрывом внизу слева
 var scroll_offset := 0.0
 var chevrons: MultiMesh  # все ёлочки одним вызовом отрисовки
 
@@ -37,6 +38,7 @@ func build(field_size: float, cell_count: int) -> void:
 	straight = 2.0 * (center - corner_radius)
 	arc = PI / 2.0 * corner_radius
 	length = 4.0 * (straight + arc)
+	exit_distance = length - arc
 
 	for child in get_children():
 		child.queue_free()
@@ -69,7 +71,10 @@ func scroll(distance: float) -> void:
 	scroll_offset = fmod(scroll_offset + distance * CHEVRON_SPEED, length)
 	var step := length / chevrons.instance_count
 	for i in chevrons.instance_count:
-		var d := scroll_offset + i * step
+		var d := fposmod(scroll_offset + i * step, length)
+		if d < CHEVRON_LENGTH + 0.1 or d > exit_distance - 0.1:
+			chevrons.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+			continue
 		var forward := (point(d + 0.05) - point(d - 0.05)).normalized()
 		chevrons.set_instance_transform(i, Transform3D(Basis(forward, Vector3.UP, forward.cross(Vector3.UP)), point(d) + Vector3.UP * 0.01))
 
@@ -124,7 +129,15 @@ func point(d: float) -> Vector3:
 	return Vector3(p.x, ROAD_HEIGHT, p.y)
 
 
-# Направление внутрь поля (куда смотрит стрелок).
+func rider_position(d: float) -> Vector3:
+	d = fposmod(d, length)
+	var pos := point(d)
+	# На повторном круге панда перепрыгивает разрыв между выездом и въездом.
+	if d > exit_distance:
+		pos.y += 1.5 * sin(PI * (d - exit_distance) / arc)
+	return pos
+
+
 func inward(d: float) -> Vector3:
 	var t := (point(d + 0.05) - point(d - 0.05)).normalized()
 	return Vector3(t.z, 0, -t.x)
@@ -154,10 +167,10 @@ func plain_material(color: Color) -> StandardMaterial3D:
 func add_strip(offset: float, width: float, height: float, mat: Material) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var steps := int(length / 0.2)
+	var steps := ceili(exit_distance / 0.2)
 	for i in steps:
-		var d0 := length * i / steps
-		var d1 := length * (i + 1) / steps
+		var d0 := exit_distance * i / steps
+		var d1 := exit_distance * (i + 1) / steps
 		var n0 := inward(d0)
 		var n1 := inward(d1)
 		var p0 := point(d0) * Vector3(1, 0, 1) - n0 * offset
@@ -168,6 +181,10 @@ func add_strip(offset: float, width: float, height: float, mat: Material) -> voi
 		var a1 := p1 + n1 * width / 2.0
 		var b0 := p0 - n0 * width / 2.0
 		var b1 := p1 - n1 * width / 2.0
+		if i == 0:
+			add_quad(st, [a0, a0 + up, b0 + up, b0], Vector3.LEFT)
+		if i == steps - 1:
+			add_quad(st, [a1, b1, b1 + up, a1 + up], Vector3.BACK)
 		add_quad(st, [a0 + up, a1 + up, b1 + up, b0 + up], Vector3.UP)
 		add_quad(st, [a0, a1, a1 + up, a0 + up], n0)
 		add_quad(st, [b0 + up, b1 + up, b1, b0], -n0)
