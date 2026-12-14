@@ -44,7 +44,7 @@ func _ready() -> void:
 
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 26.0
+	camera.size = 30.0
 	camera.rotation_degrees.x = -Game.CAMERA_TILT
 	camera.position = camera.basis.z * 50 + Vector3.UP * 0.45
 	viewport.add_child(camera)
@@ -93,3 +93,5 @@ func place_pandas() -> void:
 		var inward := conveyor.inward(at)
 		panda.position = conveyor.rider_position(at)
 		panda.rotation.y = atan2(-inward.x, -inward.z)
+
+	conveyor.show_platforms(pandas, Game.MAX_ON_BELT)

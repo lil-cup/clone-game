@@ -335,15 +335,14 @@ func fire_group(level: Level, group: Array) -> void:
 
 func group_lane_order(size: int, riders: int) -> Array:
 	var track := Conveyor.new()
-	var center := Game.FIELD / 2.0 + track.gap + track.road_width / 2.0
-	var side_length := 2.0 * (center - track.corner_radius) + PI / 2.0 * track.corner_radius
-	track.free()
+	track.configure(Game.FIELD, size)
 	var lane_width := Game.FIELD / size
 	var events: Array = []
 	for side in 4:
 		for lane in size:
 			for rider in riders:
-				events.append([side * side_length + lane * lane_width + rider * Game.SPACING,
+				events.append([track.lane_start(side) + lane * lane_width + rider * Game.SPACING,
 					Vector3i(side, lane, rider)])
+	track.free()
 	events.sort_custom(func(a, b): return a[0] < b[0])
 	return events.map(func(event): return event[1])

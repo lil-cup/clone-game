@@ -7,7 +7,6 @@ extends Control
 # 3. Стрелок впервые вернулся в слот с зарядами — рука на нём: его можно отправить снова.
 
 const BUBBLE := Color("dcebff")
-const BUBBLE_SHADE := Color("8fb3f0")
 const AVATAR_RING := Color("9b6cf0")
 const AVATAR_FACE := Color("ff9f43")
 

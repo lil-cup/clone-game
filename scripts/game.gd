@@ -1,21 +1,22 @@
 class_name Game
 extends Node3D
 
+const Wallpaper := preload("res://scripts/wallpaper.gd")
 
 const MAX_ON_BELT := 5
-const FIELD := 18.0          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
+const FIELD := 16.5          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
 const SPEED := 14.0          # единиц мира в секунду
 const ENDGAME_SHOOTERS := 5  # колонки и слоты пусты, а на ленте столько или меньше — лента ускоряется
 const ENDGAME_BOOST := 2.0
 const ACCELERATION := 6.0    # насколько быстро лента разгоняется (клеток/с за секунду)
-const SPACING := 2.6         # расстояние между стрелками на ленте
+const SPACING := 3.45         # расстояние между стрелками на ленте
 const MOVE_TIME := 0.3
-const COLUMN_STEP := Vector2(4.6, 3.6)
+const COLUMN_STEP := Vector2(4.75, 4.45)
 const SLOT_STEP := 4.75
-const BIG := 1.75            # пушки в колонках и слотах крупнее, чем на ленте
-const BELT_SCALE := 1.2      # размер пушки на ленте
-const CAMERA_TILT := 62.0    # угол камеры к полу в градусах: 90 — строго сверху, меньше — видны бока блоков
-const BOARD_COLOR := Color("2a2942")
+const BIG := 2.32            # пушки в колонках и слотах крупнее, чем на ленте
+const BELT_SCALE := 1.68      # размер пушки на ленте
+const CAMERA_TILT := 72.0    # угол камеры к полу в градусах: 90 — строго сверху, меньше — видны бока блоков
+const TIMER_OUTLINE := Color("2a2942")
 const SLOT_COLOR := Color("2a2942")
 const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
@@ -113,12 +114,8 @@ func _ready() -> void:
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
-	make_board_visuals()
-	if OS.has_feature("web"):
-		var backdrop := JavaScriptBridge.get_interface("gameBackdrop")
-		if backdrop != null:
-			var edge: String = "#" + $WorldEnvironment.environment.background_color.to_html(false)
-			backdrop.setEdgeColors(edge, edge)
+	make_slot_visuals()
+	make_wallpaper()
 	make_hud()
 	make_sounds()
 
@@ -342,7 +339,7 @@ func try_enter() -> void:
 	s.state = Shooter.State.MOVING
 	layout_pending()
 
-	var t := move(s, conveyor.point(0.0))
+	var t := move(s, conveyor.rider_position(0.0))
 	entering[s] = t
 	t.parallel().tween_property(s, "rotation:y", nearest_turn(s.rotation.y, rotation_towards(conveyor.inward(0.0))), MOVE_TIME)
 	s.face_player(false)
@@ -381,6 +378,7 @@ func endgame() -> bool:
 
 # Обновляется и в _process, и отдельно: на паузе (подарок, обучение) _process стоит.
 func update_belt_label() -> void:
+	conveyor.show_platforms(belt, belt_limit)
 	var value := "%d/%d" % [on_belt_count(), belt_limit]
 	if belt_label.text != value:
 		belt_label.text = value
@@ -686,11 +684,11 @@ func place_tube(part: MeshInstance3D, p: Vector3, q: Vector3, radius: float) -> 
 # ---------- Раскладка ----------
 
 func bottom_edge() -> float:
-	return conveyor.center + conveyor.road_width / 2.0
+	return conveyor.center + conveyor.EXTRA_DEPTH + conveyor.road_width / 2.0
 
 
 func slot_position(i: int) -> Vector3:
-	return Vector3((i - (slots.size() - 1) / 2.0) * SLOT_STEP, 0, bottom_edge() + 5.5)
+	return Vector3((i - (slots.size() - 1) / 2.0) * SLOT_STEP, 0, bottom_edge() + 4.85)
 
 
 # Сдвигает стрелков в слотах влево, чтобы свободные места всегда были справа.
@@ -706,7 +704,7 @@ func compact_slots() -> void:
 
 
 func column_position(c: int, tier: int) -> Vector3:
-	return Vector3((c - (columns.size() - 1) / 2.0) * COLUMN_STEP.x, 0, bottom_edge() + 10.1 + tier * COLUMN_STEP.y)
+	return Vector3((c - (columns.size() - 1) / 2.0) * COLUMN_STEP.x, 0, bottom_edge() + 11.55 + tier * COLUMN_STEP.y)
 
 
 func layout_columns(animated: bool) -> void:
@@ -781,15 +779,7 @@ func make_player(stream: AudioStream, polyphony: int) -> AudioStreamPlayer:
 
 # ---------- Оформление ----------
 
-func make_board_visuals() -> void:
-	var board := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(FIELD + 0.4, 0.2, FIELD + 0.4)
-	board.mesh = box
-	board.material_override = color_material(BOARD_COLOR)
-	board.position.y = 0.05
-	add_child(board)
-
+func make_slot_visuals() -> void:
 	# Сплющиваем только по высоте, сохраняя радиус углов в плоскости поля.
 	var rim := RoundedBox.make(Vector3(4.38, 1.7, 4.3), 0.82, 5)
 	var inset := RoundedBox.make(Vector3(4.04, 1.5, 3.96), 0.69, 5)
@@ -820,12 +810,13 @@ func color_material(color: Color) -> StandardMaterial3D:
 func fit_camera() -> void:
 	var view := get_viewport().get_visible_rect().size
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	# Над панелью бустеров оставляем место для первых трёх рядов пушек.
-	var top := -bottom_edge() - 8.5
-	var bottom := column_position(0, 2).z + 2.0
-	var need_width := bottom_edge() * 2.0 + 0.8
+	# Над панелью бустеров оставляем место для первого доступного ряда пушек.
+	var top := -bottom_edge() - 6.45
+	var bottom := column_position(0, 0).z + BIG
+	var need_width := (bottom_edge() - conveyor.EXTRA_DEPTH) * 2.0 + 1.2
 	var need_height := bottom - top
-	var play_height := view.y
+	var header_space := UI.web_safe_vertical(get_viewport(), "top") + UI.ios_web_header_spacing()
+	var play_height := view.y - header_space
 	if booster_bar:
 		play_height += booster_bar.offset_top - 16.0
 	# На широком экране (браузер, компьютер) упираемся в высоту, на телефоне — в ширину.
@@ -834,23 +825,26 @@ func fit_camera() -> void:
 	camera.rotation = Vector3(-tilt, 0, 0)
 	camera.size = maxf(need_width, need_height * sin(tilt) * view.x / maxf(play_height, 1.0))
 	var visible_depth := camera.size * view.y / view.x / sin(tilt)
-	var center := Vector3(0, 0, top + visible_depth / 2.0)
+	var center := Vector3(0, 0, top + visible_depth * (0.5 - header_space / view.y))
 	camera.position = center + camera.basis.z * 60.0
 	place_belt_badge()
 	layout_columns(false)
 
 
-# Значок счётчика — над слотами, по центру, в масштабе поля.
+# Значок счётчика — в разрыве ленты, в масштабе поля.
 func place_belt_badge() -> void:
 	if belt_badge_tween:
 		belt_badge_tween.kill()
-	var a := camera.unproject_position(Vector3(0, 0, bottom_edge() + 0.2))
-	var b := camera.unproject_position(Vector3(1, 0, bottom_edge() + 0.2))
-	var size := Vector2(110, 64)
-	belt_badge.size = size
-	belt_badge.pivot_offset = size / 2.0
-	belt_badge.scale = Vector2.ONE * (b.x - a.x) * 1.9 / size.y
-	belt_badge.position = a - size / 2.0
+	# Плашка продолжает обе внешние и обе внутренние границы ленты.
+	var corner := Vector3(-conveyor.center, 0, conveyor.point(0).z)
+	var half := (conveyor.road_width + Conveyor.RAIL_WIDTH) * 0.5
+	var upper := camera.unproject_position(corner + Vector3(-half, Conveyor.RAIL_HEIGHT, -half))
+	var lower := camera.unproject_position(corner + Vector3(half, 0, half))
+	var bounds := lower - upper
+	belt_badge.scale = Vector2.ONE * bounds.x / 112.0
+	belt_badge.size = bounds / belt_badge.scale
+	belt_badge.pivot_offset = belt_badge.size * 0.5
+	belt_badge.position = (upper + lower) * 0.5 - belt_badge.pivot_offset
 
 
 func screen_to_world(screen: Vector2) -> Vector3:
@@ -860,6 +854,18 @@ func screen_to_world(screen: Vector2) -> Vector3:
 
 
 # ---------- Интерфейс ----------
+
+func make_wallpaper() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	var backdrop := Wallpaper.new()
+	backdrop.muted = true
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.apply(Wallpaper.CLASSIC)
+	layer.add_child(backdrop)
+
 
 func make_hud() -> void:
 	hud = CanvasLayer.new()
@@ -883,7 +889,7 @@ func make_hud() -> void:
 	header.add_child(info)
 	if time_left > 0.0:
 		time_label = UI.label("", 30)
-		time_label.add_theme_color_override("font_outline_color", BOARD_COLOR)
+		time_label.add_theme_color_override("font_outline_color", TIMER_OUTLINE)
 		time_label.add_theme_constant_override("outline_size", 8)
 		var timer_row := HBoxContainer.new()
 		timer_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -906,18 +912,22 @@ func make_hud() -> void:
 	hud.add_child(coins_counter)
 	UI.center_header_counter(coins_counter, center_y)
 
-	# Счётчик стрелков на ленте: белый значок над слотами (место задаёт fit_camera).
+	# Счётчик стрелков на ленте: значок между торцами (место задаёт fit_camera).
 	belt_badge = PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color.WHITE
-	style.border_color = Color("2a2942")
+	style.bg_color = Color("25274b")
+	style.border_color = conveyor.rail_color
 	style.set_border_width_all(5)
-	style.set_corner_radius_all(40)
-	style.content_margin_left = 22
-	style.content_margin_right = 22
+	style.set_corner_radius_all(28)
+	style.border_width_bottom = 8
+	style.shadow_color = Color(0.06, 0.06, 0.18, 0.5)
+	style.shadow_size = 3
+	style.shadow_offset = Vector2(0, 2)
 	belt_badge.add_theme_stylebox_override("panel", style)
-	belt_label = UI.label("", 40)
-	belt_label.add_theme_color_override("font_color", Color("2a2942"))
+	belt_label = UI.label("", 43)
+	belt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	belt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	belt_label.add_theme_color_override("font_color", HUD_TEXT)
 	belt_badge.add_child(belt_label)
 	hud.add_child(belt_badge)
 
@@ -1139,7 +1149,7 @@ func add_belt_slot() -> void:
 	if not belt_badge_tween or not belt_badge_tween.is_running():
 		var base := belt_badge.scale
 		belt_badge_tween = belt_badge.create_tween()
-		belt_badge_tween.tween_property(belt_badge, "scale", base * 1.3, 0.15)
+		belt_badge_tween.tween_property(belt_badge, "scale", base * 1.06, 0.15)
 		belt_badge_tween.tween_property(belt_badge, "scale", base, 0.2)
 	if tutorial:
 		tutorial.booster_used("slot")
