@@ -11,7 +11,7 @@ self.addEventListener('install', event => {
 		const cache = await caches.open(cacheName);
 		// addAll атомарно записывает комплект только после проверки всех ответов.
 		await cache.addAll(Array.from(files, ([url, integrity]) =>
-			new Request(url, { cache: 'no-cache', integrity })));
+			new Request(url + "?v=" + BUILD_ID, { cache: 'no-store', integrity })));
 		await self.skipWaiting();
 	})());
 });
@@ -26,6 +26,10 @@ self.addEventListener('activate', event => {
 	})());
 });
 
+self.addEventListener('message', event => {
+	if (event.data === 'version') event.source?.postMessage({build: BUILD_ID});
+});
+
 self.addEventListener('fetch', event => {
 	if (event.request.method !== 'GET') return;
 	const url = new URL(event.request.url);
@@ -33,6 +37,7 @@ self.addEventListener('fetch', event => {
 	if (url.pathname === root.pathname) url.pathname += 'index.html';
 	url.search = '';
 	if (!files.has(url.href)) return;
+	url.search = '?v=' + BUILD_ID;
 	event.respondWith((async () => {
 		const cache = await caches.open(cacheName);
 		return await cache.match(url.href) || fetch(event.request);

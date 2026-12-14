@@ -188,47 +188,69 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
-		<script src="$GODOT_URL"></script>
+		<script src="$GODOT_URL?v=__PANDA_BUILD__"></script>
 		<script>
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
-const engine = new Engine(GODOT_CONFIG);
+const PAGE_BUILD = "__PANDA_BUILD__";
+const pack = GODOT_CONFIG.executable + '.pck';
+const packURL = pack + '?v=' + PAGE_BUILD;
+GODOT_CONFIG.fileSizes[packURL] = GODOT_CONFIG.fileSizes[pack];
 
-// Проверяем сборку при запуске и после возвращения из фона.
+
+// Проверяем сборку независимо от событий смены контроллера.
 window.gameUpdates = (() => {
+	const sw = navigator.serviceWorker;
 	let inMenu = false;
-	let pending = false;
-	let reloading = false;
 	let checking = false;
+	let reloading = false;
+	let readyBuild = null;
+
 	function applyReadyUpdate() {
-		if (pending && inMenu && !document.hidden && !reloading) {
-			reloading = true;
-			window.location.reload();
-		}
+		if (!inMenu || document.hidden || reloading || !readyBuild || readyBuild === PAGE_BUILD) return;
+		reloading = true;
+		window.location.reload();
 	}
+
+	function askController() {
+		readyBuild = null;
+		sw.controller?.postMessage('version');
+	}
+
 	async function check() {
-		if (checking || document.hidden) return;
+		if (checking || document.hidden || reloading) return;
 		checking = true;
+		const abort = new AbortController();
+		const timeout = setTimeout(() => abort.abort(), 10000);
 		try {
-			const registration = await navigator.serviceWorker.getRegistration();
-			if (registration) {
-				if (registration.waiting) registration.waiting.postMessage('claim');
+			askController();
+			const response = await fetch('version.json?t=' + Date.now(), {
+				cache: 'no-store', signal: abort.signal,
+			});
+			if (!response.ok) return;
+			const {build} = await response.json();
+			if (!/^[a-f0-9]{24}$/.test(build) || reloading || readyBuild === build) return;
+			// Новый URL обходит кеш CDN. Установку подтверждает только активный контроллер.
+			const url = GODOT_CONFIG.serviceWorker + '?v=' + build;
+			const registration = await sw.register(url, {updateViaCache: 'none'});
+			if (registration?.active && !registration.installing && readyBuild !== build) {
 				await registration.update();
 			}
 		} catch (error) {
 			console.warn('Проверка обновлений PWA отложена', error);
 		} finally {
+			clearTimeout(timeout);
 			checking = false;
 		}
 	}
-	if (GODOT_CONFIG.serviceWorker && 'serviceWorker' in navigator) {
-		let controlled = Boolean(navigator.serviceWorker.controller);
-		navigator.serviceWorker.addEventListener('controllerchange', () => {
-			if (!navigator.serviceWorker.controller) return;
-			if (controlled) pending = true;
-			controlled = true;
+
+	if (GODOT_CONFIG.serviceWorker && sw) {
+		sw.addEventListener('message', event => {
+			if (event.source !== sw.controller || !/^[a-f0-9]{24}$/.test(event.data?.build)) return;
+			readyBuild = event.data.build;
 			applyReadyUpdate();
 		});
+		sw.addEventListener('controllerchange', askController);
 		document.addEventListener('visibilitychange', () => {
 			if (!document.hidden) {
 				applyReadyUpdate();
@@ -239,12 +261,14 @@ window.gameUpdates = (() => {
 			if (event.persisted) check();
 		});
 		window.addEventListener('online', check);
+		setInterval(() => { if (inMenu) return check(); }, 60000);
 		check();
 	}
 	return {
 		setMenu(active) {
 			inMenu = active;
 			applyReadyUpdate();
+			if (active && sw && GODOT_CONFIG.serviceWorker) check();
 		},
 	};
 })();
@@ -406,7 +430,7 @@ window.gameInstall = {
 						return Promise.reject(new Error('Service worker already exists.'));
 					}
 					return registration;
-				}).then(() => engine.installServiceWorker()),
+				}).then(() => new Engine(GODOT_CONFIG).installServiceWorker()),
 				// For some reason, `getRegistration()` can stall
 				new Promise((resolve) => {
 					setTimeout(() => resolve(), 2000);
@@ -424,7 +448,11 @@ window.gameInstall = {
 		}
 	} else {
 		setStatusMode('progress');
-		engine.startGame({
+		// Пакет загружаем по версии, но внутри Godot оставляем исходное имя файла.
+		const engine = new Engine({
+			...GODOT_CONFIG,
+			serviceWorker: '',
+			args: ['--main-pack', pack, ...GODOT_CONFIG.args],
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
@@ -434,9 +462,10 @@ window.gameInstall = {
 					statusProgress.removeAttribute('max');
 				}
 			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
+		});
+		Promise.all([engine.init(GODOT_CONFIG.executable), engine.preloadFile(packURL, pack)])
+			.then(() => engine.start())
+			.then(() => setStatusMode('hidden'), displayFailureNotice);
 	}
 }());
 		</script>

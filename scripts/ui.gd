@@ -252,6 +252,76 @@ static func coin_text(text: String, font_size: int, make_label: Callable) -> VBo
 	return lines
 
 
+static func header_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("112d60")
+	style.set_corner_radius_all(28)
+	style.content_margin_left = 5
+	style.content_margin_right = 14
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	return style
+
+
+static func currency_chip(icon: Control, count: Label, shortcut := Callable()) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", header_style())
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10 if shortcut.is_valid() else 5)
+	panel.add_child(row)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(icon)
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(count)
+	if shortcut.is_valid():
+		var plus := Control.new()
+		plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.add_child(plus)
+		plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		plus.draw.connect(draw_currency_plus.bind(plus))
+		var tap := Button.new()
+		tap.name = "ShopShortcut" if icon is CoinIcon else "CrystalShortcut"
+		tap.accessibility_name = "Пополнить монеты" if icon is CoinIcon else "Пополнить кристаллы"
+		tap.flat = true
+		for state in ["normal", "pressed", "hover"]:
+			tap.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		tap.pressed.connect(shortcut)
+		tap.button_down.connect(func(): row.modulate = Color("cedcfb"))
+		tap.button_up.connect(func(): row.modulate = Color.WHITE)
+		panel.add_child(tap)
+	return panel
+
+
+static func draw_currency_plus(plus: Control) -> void:
+	var center := (plus.size * 0.87).round()
+	draw_plus_layer(plus, center, 8.0, Color("172e59"))
+	draw_plus_layer(plus, center, 5.0, Color("96ff76"))
+
+
+static func draw_plus_layer(canvas: Control, center: Vector2, width: float, color: Color) -> void:
+	for arm in [Vector2(6, 0), Vector2(0, 6)]:
+		canvas.draw_line(center - arm, center + arm, color, width, true)
+		canvas.draw_circle(center - arm, width * 0.5, color, true, -1, true)
+		canvas.draw_circle(center + arm, width * 0.5, color, true, -1, true)
+
+
+static func header_balances(coin: CoinIcon, count: Label, shortcut := Callable()) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(currency_chip(coin, count, shortcut))
+	var gem := Control.new()
+	gem.custom_minimum_size = coin.custom_minimum_size
+	gem.draw.connect(func(): draw_crystal(gem, gem.size / 2.0, gem.size.x))
+	var amount := label(str(Progress.crystals()), count.get_theme_font_size("font_size"))
+	row.add_child(currency_chip(gem, amount, shortcut))
+	return row
+
+
 static func crystal_amount(amount: int, font_size: int, icon_size: float) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER

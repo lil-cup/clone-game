@@ -21,15 +21,25 @@ def main():
     for name in ("splash-mobile.webp", "splash-desktop.webp"):
         shutil.copyfile(ROOT / "web" / name, OUT / name)
         names.append(name)
+    # Версия учитывает и оболочку, и пакет даже при неизменном размере PCK.
+    source = (ROOT / "web/service_worker.js").read_text()
+    fingerprint = hashlib.sha256(source.encode())
+    for name in names:
+        fingerprint.update(hashlib.sha256((OUT / name).read_bytes()).digest())
+    version = fingerprint.hexdigest()[:24]
+    page = OUT / "index.html"
+    html = page.read_text()
+    if "__PANDA_BUILD__" not in html:
+        raise RuntimeError("В сборке отсутствует метка версии")
+    page.write_text(html.replace("__PANDA_BUILD__", version))
     assets = {}
     for name in names:
         digest = hashlib.sha256((OUT / name).read_bytes()).digest()
         assets[name] = "sha256-" + base64.b64encode(digest).decode()
-    source = (ROOT / "web/service_worker.js").read_text()
     manifest = json.dumps(assets, indent=2)
-    version = hashlib.sha256((manifest + source).encode()).hexdigest()[:24]
     worker = f'const BUILD_ID = "{version}";\nconst ASSETS = {manifest};\n{source}'
     (OUT / "index.service.worker.js").write_text(worker)
+    (OUT / "version.json").write_text(json.dumps({"build": version}) + "\n")
     print("PWA", version)
 
 

@@ -17,7 +17,6 @@ const CURRENT_AT := 0.83  # высота текущего уровня (доля
 const TIMED_LEVEL_COLOR := Color("f0bc28")
 const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
 const SETTINGS_COLOR := Color("5074cb")
-const COUNTER_COLOR := Color("112d60")
 const SHOP_FROM := 15
 const SPEED_BOOST_PRICE := 200
 const SPEED_OFFER_FONT := preload("res://fonts/PressStart2P.ttf")
@@ -39,7 +38,7 @@ var badge: PanelContainer
 var coins_shown := 0
 var coins_label: Label
 var coins_icon: CoinIcon
-var coins_panel: PanelContainer
+var coins_panel: HBoxContainer
 var lives_panel: PanelContainer
 var lives_heart: Control
 var lives_label: Label
@@ -176,7 +175,9 @@ func _ready() -> void:
 	add_child(coins_burst_sound)
 
 	await get_tree().process_frame
-	coins_panel.position.x = lives_panel.position.x + lives_panel.size.x + 16
+	var align_balance := func(): coins_panel.position.x = lives_panel.position.x + lives_panel.size.x + 10
+	lives_panel.resized.connect(align_balance)
+	align_balance.call()
 	layout_levels()
 	if new_coins > 0:
 		drop_coins(new_coins)
@@ -397,27 +398,20 @@ func draw_path_end(from: Vector2, color: Color, width: float) -> void:
 # Счётчик жизней в левом верхнем углу: сердце с числом и «Макс» или время до следующей.
 func make_lives_counter() -> PanelContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = COUNTER_COLOR
-	style.set_corner_radius_all(32)
-	style.content_margin_left = 10
-	style.content_margin_right = 26
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UI.header_style())
 	panel.position = Vector2(24, 32 + header_top_inset)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 5)
 	panel.add_child(row)
 	lives_heart = Control.new()
-	lives_heart.custom_minimum_size = Vector2(60, 56)
+	lives_heart.custom_minimum_size = Vector2(50, 46)
 	lives_heart.draw.connect(draw_lives_heart)
 	row.add_child(lives_heart)
-	lives_label = UI.label("", 34)
+	lives_label = UI.label("", 28)
 	lives_label.add_theme_color_override("font_outline_color", BACKGROUND_EDGE.darkened(0.5))
 	lives_label.add_theme_constant_override("outline_size", 10)
-	lives_label.custom_minimum_size.x = 100
+	lives_label.custom_minimum_size.x = 78
 	row.add_child(lives_label)
 	update_lives()
 	# Нажатие на счётчик предлагает купить жизнь.
@@ -429,13 +423,38 @@ func make_lives_counter() -> PanelContainer:
 	return panel
 
 
+# У кончика обе дуги сходятся по горизонтали, без острого стыка обводки.
+func lives_heart_shape() -> PackedVector2Array:
+	var half := PackedVector2Array()
+	var notch := Vector2(0, -13)
+	var side := Vector2(21, -6)
+	for i in 12:
+		half.append(notch.bezier_interpolate(Vector2(7, -21), Vector2(21, -19), side, i / 12.0))
+	for i in 12:
+		half.append(side.bezier_interpolate(Vector2(21, 5), Vector2(5, 17), Vector2(0, 17), i / 12.0))
+	var shape := half.duplicate()
+	shape.append(Vector2(0, 17))
+	for i in range(half.size() - 1, 0, -1):
+		shape.append(half[i] * Vector2(-1, 1))
+	return shape
+
+
 func draw_lives_heart() -> void:
 	var c := lives_heart.size / 2.0
-	UI.draw_heart(lives_heart, c - Vector2(0, 5), 50.0)
+	var shape := lives_heart_shape()
+	lives_heart.draw_set_transform(c + Vector2.DOWN)
+	UI.smooth_polygon(lives_heart, shape, Color("501739"), 4)
+	lives_heart.draw_set_transform(c)
+	UI.smooth_polygon(lives_heart, shape, Color("c31d4b"), 1)
+	lives_heart.draw_set_transform(c + Vector2.UP, 0, Vector2(0.95, 0.91))
+	UI.smooth_polygon(lives_heart, shape, Color("ff4266"), 1)
+	lives_heart.draw_set_transform(c + Vector2(-12, -12), -0.5, Vector2(4, 2))
+	lives_heart.draw_circle(Vector2.ZERO, 1, Color("ffe6ed"), true, -1, true)
+	lives_heart.draw_set_transform(Vector2.ZERO)
 	var font := UI.number_font()
 	var at := c + Vector2(-30, 7)
-	lives_heart.draw_string_outline(font, at, str(lives_shown), HORIZONTAL_ALIGNMENT_CENTER, 60, 30, 10, ResultScreen.OUTLINE)
-	lives_heart.draw_string(font, at, str(lives_shown), HORIZONTAL_ALIGNMENT_CENTER, 60, 30, Color.WHITE)
+	lives_heart.draw_string_outline(font, at, str(lives_shown), HORIZONTAL_ALIGNMENT_CENTER, 60, 25, 7, ResultScreen.OUTLINE)
+	lives_heart.draw_string(font, at, str(lives_shown), HORIZONTAL_ALIGNMENT_CENTER, 60, 25, Color.WHITE)
 
 
 func update_lives() -> void:
@@ -462,44 +481,19 @@ func _process(delta: float) -> void:
 # ---------- Монеты ----------
 
 # Счётчик монет в левом верхнем углу: тёмная плашка, монетка и число.
-func make_coins_counter() -> PanelContainer:
-	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = COUNTER_COLOR
-	style.set_corner_radius_all(32)
-	style.content_margin_left = 10
-	style.content_margin_right = 10 if completed + 1 >= SHOP_FROM else 26
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	panel.add_theme_stylebox_override("panel", style)
-	panel.position = Vector2(24, 32 + header_top_inset)
+func make_coins_counter() -> HBoxContainer:
+	coins_icon = CoinIcon.make(46)
+	coins_label = UI.label(str(coins_shown), 29)
+	return UI.header_balances(coins_icon, coins_label, open_currency_shop)
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	panel.add_child(row)
-	coins_icon = CoinIcon.make(48)
-	row.add_child(coins_icon)
-	coins_label = UI.label(str(coins_shown), 36)
-	coins_label.add_theme_color_override("font_outline_color", BACKGROUND_EDGE.darkened(0.5))
-	coins_label.add_theme_constant_override("outline_size", 10)
-	row.add_child(coins_label)
-	if completed + 1 >= SHOP_FROM:
-		var plus := UI.button("+", PLAY, show_shop, Vector2(46, 46), 28, 13)
-		plus.size_flags_vertical = SIZE_SHRINK_CENTER
-		for state in ["normal", "hover", "pressed"]:
-			var stylebox := plus.get_theme_stylebox(state) as StyleBoxFlat
-			stylebox.content_margin_left = 0
-			stylebox.content_margin_right = 0
-			stylebox.content_margin_top = 4 if state == "pressed" else 0
-			stylebox.content_margin_bottom = 5
-			stylebox.border_width_bottom = 2 if state == "pressed" else 5
-		plus.name = "ShopShortcut"
-		plus.accessibility_name = "Открыть магазин"
-		row.add_child(plus)
-	var crystal_balance := UI.crystal_amount(Progress.crystals(), 36, 48)
-	crystal_balance.accessibility_name = "Кристаллы: %d" % Progress.crystals()
-	row.add_child(crystal_balance)
-	return panel
+
+func open_currency_shop() -> void:
+	UI.play_click(self)
+	if completed + 1 < SHOP_FROM:
+		show_settings_card("Магазин", "Откроется на уровне %d" % SHOP_FROM,
+			[["Понятно", UI.GREEN, settings_panel.hide]])
+	else:
+		show_shop()
 
 
 # Награда высыпается кучкой монеток из текущего уровня, и они по одной,

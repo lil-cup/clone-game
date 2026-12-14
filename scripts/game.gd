@@ -2,7 +2,7 @@ class_name Game
 extends Node3D
 
 const FIELD_BACKGROUND := Color("393c60")
-const BALANCE_FONT_SIZE := 32
+const BALANCE_FONT_SIZE := 26
 
 const MAX_ON_BELT := 5
 const FIELD := 16.5          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
@@ -1041,34 +1041,19 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	box.add_child(result_buttons)
 
 
-# Круглая кнопка паузы в левом верхнем углу: две белые полоски.
-func make_coins_counter() -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	panel.offset_right = -24
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.12, 0.35, 0.55)
-	style.set_corner_radius_all(32)
-	style.content_margin_left = 10
-	style.content_margin_right = 18
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	panel.add_theme_stylebox_override("panel", style)
-
-	var balance := HBoxContainer.new()
-	balance.add_theme_constant_override("separation", 14)
-	panel.add_child(balance)
-	balance.add_child(UI.coin_text("@ 0", BALANCE_FONT_SIZE, func(value: String) -> Label:
-		coins_label = UI.label(value, BALANCE_FONT_SIZE)
-		return coins_label))
-	var crystal_balance := UI.crystal_amount(Progress.crystals(), BALANCE_FONT_SIZE, 36)
-	crystal_balance.accessibility_name = "Кристаллы: %d" % Progress.crystals()
-	balance.add_child(crystal_balance)
-	update_coins_label()
-	return panel
+func make_coins_counter() -> HBoxContainer:
+	coins_label = UI.label(str(Progress.coins()), BALANCE_FONT_SIZE)
+	var balance := UI.header_balances(CoinIcon.make(34), coins_label)
+	balance.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	balance.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	balance.position.x -= 24
+	# Оставляем место под заголовок даже при длинных балансах.
+	var fit_balance := func():
+		balance.pivot_offset = Vector2(balance.size.x, balance.size.y * 0.5)
+		balance.scale = Vector2.ONE * minf(1.0, 204.0 / maxf(balance.size.x, 1.0))
+	balance.resized.connect(fit_balance)
+	fit_balance.call()
+	return balance
 
 
 func update_coins_label() -> void:
