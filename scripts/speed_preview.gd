@@ -93,5 +93,3 @@ func place_pandas() -> void:
 		var inward := conveyor.inward(at)
 		panda.position = conveyor.rider_position(at)
 		panda.rotation.y = atan2(-inward.x, -inward.z)
-
-	conveyor.show_platforms(pandas, Game.MAX_ON_BELT)

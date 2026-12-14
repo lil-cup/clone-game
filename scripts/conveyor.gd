@@ -2,8 +2,8 @@ class_name Conveyor
 extends Node3D
 
 # Все размеры в единицах мира. Поле — квадрат со стороной field, блоки масштабируются под него.
-@export var road_width := 2.8
-@export var gap := 1.21
+@export var road_width := 2.95
+@export var gap := 2.1
 # Не больше gap + road_width / 2: иначе крайние ряды пазла окажутся напротив поворота и по ним не выстрелить.
 @export var corner_radius := 2.59
 @export var road_color := Color("2f2d4a")
@@ -26,13 +26,12 @@ const ROAD_HEIGHT := 0.2  # стрелки на ленте едут по её в
 var field := 0.0     # сторона поля
 var cells := 0       # клеток поля по стороне
 var center := 0.0     # расстояние от центра поля до средней линии ленты
-const EXTRA_DEPTH := 1.65
+const EXTRA_DEPTH := 0.61
 var straight := 0.0   # длина прямого участка
 var arc := 0.0        # длина скругления
 var length := 0.0     # длина всего круга
 var exit_distance := 0.0  # конец полотна перед разрывом внизу слева
 var scroll_offset := 0.0
-var pads: MultiMesh
 var chevrons: MultiMesh  # все ёлочки одним вызовом отрисовки
 
 
@@ -61,7 +60,6 @@ func build(field_size: float, cell_count: int) -> void:
 	add_strip(-road_width / 2.0, RAIL_WIDTH, RAIL_HEIGHT, rail)
 
 
-	build_platforms()
 	chevrons = MultiMesh.new()
 	chevrons.transform_format = MultiMesh.TRANSFORM_3D
 	chevrons.mesh = make_chevron_mesh()
@@ -159,7 +157,7 @@ func point(d: float) -> Vector3:
 
 func rider_position(d: float) -> Vector3:
 	d = fposmod(d, length)
-	var pos := point(d) + Vector3.UP * 0.3
+	var pos := point(d)
 	# На повторном круге панда перепрыгивает разрыв между выездом и въездом.
 	if d > exit_distance:
 		pos.y += 1.5 * sin(PI * (d - exit_distance) / arc)
@@ -269,35 +267,3 @@ func add_quad(st: SurfaceTool, corners: Array, normal: Vector3) -> void:
 	for k in [0, 1, 2, 0, 2, 3]:
 		st.set_normal(normal)
 		st.add_vertex(corners[k])
-
-
-func build_platforms() -> void:
-	var mesh := RoundedBox.make(Vector3(2.36, 1.86, 1.86), 0.92, 6)
-	var mat := plain_material(Color("9ba9ee"))
-	mat.roughness = 0.32
-	pads = platform_batch(mesh, mat)
-
-
-func platform_batch(mesh: Mesh, mat: Material) -> MultiMesh:
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.mesh = mesh
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = batch
-	node.material_override = mat
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return batch
-
-
-func show_platforms(riders: Array, capacity: int) -> void:
-	if pads.instance_count != capacity:
-		pads.instance_count = capacity
-	pads.visible_instance_count = riders.size()
-	for i in riders.size():
-		pads.set_instance_transform(i, platform_transform(riders[i]))
-
-
-func platform_transform(panda: Node3D) -> Transform3D:
-	var axes := Basis(Vector3.UP, panda.rotation.y).scaled(Vector3(1.17, 0.18, 1.17))
-	return Transform3D(axes, panda.position - Vector3.UP * 0.12)

@@ -115,8 +115,8 @@ func _ready() -> void:
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
 	make_slot_visuals()
-	make_wallpaper()
-	make_hud()
+	var background_layer := make_wallpaper()
+	make_hud(background_layer)
 	make_sounds()
 
 	var data := level.attempt_columns()
@@ -378,7 +378,6 @@ func endgame() -> bool:
 
 # Обновляется и в _process, и отдельно: на паузе (подарок, обучение) _process стоит.
 func update_belt_label() -> void:
-	conveyor.show_platforms(belt, belt_limit)
 	var value := "%d/%d" % [on_belt_count(), belt_limit]
 	if belt_label.text != value:
 		belt_label.text = value
@@ -813,7 +812,7 @@ func fit_camera() -> void:
 	# Над панелью бустеров оставляем место для первого доступного ряда пушек.
 	var top := -bottom_edge() - 6.45
 	var bottom := column_position(0, 0).z + BIG
-	var need_width := (bottom_edge() - conveyor.EXTRA_DEPTH) * 2.0 + 1.2
+	var need_width := (conveyor.center * 2.0 + conveyor.road_width + Conveyor.RAIL_WIDTH) / 0.98
 	var need_height := bottom - top
 	var header_space := UI.web_safe_vertical(get_viewport(), "top") + UI.ios_web_header_spacing()
 	var play_height := view.y - header_space
@@ -855,7 +854,7 @@ func screen_to_world(screen: Vector2) -> Vector3:
 
 # ---------- Интерфейс ----------
 
-func make_wallpaper() -> void:
+func make_wallpaper() -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = -1
 	add_child(layer)
@@ -865,9 +864,10 @@ func make_wallpaper() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.apply(Wallpaper.CLASSIC)
 	layer.add_child(backdrop)
+	return layer
 
 
-func make_hud() -> void:
+func make_hud(background_layer: CanvasLayer) -> void:
 	hud = CanvasLayer.new()
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS  # кнопки паузы работают, пока игра стоит
 	add_child(hud)
@@ -929,7 +929,8 @@ func make_hud() -> void:
 	belt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	belt_label.add_theme_color_override("font_color", HUD_TEXT)
 	belt_badge.add_child(belt_label)
-	hud.add_child(belt_badge)
+	# На повторном круге панда проходит поверх счётчика.
+	background_layer.add_child(belt_badge)
 
 	if level_index >= BOOSTERS_FROM or speed_boost_available:
 		booster_bar = BoosterBar.make(self)
