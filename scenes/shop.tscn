@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/shop.gd" id="1_shop"]
+[ext_resource type="AudioStream" path="res://sounds/pocket_parade.mp3" id="2_music"]
 
 [node name="Shop" type="Control"]
 layout_mode = 3
@@ -10,3 +11,8 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_shop")
+
+[node name="ShopMusic" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("2_music")
+volume_db = -18.0
+autoplay = true
