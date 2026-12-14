@@ -18,7 +18,6 @@ const HEART_DARK := Color("8f1022")
 const BONE := Color("f3ead2")
 const BONE_DARK := Color("6b4a3a")
 const CLOUD := Color("8a8c99")
-const CLOSE := Color("e0393e")
 const RETRY := Color("ffb31f")
 
 const BADGE_Y := -238.0    # кубок или череп над лентой
@@ -220,15 +219,9 @@ func add_ribbon() -> void:
 
 # Красный крестик справа в шапке карточки.
 func add_close(action: Callable) -> void:
-	var close := UI.button("", CLOSE, action, Vector2(76, 76), 36, 20)
+	var close := UI.close_button(action, 76)
 	close.position = Vector2(270 - 76 - 16, RIBBON_Y + 8)
-	var cross := Control.new()
-	cross.position = Vector2(38, 34)
-	cross.mouse_filter = MOUSE_FILTER_IGNORE
-	cross.draw.connect(func():
-		for d in [Vector2(1, 1), Vector2(1, -1)]:
-			cross.draw_line(-d * 13, d * 13, Color.WHITE, 9))
-	close.add_child(cross)
+	close.focus_mode = FOCUS_NONE
 	content.add_child(close)
 
 

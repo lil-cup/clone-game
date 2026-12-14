@@ -41,16 +41,20 @@ func _draw() -> void:
 	var r := minf(size.x, size.y) / 2.0
 	var c := size / 2.0
 	var width := maxf(absf(cos(phase)), 0.1)
-	# Ребро: стопка овалов, сдвинутых вбок тем сильнее, чем больше монетка повёрнута.
 	var side := r * 0.22 * sin(phase)
-	for k in range(4, 0, -1):
-		draw_set_transform(c + Vector2(side * k / 4.0, 0), 0, Vector2(width, 1))
-		draw_circle(Vector2(0, r * 0.08), r, RIM.darkened(0.3), true, -1.0, true)
-		draw_circle(Vector2.ZERO, r, EDGE, true, -1.0, true)
+	if absf(side) > 0.01:
+		draw_set_transform(c + Vector2(side, 0), 0, Vector2(width, 1))
+		draw_circle(Vector2.ZERO, r, RIM, true, -1, true)
 	draw_set_transform(c, 0, Vector2(width, 1))
-	draw_circle(Vector2(0, r * 0.08), r, RIM.darkened(0.3), true, -1.0, true)
-	draw_circle(Vector2.ZERO, r, RIM, true, -1.0, true)
-	draw_circle(Vector2.ZERO, r * 0.84, GOLD, true, -1.0, true)
-	draw_arc(Vector2.ZERO, r * 0.58, 0, TAU, 32, LIGHT, r * 0.12, true)
-	draw_arc(Vector2.ZERO, r * 0.68, PI * 1.1, PI * 1.45, 8, Color(1, 1, 1, 0.8), r * 0.12, true)
+	draw_circle(Vector2.ZERO, r, Color("48213b"), true, -1, true)
+	draw_circle(Vector2.ZERO, r * 0.88, Color("e9820b"), true, -1, true)
+	draw_circle(Vector2.UP * r * 0.06, r * 0.82, GOLD, true, -1, true)
+	draw_circle(Vector2.ZERO, r * 0.65, Color("ed8d11"), true, -1, true)
+	draw_arc(Vector2.ZERO, r * 0.68, 0, TAU, 40, LIGHT, r * 0.09, true)
+	draw_arc(Vector2.ZERO, r * 0.78, 3.64, 4.55, 12, Color("fff7c0"), r * 0.14, true)
+	var star := PackedVector2Array()
+	for i in 10:
+		var ray := Vector2.UP.rotated(i * TAU / 10.0)
+		star.append(ray * r * (0.53 if i % 2 == 0 else 0.28))
+	UI.smooth_polygon(self, star, Color("fff39b"), r * 0.045)
 	draw_set_transform(Vector2.ZERO)

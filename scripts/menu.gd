@@ -16,7 +16,7 @@ const CURRENT_AT := 0.83  # высота текущего уровня (доля
 # Все обычные уровни одного цвета, выделяются только сложный и очень сложный (Level.CYCLE).
 const TIMED_LEVEL_COLOR := Color("f0bc28")
 const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f")]
-const SETTINGS_COLOR := Color("17357a")
+const SETTINGS_COLOR := Color("5074cb")
 const COUNTER_COLOR := Color("112d60")
 const SHOP_FROM := 15
 const SPEED_BOOST_PRICE := 200
@@ -190,9 +190,6 @@ func make_play_button() -> Button:
 	button.add_theme_stylebox_override("normal", play_button_style(PLAY, false))
 	button.add_theme_stylebox_override("hover", play_button_style(PLAY.lightened(0.10), false))
 	button.add_theme_stylebox_override("pressed", play_button_style(PLAY.darkened(0.07), true))
-	button.draw.connect(draw_play_gloss.bind(button))
-	button.button_down.connect(button.queue_redraw)
-	button.button_up.connect(button.queue_redraw)
 	return button
 
 
@@ -208,13 +205,6 @@ func play_button_style(color: Color, pressed: bool) -> StyleBoxFlat:
 	style.shadow_offset = Vector2(0, 3)
 	return style
 
-
-func draw_play_gloss(button: Button) -> void:
-	var lift := 5.0 if button.button_pressed else 0.0
-	var gleam := Color(1.0, 0.97, 0.79, 0.76)
-	button.draw_arc(Vector2(33, 33 + lift), 21, -2.94, -1.58, 18, gleam, 4, true)
-	button.draw_line(Vector2(34, 12 + lift), Vector2(77, 12 + lift),
-		Color(gleam, 0.46), 4, true)
 
 
 func difficulty_of(i: int) -> int:
@@ -487,9 +477,9 @@ func make_coins_counter() -> PanelContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	panel.add_child(row)
-	coins_icon = CoinIcon.make(56)
+	coins_icon = CoinIcon.make(48)
 	row.add_child(coins_icon)
-	coins_label = UI.label(str(coins_shown), 38)
+	coins_label = UI.label(str(coins_shown), 36)
 	coins_label.add_theme_color_override("font_outline_color", BACKGROUND_EDGE.darkened(0.5))
 	coins_label.add_theme_constant_override("outline_size", 10)
 	row.add_child(coins_label)
@@ -506,7 +496,7 @@ func make_coins_counter() -> PanelContainer:
 		plus.name = "ShopShortcut"
 		plus.accessibility_name = "Открыть магазин"
 		row.add_child(plus)
-	var crystal_balance := UI.crystal_amount(Progress.crystals(), 30, 40)
+	var crystal_balance := UI.crystal_amount(Progress.crystals(), 36, 48)
 	crystal_balance.accessibility_name = "Кристаллы: %d" % Progress.crystals()
 	row.add_child(crystal_balance)
 	return panel
@@ -683,18 +673,10 @@ func add_badge_lock(button: Button, unlock_level: int) -> void:
 
 
 func draw_menu_badge(button: Button) -> void:
-	var ink := ResultScreen.OUTLINE
-	var center := Vector2(77, 80)
-	var rim := Color("a4a4b0") if button.disabled else Color("78abf7")
-	var inset := Color("3b3b48") if button.disabled else SETTINGS_COLOR
+	var color := Color("737780") if button.disabled else SETTINGS_COLOR
 	if not button.disabled and (button.is_hovered() or button.has_focus()):
-		rim = rim.lightened(0.18)
-		inset = inset.lightened(0.15)
-	button.draw_circle(center + Vector2(0, 5), 64, ink, true, -1.0, true)
-	button.draw_circle(center, 64, ink, true, -1.0, true)
-	button.draw_circle(center, 60, rim, true, -1.0, true)
-	button.draw_circle(center, 52, inset, true, -1.0, true)
-	button.draw_arc(center, 57, -2.95, -1.92, 12, rim.lightened(0.4), 2.5, true)
+		color = color.lightened(0.12)
+	UI.draw_disc(button, color, Vector2(77, 80), 128)
 
 
 func make_speed_button(shop_position: Vector2) -> Button:
@@ -785,12 +767,12 @@ func show_shop() -> void:
 
 # Круглая кнопка с шестерёнкой в правом верхнем углу.
 func make_settings_button() -> Button:
-	var button := UI.button("", SETTINGS_COLOR, show_settings, Vector2(88, 88), 36, 44)
+	var button := UI.round_button("Настройки", SETTINGS_COLOR, 88, show_settings)
 	button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	button.grow_horizontal = GROW_DIRECTION_BEGIN
 	button.position.x -= 24
 	var gear := Control.new()
-	gear.position = Vector2(44, 40)
+	gear.position = Vector2(44, 42)
 	gear.mouse_filter = MOUSE_FILTER_IGNORE
 	gear.draw.connect(func(): draw_gear(gear, SETTINGS_COLOR))
 	button.add_child(gear)
@@ -845,23 +827,6 @@ func make_settings_panel() -> void:
 	box.add_child(settings_buttons)
 
 
-func make_settings_action(caption: String, color: Color, action: Callable) -> Button:
-	var button := UI.button(caption, color, action)
-	button.add_theme_color_override("font_outline_color", color.darkened(0.52))
-	button.add_theme_constant_override("outline_size", 5)
-	button.draw.connect(func():
-		if button.disabled:
-			return
-		var inset := 4.0 if button.button_pressed else 0.0
-		var light := Color(1.0, 0.97, 0.95, 0.55)
-		button.draw_arc(Vector2(24, 24 + inset), 13, -2.80, -1.62, 12, light, 3, true)
-		button.draw_line(Vector2(24, 11 + inset), Vector2(48, 11 + inset),
-			Color(light, 0.27), 3, true))
-	button.button_down.connect(button.queue_redraw)
-	button.button_up.connect(button.queue_redraw)
-	return button
-
-
 func show_settings_card(title: String, text: String, actions: Array) -> void:
 	wallpaper_grid.hide()
 	settings_title.remove_theme_font_override("font")
@@ -885,7 +850,7 @@ func show_settings_card(title: String, text: String, actions: Array) -> void:
 		settings_buttons.remove_child(b)
 		b.queue_free()
 	for a in actions:
-		var b := make_settings_action(a[0], a[1], a[2])
+		var b := UI.button(a[0], a[1], a[2])
 		if "@" in a[0]:
 			UI.put_price(b, a[0])
 		settings_buttons.add_child(b)

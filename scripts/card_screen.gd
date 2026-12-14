@@ -153,23 +153,10 @@ func build() -> void:
 		add_close(card)
 
 
-# Тёмный крестик без кнопки-подложки в правом углу шапки.
 func add_close(card: Control) -> void:
-	var close := Button.new()
-	close.custom_minimum_size = Vector2(72, 72)
-	close.focus_mode = FOCUS_NONE
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		close.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var close := UI.close_button(cancel, 72)
 	close.position = card.position + Vector2(card.size.x - 72 - 16, 14)
-	close.button_down.connect(UI.play_click.bind(close))
-	close.pressed.connect(cancel)
-	var cross := Control.new()
-	cross.position = Vector2(36, 36)
-	cross.mouse_filter = MOUSE_FILTER_IGNORE
-	cross.draw.connect(func():
-		for d in [Vector2(1, 1), Vector2(1, -1)]:
-			cross.draw_line(-d * 15, d * 15, HEADER.darkened(0.5), 12, true))
-	close.add_child(cross)
+	close.focus_mode = FOCUS_NONE
 	content.add_child(close)
 
 

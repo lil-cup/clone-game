@@ -55,8 +55,7 @@ func _draw() -> void:
 	draw_string(NUMBER_FONT, base, number, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, Color.WHITE)
 	if timed:
 		var at := c + Vector2(r * 0.58, -r * 0.48)
-		draw_circle(at, r * 0.26, Color("573b1b"), true, -1.0, true)
-		UI.draw_centered_icon(self, UI.TIMER_ICON, at, r * 0.46)
+		UI.draw_stopwatch(self, at, r * 0.56)
 
 
 # Заливка без сглаживания даёт «лесенку» по краям, поэтому обводим её тонкой сглаженной линией.

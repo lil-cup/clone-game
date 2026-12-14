@@ -17,10 +17,9 @@ func _ready() -> void:
 	header.add_theme_constant_override("separation", 14)
 	add_child(header)
 
-	var back := UI.button("", Color("403f97"), close_shop, Vector2(72, 72), 26, 36)
+	var back := UI.round_button("Назад", UI.PURPLE, 72, close_shop)
 	back.name = "BackButton"
 	back.position = Vector2(24, 37 + top_inset)
-	back.accessibility_name = "Назад"
 	back.tooltip_text = "Назад"
 	back.draw.connect(draw_back_arrow.bind(back))
 	back.button_down.connect(back.queue_redraw)
@@ -38,7 +37,7 @@ func _ready() -> void:
 	var coins_row := add_counter(header)
 	coins_row.add_child(CoinIcon.make(49))
 	coins_row.add_child(UI.label(str(Progress.coins()), 32))
-	add_counter(header).add_child(UI.crystal_amount(Progress.crystals(), 28, 42))
+	add_counter(header).add_child(UI.crystal_amount(Progress.crystals(), 32, 46))
 
 	var title := UI.label("Магазин", 45)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -164,9 +164,64 @@ static func button(text: String, color: Color, action: Callable, min_size := Vec
 	b.add_theme_stylebox_override("pressed", button_style(color.darkened(0.08), true, radius))
 	b.add_theme_stylebox_override("disabled", button_style(color, false, radius))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if not text.is_empty():
+		b.add_theme_color_override("font_outline_color", color.darkened(0.55))
+		b.add_theme_constant_override("outline_size", maxi(3, roundi(font_size * 0.14)))
+		if min_size.x >= 180:
+			b.draw.connect(func():
+				if b.disabled or b.get_theme_stylebox("normal") is StyleBoxEmpty:
+					return
+				var inset := 4.0 if b.button_pressed else 0.0
+				var at := Vector2(radius, radius + inset)
+				b.draw_arc(at, radius * 0.59, -2.96, -1.58, 14, Color(1,1,1,0.65), 3, true)
+				var tip := at - Vector2.DOWN * radius * 0.59
+				b.draw_line(tip, tip + Vector2.RIGHT * radius, Color(1,1,1,0.29), 3, true))
 	b.button_down.connect(play_click.bind(b))
 	if action.is_valid():
 		b.pressed.connect(action)
+	return b
+
+
+static func disc_button(diameter: float, action: Callable) -> Button:
+	var b := button("", PURPLE, action, Vector2.ONE * diameter)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	if action.is_valid():
+		b.pivot_offset = b.custom_minimum_size / 2.0
+		b.button_down.connect(func(): b.scale = Vector2.ONE * 0.94)
+		b.button_up.connect(func():
+			b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.19).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+	return b
+
+
+static func draw_disc(b: Button, color: Color, center: Vector2, diameter: float) -> void:
+	b.draw_set_transform(center, 0, Vector2.ONE * diameter / 104.0)
+	var at := Vector2.ZERO
+	var edge := color.lightened(0.56)
+	b.draw_circle(at + Vector2.DOWN * 5, 53, Color("17132e"), true, -1, true)
+	b.draw_circle(at + Vector2.DOWN * 3, 50, color.darkened(0.49), true, -1, true)
+	b.draw_circle(at, 52, Color("221933"), true, -1, true)
+	b.draw_circle(at, 49, edge, true, -1, true)
+	b.draw_circle(at, 45, color.darkened(0.28), true, -1, true)
+	b.draw_circle(at - Vector2.DOWN * 3, 42, color, true, -1, true)
+	b.draw_arc(at, 47, PI + 0.26, TAU - 0.51, 36, edge.lightened(0.65), 3, true)
+	b.draw_arc(at, 39, 3.78, 4.32, 12, Color(1, 1, 1, 0.45), 4, true)
+	b.draw_set_transform(Vector2.ZERO)
+
+
+static func round_button(title: String, color: Color, diameter: float, action: Callable) -> Button:
+	var b := disc_button(diameter, action)
+	b.accessibility_name = title
+	b.draw.connect(func(): draw_disc(b, color, b.size / 2.0, diameter))
+	return b
+
+
+static func close_button(action: Callable, diameter: float) -> Button:
+	var b := round_button("Закрыть", Color("ed4960"), diameter, action)
+	b.draw.connect(func():
+		var at := b.size / 2.0 - Vector2.DOWN * 2
+		for d in [Vector2(1, 1), Vector2(1, -1)]:
+			b.draw_line(at - d * 12, at + d * 12, Color.WHITE, 8, true))
 	return b
 
 
@@ -206,12 +261,7 @@ static func crystal_amount(amount: int, font_size: int, icon_size: float) -> HBo
 	crystal.custom_minimum_size = Vector2.ONE * icon_size
 	crystal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	crystal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	crystal.draw.connect(func():
-		var center := crystal.size / 2.0
-		draw_crystal_shard(crystal, center + Vector2(-0.25, 0.18) * icon_size, icon_size * 0.55, -0.5)
-		draw_crystal_shard(crystal, center + Vector2(0.25, 0.18) * icon_size, icon_size * 0.55, 0.5)
-		draw_crystal_shard(crystal, center + Vector2(0, -0.06) * icon_size, icon_size * 0.83, 0.0)
-		crystal.draw_set_transform(Vector2.ZERO))
+	crystal.draw.connect(func(): draw_crystal(crystal, crystal.size / 2.0, icon_size))
 	row.add_child(crystal)
 	var count := label(str(amount), font_size)
 	count.add_theme_color_override("font_outline_color", Color("142750"))
@@ -222,27 +272,43 @@ static func crystal_amount(amount: int, font_size: int, icon_size: float) -> HBo
 
 
 
-static func draw_crystal_shard(canvas: CanvasItem, center: Vector2, height: float, angle: float) -> void:
-	canvas.draw_set_transform(center, angle)
-	var tip := Vector2(0, -0.5) * height
-	var left := Vector2(-0.24, -0.2) * height
-	var right := Vector2(0.24, -0.2) * height
-	var shoulder := Vector2(0.02, -0.1) * height
-	var base_left := Vector2(-0.19, 0.43) * height
-	var base_right := Vector2(0.19, 0.43) * height
-	var point := Vector2(0.02, 0.5) * height
-	var outline := PackedVector2Array([tip, right, base_right, point, base_left, left])
-	smooth_polygon(canvas, outline, Color("211440"), maxf(2.0, height * 0.085))
-	canvas.draw_colored_polygon(PackedVector2Array([left, tip, shoulder]), Color("ffe6ff"))
-	canvas.draw_colored_polygon(PackedVector2Array([tip, right, shoulder]), Color("f393f8"))
-	canvas.draw_colored_polygon(PackedVector2Array([left, shoulder, point, base_left]), Color("b976f4"))
-	canvas.draw_colored_polygon(PackedVector2Array([shoulder, right, base_right, point]), Color("742be2"))
-	canvas.draw_line(left.lerp(base_left, 0.17) + Vector2(height * 0.06, 0),
-		left.lerp(base_left, 0.45) + Vector2(height * 0.06, 0), Color("fff5ff"), maxf(1.0, height * 0.06), true)
+# Один крупный самоцвет: грани читаются даже рядом с мелкой ценой.
+static func draw_crystal(c: CanvasItem, center: Vector2, diameter: float) -> void:
+	c.draw_set_transform(center, 0, Vector2.ONE * diameter / 40.0)
+	var left := Vector2(-17, -4)
+	var right := Vector2(17, -4)
+	var top_left := Vector2(-9, -14)
+	var top_right := Vector2(9, -14)
+	var tip := Vector2(0, 16)
+	var a := Vector2(-8, -4)
+	var b := Vector2(8, -4)
+	smooth_polygon(c, PackedVector2Array([left, top_left, top_right, right, tip]), Color("10294c"), 5)
+	smooth_polygon(c, PackedVector2Array([left, top_left, top_right, right, tip]), Color("009df5"), 0.8)
+	smooth_polygon(c, PackedVector2Array([left, top_left, top_right, right]), Color("87edff"), 0.8)
+	smooth_polygon(c, PackedVector2Array([a, b, tip]), Color("34d9ff"), 0.8)
+	smooth_polygon(c, PackedVector2Array([b, right, tip]), Color("1766d6"), 0.8)
+	smooth_polygon(c, PackedVector2Array([a, Vector2(0,-14), b]), Color("e0fcff"), 0.8)
+	c.draw_line(Vector2(-12, -5), Vector2(-7, -11), Color.WHITE, 3, true)
+	c.draw_set_transform(Vector2.ZERO)
 
 
 const SPEED_ICON := preload("res://assets/speed_boost.png")
-const TIMER_ICON := preload("res://assets/boosters/hourglass.png")
+
+
+static func draw_stopwatch(canvas: CanvasItem, center: Vector2, size: float) -> void:
+	var ink := Color("24203e")
+	var gold := Color("ffbf30")
+	var face := center + Vector2.DOWN * size * 0.06
+	var crown := center + Vector2.UP * size * 0.39
+	var cap := Vector2.RIGHT * size * 0.15
+	canvas.draw_line(crown - cap, crown + cap, ink, size * 0.22, true)
+	canvas.draw_line(crown - cap * 0.76, crown + cap * 0.76, gold, size * 0.10, true)
+	canvas.draw_circle(face, size * 0.44, ink, true, -1, true)
+	canvas.draw_circle(face, size * 0.37, gold, true, -1, true)
+	canvas.draw_circle(face, size * 0.29, Color("fffbed"), true, -1, true)
+	var hands := PackedVector2Array([face + Vector2.UP * size * 0.22, face, face + Vector2(0.16, 0.09) * size])
+	canvas.draw_polyline(hands, ink, size * 0.085, true)
+	canvas.draw_circle(face, size * 0.065, ink, true, -1, true)
 
 
 static func draw_centered_icon(canvas: CanvasItem, texture: Texture2D, center: Vector2, width: float, tint := Color.WHITE) -> void:
@@ -330,7 +396,11 @@ static func vibrate(ms: int) -> void:
 static func button_style(color: Color, pressed: bool, radius := 26) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	style.border_color = color.darkened(0.35)
+	style.border_color = color.darkened(0.43)
+	style.set_border_width_all(3)
+	style.shadow_color = Color("18133250")
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(0, 3)
 	style.set_corner_radius_all(radius)
 	style.border_width_bottom = 3 if pressed else 10
 	style.content_margin_top = 14 if pressed else 8

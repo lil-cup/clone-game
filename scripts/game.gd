@@ -21,7 +21,6 @@ const TIMER_OUTLINE := Color("2a2942")
 const SLOT_COLOR := Color("32344e")
 const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
-const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
 const MOBILE_FRAGMENT_LIMIT := 4
 const WEB_3D_WIDTH := 800.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
@@ -34,6 +33,15 @@ static var level_index := 0
 var level: Level
 var columns: Array[Array] = []
 var slots: Array = []
+var reserve_glow: Node2D
+var reserve_halo := StyleBoxFlat.new()
+const ALERT_HALF_PERIOD := 0.45
+var reserve_pulse: Tween
+var reserve_alert_active := false
+var reserve_rim := StandardMaterial3D.new()
+const RIM_REST := Color("555b79")
+const RIM_ALERT := Color("ff5866")
+const SLOT_SIZE := Vector3(4.34, 1.7, 4.2)
 var pending: Array[Shooter] = []
 var belt: Array[Shooter] = []
 # Во время выстрела могут исчезнуть сразу несколько панд. Сохраняем порядок обхода.
@@ -486,6 +494,7 @@ func finish_lap(s: Shooter) -> void:
 		show_result(false)
 		return
 	slots[i] = s
+	update_reserve_alert()
 	s.slot = i
 	s.state = Shooter.State.MOVING
 	# Сначала спускаемся вдоль левого края, затем поворачиваем к свободному слоту.
@@ -702,6 +711,7 @@ func slot_position(i: int) -> Vector3:
 
 # Сдвигает стрелков в слотах влево, чтобы свободные места всегда были справа.
 func compact_slots() -> void:
+	update_reserve_alert()
 	var taken := slots.filter(func(s): return s != null)
 	for i in slots.size():
 		var s: Shooter = taken[i] if i < taken.size() else null
@@ -788,14 +798,54 @@ func make_player(stream: AudioStream, polyphony: int) -> AudioStreamPlayer:
 
 # ---------- Оформление ----------
 
+# У каждой ячейки свой ореол, а яркость меняем у всей группы.
+func make_reserve_glow(layer: CanvasLayer) -> void:
+	reserve_glow = Node2D.new()
+	reserve_halo.bg_color = Color("ed435780")
+	reserve_halo.shadow_color = Color("ff304cda")
+	for i in slots.size():
+		var panel := Panel.new()
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_theme_stylebox_override("panel", reserve_halo)
+		reserve_glow.add_child(panel)
+	layer.add_child(reserve_glow)
+	reserve_glow.hide()
+	set_alert_strength(0.0)
+
+
+func set_alert_strength(strength: float) -> void:
+	reserve_glow.modulate.a = strength
+	reserve_rim.albedo_color = RIM_REST.lerp(RIM_ALERT, strength)
+
+
+func update_reserve_alert() -> void:
+	# Пока свободно не больше одного места, сохраняем фазу пульса.
+	var danger := slots.count(null) <= 1
+	if danger == reserve_alert_active:
+		return
+	reserve_alert_active = danger
+	if reserve_pulse:
+		reserve_pulse.kill()
+	reserve_pulse = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if danger:
+		reserve_glow.show()
+		set_alert_strength(0.56)
+		reserve_pulse.set_loops()
+		reserve_pulse.tween_method(set_alert_strength, 0.56, 1.0, ALERT_HALF_PERIOD)
+		reserve_pulse.tween_method(set_alert_strength, 1.0, 0.56, ALERT_HALF_PERIOD)
+	else:
+		reserve_pulse.tween_method(set_alert_strength, reserve_glow.modulate.a, 0.0, 0.24)
+		reserve_pulse.tween_callback(reserve_glow.hide)
+
+
 func make_slot_visuals() -> void:
 	# Сплющиваем только по высоте, сохраняя радиус углов в плоскости поля.
-	var rim := RoundedBox.make(Vector3(4.34, 1.7, 4.2), 0.89, 5)
+	var rim := RoundedBox.make(SLOT_SIZE, 0.89, 5)
 	var inset := RoundedBox.make(Vector3(4.02, 1.5, 3.88), 0.73, 5)
 	for i in slots.size():
 		var slot := MeshInstance3D.new()
 		slot.mesh = rim
-		slot.material_override = color_material(Color("555b79"))
+		slot.material_override = reserve_rim
 		slot.scale.y = 0.09
 		slot.position = slot_position(i)
 		add_child(slot)
@@ -837,8 +887,22 @@ func fit_camera() -> void:
 	var visible_depth := camera.size * view.y / view.x / sin(tilt)
 	var center := Vector3(0, 0, top + visible_depth * (0.5 - header_space / view.y))
 	camera.position = center + camera.basis.z * 60.0
+	layout_reserve_glow()
 	place_belt_badge()
 	layout_columns(false)
+
+
+func layout_reserve_glow() -> void:
+	var half := Vector3(SLOT_SIZE.x, 0, SLOT_SIZE.z) * 0.5
+	var pixels := get_viewport().get_visible_rect().size.x / camera.size
+	# Даже на узких экранах оставляем просвет между соседними тенями.
+	reserve_halo.shadow_size = floori((SLOT_STEP - SLOT_SIZE.x) * pixels * 0.44)
+	reserve_halo.set_corner_radius_all(roundi(0.89 * pixels))
+	for i in slots.size():
+		var panel := reserve_glow.get_child(i) as Panel
+		var at := slot_position(i)
+		panel.position = camera.unproject_position(at - half)
+		panel.size = camera.unproject_position(at + half) - panel.position
 
 
 # Значок счётчика — в разрыве ленты, в масштабе поля.
@@ -907,11 +971,10 @@ func make_hud(background_layer: CanvasLayer) -> void:
 		time_label.add_theme_constant_override("outline_size", 8)
 		var timer_row := HBoxContainer.new()
 		timer_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		var timer_icon := TextureRect.new()
-		timer_icon.texture = UI.TIMER_ICON
-		timer_icon.custom_minimum_size = Vector2(30, 30)
-		timer_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		timer_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var timer_icon := Control.new()
+		timer_icon.custom_minimum_size = Vector2(32, 32)
+		timer_icon.draw.connect(func():
+			UI.draw_stopwatch(timer_icon, timer_icon.size * 0.5, timer_icon.size.x))
 		timer_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		timer_row.add_child(timer_icon)
 		timer_row.add_child(time_label)
@@ -945,11 +1008,11 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	belt_badge.add_child(belt_label)
 	# На повторном круге панда проходит поверх счётчика.
 	background_layer.add_child(belt_badge)
+	make_reserve_glow(background_layer)
 
-	if level_index >= BOOSTERS_FROM or speed_boost_available:
-		booster_bar = BoosterBar.make(self)
-		hud.add_child(booster_bar)
-		booster_bar.position.y -= UI.web_safe_vertical(get_viewport(), "bottom")
+	booster_bar = BoosterBar.make(self)
+	hud.add_child(booster_bar)
+	booster_bar.position.y -= UI.web_safe_vertical(get_viewport(), "bottom")
 
 
 	result_panel = ColorRect.new()
@@ -1013,15 +1076,18 @@ func update_coins_label() -> void:
 
 
 func make_pause_button() -> Button:
-	var button := UI.button("", UI.PURPLE, show_pause, Vector2(88, 88), 36, 44)
+	var button := UI.round_button("Пауза", Color("9861e8"), 88, show_pause)
+	button.name = "PauseButton"
 	button.position.x = 24
-	for x in [30, 50]:
-		var bar := ColorRect.new()
-		bar.color = Color.WHITE
-		bar.size = Vector2(9, 32)
-		bar.position = Vector2(x - 4.5, 24)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(bar)
+	var bar := StyleBoxFlat.new()
+	bar.set_corner_radius_all(4)
+	bar.bg_color = Color.WHITE
+	bar.shadow_color = ResultScreen.OUTLINE
+	bar.shadow_size = 3
+	bar.shadow_offset = Vector2(0, 2)
+	button.draw.connect(func():
+		for x in [34, 54]:
+			button.draw_style_box(bar, Rect2(x - 6, 25, 12, 34)))
 	return button
 
 

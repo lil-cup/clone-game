@@ -1,15 +1,17 @@
 class_name BoosterBar
 extends HBoxContainer
 
-# Панель бустеров внизу экрана игры (появляется с Game.BOOSTERS_FROM-го уровня).
+# Панель бустеров внизу экрана игры с первого уровня.
 # Каждый бустер открывается со своего уровня, до этого его ячейка под замком.
 # Бустеры можно применять, пока есть заряды. Кончились — можно купить (Progress.BOOSTER_PRICE).
 
-const COLOR := Color("2f8ff0")
-const LOCKED := Color("3a3f6b")
-const BADGE := Color("1b4fc4")
-const BADGE_EMPTY := Color("4cc46a")
-const SIZE := Vector2(124, 124)
+const FACE := Color("35baff")
+const FAST_FACE := Color("ffa536")
+const FAST_ARROW := Color("ef303e")
+const LOCKED := Color("737780")
+const BADGE := Color("543894")
+const BADGE_EMPTY := Color("35cb60")
+const SIZE := Vector2(104, 104)
 
 # id — какой бустер, level — с какого уровня (с единицы); до него ячейка под замком.
 const KINDS := [
@@ -17,14 +19,6 @@ const KINDS := [
 	{"id": "pick", "level": 9},
 	{"id": "shuffle", "level": 15},
 ]
-
-# Цвета значков закреплены за действиями: золото, розовый и мятный.
-const DISC_TOP := Color("ffdc42")
-const DISC_SIDE := Color("f48b22")
-const DISC_MARK := Color("8a3d20")
-const PAW := Color("ff73ce")
-const PAW_SHADE := Color("a638ac")
-const PAW_PAD := Color("ffe1f6")
 
 var game: Game
 var buttons := {}  # id -> {button, badge, label}
@@ -72,19 +66,18 @@ static func draw_icon(id: String, c: CanvasItem, center: Vector2, r: float) -> v
 
 
 func build() -> void:
-	add_theme_constant_override("separation", 22)
+	add_theme_constant_override("separation", 34)
 	set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	grow_horizontal = GROW_DIRECTION_BOTH
 	grow_vertical = GROW_DIRECTION_BEGIN
-	offset_bottom = -28
+	offset_bottom = -16
 	offset_top = offset_bottom - SIZE.y
 
-	if game.level_index >= Game.BOOSTERS_FROM:
-		for kind in KINDS:
-			if unlocked(kind, game.level_index):
-				add_child(make_booster(kind.id))
-			else:
-				add_child(make_locked(kind.level))
+	for kind in KINDS:
+		if unlocked(kind, game.level_index):
+			add_child(make_booster(kind.id))
+		else:
+			add_child(make_locked(kind.level))
 	if game.speed_boost_available:
 		speed_button = make_speed_booster()
 		add_child(speed_button)
@@ -92,21 +85,32 @@ func build() -> void:
 	refresh()
 
 
+func disc_color(b: Button) -> Color:
+	if b.disabled:
+		return LOCKED
+	return FAST_FACE if b == speed_button and game.speed_boost_active else FACE
+
+
+func make_disc(action: Callable) -> Button:
+	var b := UI.disc_button(SIZE.x, action)
+	b.draw.connect(func(): UI.draw_disc(b, disc_color(b), SIZE / 2.0, SIZE.x))
+	return b
+
+
 func make_speed_booster() -> Button:
-	var button := UI.button("", COLOR, game.toggle_speed, SIZE, 36, 30)
+	var button := make_disc(game.toggle_speed)
 	button.process_mode = Node.PROCESS_MODE_PAUSABLE
 	button.draw.connect(func():
-		var center := SIZE / 2.0 - Vector2(0, 15)
-		for i in 2:
-			var x := center.x + (i - 0.5) * 27.0
-			var points := PackedVector2Array([Vector2(x - 9, center.y - 20),
-				Vector2(x + 11, center.y), Vector2(x - 9, center.y + 20)])
-			button.draw_polyline(points, ResultScreen.OUTLINE, 15.0, true)
-			button.draw_polyline(points, Color("ffe181") if game.speed_boost_active else Color("84ecff"), 8.0, true)
+		for x in [25, 50]:
+			var arrow := PackedVector2Array([Vector2(x, 21), Vector2(x+13, 21),
+				Vector2(x+28, 36), Vector2(x+13, 51), Vector2(x, 51), Vector2(x+13, 36)])
+			UI.smooth_polygon(button, arrow, ResultScreen.OUTLINE, 8)
+			UI.smooth_polygon(button, arrow, FAST_ARROW if game.speed_boost_active else Color("fff7ec"), 2)
+			button.draw_line(Vector2(x+4, 24), Vector2(x+12, 24), Color.WHITE, 3, true)
 		var font := UI.number_font()
 		var value := "×2" if game.speed_boost_active else "×1"
-		button.draw_string_outline(font, Vector2(0, 98), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 33, 7, ResultScreen.OUTLINE)
-		button.draw_string(font, Vector2(0, 98), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 33, Color.WHITE))
+		button.draw_string_outline(font, Vector2(0, 82), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 29, 7, ResultScreen.OUTLINE)
+		button.draw_string(font, Vector2(0, 82), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 29, Color.WHITE))
 	return button
 
 
@@ -116,21 +120,24 @@ func refresh_speed_button() -> void:
 
 
 func make_booster(id: String) -> Button:
-	var b := UI.button("", COLOR, use.bind(id), SIZE, 36, 30)
+	var b := make_disc(use.bind(id))
+	b.accessibility_name = caption(id)
 	# Значок — Node2D: он «дышит», пока бустер ждёт цель, а контролы при этом дёргаются по пикселям.
 	var icon := Node2D.new()
 	icon.position = SIZE / 2.0 - Vector2(0, 6)
-	icon.draw.connect(func(): draw_icon(id, icon, Vector2.ZERO, 40.0))
+	icon.draw.connect(func(): draw_icon(id, icon, Vector2.ZERO, 34.0))
 	b.add_child(icon)
 
 	# Кружок со счётчиком в правом нижнем углу; пусто — зелёный плюс.
 	var badge := Control.new()
-	badge.position = SIZE - Vector2(14, 14)
+	badge.position = SIZE - Vector2(16, 16)
 	badge.mouse_filter = MOUSE_FILTER_IGNORE
 	badge.draw.connect(func():
 		var empty := Progress.boosters(id) == 0
 		badge.draw_circle(Vector2.ZERO, 26, ResultScreen.OUTLINE)
-		badge.draw_circle(Vector2.ZERO, 22, BADGE_EMPTY if empty else BADGE))
+		var color := BADGE_EMPTY if empty else BADGE
+		badge.draw_circle(Vector2.ZERO, 22, color.lightened(0.55), true, -1, true)
+		badge.draw_circle(Vector2.DOWN, 19, color, true, -1, true))
 	b.add_child(badge)
 	var label := UI.label("", 30)
 	label.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
@@ -144,17 +151,18 @@ func make_booster(id: String) -> Button:
 
 
 func make_locked(level: int) -> Button:
-	var b := UI.button("", LOCKED, Callable(), SIZE, 36, 30)
+	var b := make_disc(Callable())
 	b.disabled = true
 	var lock := Control.new()
-	lock.position = Vector2(SIZE.x / 2.0, 46)
+	lock.position = Vector2(SIZE.x / 2.0, 36)
 	lock.mouse_filter = MOUSE_FILTER_IGNORE
-	lock.draw.connect(func(): draw_lock(lock))
+	lock.draw.connect(func(): draw_lock(lock, true))
 	b.add_child(lock)
-	var l := UI.label("Ур. %d" % level, 26)
-	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	var l := UI.label("Ур. %d" % level, 23)
+	l.add_theme_color_override("font_color", Color.WHITE)
 	l.size = Vector2(SIZE.x, 30)
-	l.position = Vector2(0, 76)
+	l.position = Vector2(0, 55)
+	b.accessibility_name = l.text
 	b.add_child(l)
 	return b
 
@@ -252,90 +260,76 @@ func shake(c: Control) -> void:
 
 # ---------- Рисование ----------
 
-static func draw_lock(c: Control) -> void:
+static func draw_lock(c: Control, gray := false) -> void:
 	var o := ResultScreen.OUTLINE
 	c.draw_arc(Vector2(0, -6), 13, PI, TAU, 16, o, 12, true)
-	c.draw_arc(Vector2(0, -6), 13, PI, TAU, 16, Color("c9d2ee"), 6, true)
+	c.draw_arc(Vector2(0, -6), 13, PI, TAU, 16, Color("eceff2") if gray else Color("c9d2ee"), 6, true)
 	var body := StyleBoxFlat.new()
-	body.bg_color = Color("bdabf9")
+	body.bg_color = Color("d9dce2") if gray else Color("bdabf9")
 	body.border_color = o
 	body.set_border_width_all(4)
 	body.set_corner_radius_all(8)
 	c.draw_style_box(body, Rect2(-20, -8, 40, 32))
 	c.draw_line(Vector2(-12, -1), Vector2(-4, -1), Color("edddff"), 3, true)
-	c.draw_circle(Vector2(0, 6), 4, o, true, -1.0, true)
+	c.draw_circle(Vector2(0, 5), 4, o, true, -1.0, true)
+	c.draw_line(Vector2(0, 6), Vector2(0, 13), o, 4, true)
 
 
-# Значок «+1 место»: стопка из трёх дисков, на верхнем — плюс.
+# Единый размер рисунка для панели, обучения и карточки подарка.
 static func draw_slot_icon(c: CanvasItem, center: Vector2, r: float) -> void:
-	var flat := 0.45            # во сколько раз диск сплющен по высоте
-	var thick := r * 0.28       # толщина диска
-	var step := r * 0.34        # насколько диски сдвинуты друг над другом
-	var line := maxf(r * 0.08, 3.0)
-	for k in 3:
-		var top := center + Vector2(0, (1 - k) * step)
-		var bottom := top + Vector2(0, thick)
-		var ring := r + line
-		# Обводка: нижний овал, бок и верхний овал чуть шире самого диска.
-		ellipse(c, bottom, ring, flat, ResultScreen.OUTLINE)
-		c.draw_rect(Rect2(top.x - ring, top.y, ring * 2.0, thick), ResultScreen.OUTLINE)
-		ellipse(c, top, ring, flat, ResultScreen.OUTLINE)
-		ellipse(c, bottom, r, flat, DISC_SIDE.darkened(0.15))
-		c.draw_rect(Rect2(top.x - r, top.y, r * 2.0, thick), DISC_SIDE)
-		ellipse(c, top, r, flat, DISC_TOP)
-	# Плюс лежит на верхнем диске, поэтому сплющен так же.
-	var top := center + Vector2(0, -step)
-	c.draw_arc(top + Vector2(0, -r * 0.08), r * 0.49, -2.72, -2.05, 10, Color("fff3ad"), r * 0.08, true)
-	c.draw_set_transform(top, 0, Vector2(1, flat))
-	c.draw_rect(Rect2(-r * 0.5, -r * 0.14, r, r * 0.28), DISC_MARK)
-	c.draw_rect(Rect2(-r * 0.14, -r * 0.5, r * 0.28, r), DISC_MARK)
+	var tile := StyleBoxFlat.new()
+	tile.set_corner_radius_all(13)
+	tile.set_border_width_all(4)
+	tile.border_color = ResultScreen.OUTLINE
+	for i in 2:
+		c.draw_set_transform(center, -0.24 if i == 0 else 0.11, Vector2.ONE * r / 34.0)
+		tile.bg_color = Color("fb9228") if i == 0 else Color("ffdb48")
+		c.draw_style_box(tile, Rect2(-29 + i * 9, -29 + i * 9, 49, 49))
+	c.draw_line(Vector2(-9, -14), Vector2(16, -14), Color("fff8be"), 3, true)
+	var at := Vector2(4, 5)
+	for layer in 2:
+		var color := Color("913814") if layer == 0 else Color.WHITE
+		var radius := 8 if layer == 0 else 5
+		for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+			var span := axis * 10
+			c.draw_line(at - span, at + span, color, radius * 2, true)
+			c.draw_circle(at - span, radius, color, true, -1, true)
+			c.draw_circle(at + span, radius, color, true, -1, true)
 	c.draw_set_transform(Vector2.ZERO)
 
 
-# Лапка панды выделяет бустер выбора любой пушки.
+# Объёмная лапка с ягодными подушечками.
 static func draw_pick_icon(c: CanvasItem, center: Vector2, r: float) -> void:
-	var ink := ResultScreen.OUTLINE
-	var palm := center + Vector2(0, 0.34) * r
-	var toes := [Vector2(-0.67, -0.22), Vector2(-0.25, -0.55), Vector2(0.25, -0.55), Vector2(0.67, -0.22)]
+	c.draw_set_transform(center, -0.24, Vector2.ONE * r / 34.0)
+	var toes := [Vector2(-23, -5), Vector2(-9, -19), Vector2(9, -19), Vector2(23, -5)]
+	for layer in 3:
+		var color: Color = [ResultScreen.OUTLINE, Color("dfbadc"), Color("fff7ed")][layer]
+		var offset := Vector2.UP * (3 if layer == 2 else 0)
+		var border := 4 if layer == 0 else 0
+		c.draw_circle(Vector2(0, 9) + offset, 22 + border, color, true, -1, true)
+		for toe: Vector2 in toes:
+			c.draw_circle(toe + offset, 10 + border, color, true, -1, true)
 	for toe: Vector2 in toes:
-		var at := center + toe * r
-		ellipse(c, at + Vector2(0, r * 0.06), r * 0.24, 1.13, ink)
-		ellipse(c, at, r * 0.17, 1.18, PAW)
-		ellipse(c, at - Vector2(r * 0.035, r * 0.06), r * 0.075, 0.65, PAW_PAD)
-	ellipse(c, palm + Vector2(0, r * 0.09), r * 0.69, 0.73, ink)
-	ellipse(c, palm + Vector2(0, r * 0.06), r * 0.60, 0.72, PAW_SHADE)
-	ellipse(c, palm - Vector2(0, r * 0.025), r * 0.59, 0.70, PAW)
-	ellipse(c, palm + Vector2(0, r * 0.015), r * 0.36, 0.72, PAW_PAD)
-	ellipse(c, palm + Vector2(-0.10, -0.11) * r, r * 0.13, 0.40, Color.WHITE)
+		draw_pad(c, toe + Vector2.UP * 2, 6)
+	draw_pad(c, Vector2(0, 10), 12)
+	c.draw_set_transform(Vector2.ZERO)
 
 
-# Значок «перемешать»: две толстые дуги-стрелки по кругу, навстречу друг другу.
+static func draw_pad(c: CanvasItem, at: Vector2, radius: float) -> void:
+	c.draw_circle(at, radius, Color("bd3971"), true, -1, true)
+	c.draw_circle(at + Vector2.UP, radius * 0.86, Color("ff73a7"), true, -1, true)
+	c.draw_circle(at - Vector2.ONE * radius * 0.35, radius * 0.25, Color("ffd8eb"), true, -1, true)
+
+
 static func draw_shuffle_icon(c: CanvasItem, center: Vector2, r: float) -> void:
-	var ring := r * 0.7
-	var width := r * 0.36
-	var line := maxf(r * 0.09, 3.0)
-	for layer in 2:
-		var grow := line * 2.4 if layer == 0 else 0.0
-		for half in 2:
-			var color := ResultScreen.OUTLINE if layer == 0 else (Color("63f5c2") if half == 0 else Color("d288ff"))
-			var start := PI * half + 0.35
-			var finish := start + PI - 0.9
-			c.draw_arc(center, ring, start, finish, 24, color, width + grow, true)
-			# Наконечник в конце дуги, смотрит по ходу вращения.
-			var tip := center + Vector2.from_angle(finish) * ring
-			var along := Vector2.from_angle(finish + PI / 2.0)
-			var out := Vector2.from_angle(finish)
-			var head := r * 0.5 + grow
-			c.draw_colored_polygon(PackedVector2Array([
-				tip + along * head,
-				tip + out * head * 0.95 - along * head * 0.15,
-				tip - out * head * 0.95 - along * head * 0.15]), color)
-	# Короткие блики повторяют изгиб дуг.
-	c.draw_arc(center, ring + width * 0.12, 0.48, 1.3, 12, Color("caffed"), width * 0.18, true)
-	c.draw_arc(center, ring + width * 0.12, 3.65, 4.45, 12, Color("f2d4ff"), width * 0.18, true)
-
-
-static func ellipse(c: CanvasItem, at: Vector2, r: float, flat: float, color: Color) -> void:
-	c.draw_set_transform(at, 0, Vector2(1, flat))
-	c.draw_circle(Vector2.ZERO, r, color, true, -1.0, true)
+	var head := PackedVector2Array([Vector2(7,-10), Vector2(29,-24), Vector2(30,0)])
+	for half in 2:
+		c.draw_set_transform(center, PI * half - 0.12, Vector2.ONE * r / 34.0)
+		var color := Color.WHITE if half == 0 else Color("ffe15a")
+		for layer in 2:
+			var paint := ResultScreen.OUTLINE if layer == 0 else color
+			c.draw_arc(Vector2.ZERO, 21, 3.42, 5.64, 24, paint, 19 if layer == 0 else 12, true)
+			c.draw_circle(Vector2.from_angle(3.42) * 21, 9.5 if layer == 0 else 6, paint, true, -1, true)
+			UI.smooth_polygon(c, head, paint, 8 if layer == 0 else 1.5)
+		c.draw_arc(Vector2.ZERO, 25, 3.7, 4.93, 14, Color("fff8cf"), 2.5, true)
 	c.draw_set_transform(Vector2.ZERO)
