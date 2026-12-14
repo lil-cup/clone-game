@@ -700,11 +700,11 @@ func make_speed_button(shop_position: Vector2) -> Button:
 	button.draw.connect(draw_menu_badge.bind(button))
 
 	var icon := TextureRect.new()
-	icon.texture = UI.SPEED_ICON
+	icon.texture = preload("res://assets/speed_boost.png")
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.size = Vector2(84, 84)
-	var icon_rest := Vector2(77, 80) - icon.size / 2.0
+	icon.size = Vector2(146, 146)
+	var icon_rest := Vector2(83, 75) - icon.size / 2.0
 	icon.position = icon_rest
 	icon.mouse_filter = MOUSE_FILTER_IGNORE
 	button.add_child(icon)
@@ -922,25 +922,10 @@ func show_settings() -> void:
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
 	show_settings_card("Настройки", "", [
 		["Фоны", Color("5381ed"), show_wallpapers],
-		["Графика", UI.PURPLE, show_graphics],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
 	])
-
-
-func show_graphics() -> void:
-	var sprites := Progress.panda_sprites_enabled()
-	var mode := "Спрайты" if sprites else "3D"
-	show_settings_card("Графика", "", [
-		["Панды · " + mode, UI.GREEN if sprites else UI.PURPLE, set_panda_sprites.bind(not sprites)],
-		["Назад", UI.PURPLE, show_settings],
-	])
-
-
-func set_panda_sprites(enabled: bool) -> void:
-	Progress.set_panda_sprites_enabled(enabled)
-	show_graphics()
 
 
 func show_test_settings() -> void:

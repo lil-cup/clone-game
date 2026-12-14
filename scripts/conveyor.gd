@@ -27,7 +27,7 @@ var straight := 0.0   # длина прямого участка
 var arc := 0.0        # длина скругления
 var length := 0.0     # длина всего круга
 var scroll_offset := 0.0
-var chevron_material: ShaderMaterial
+var chevrons: MultiMesh  # все ёлочки одним вызовом отрисовки
 
 
 func build(field_size: float, cell_count: int) -> void:
@@ -51,37 +51,27 @@ func build(field_size: float, cell_count: int) -> void:
 	add_strip(-road_width / 2.0, 0.35, 0.45, rail)
 
 
-	var chevrons := MultiMesh.new()
+	chevrons = MultiMesh.new()
 	chevrons.transform_format = MultiMesh.TRANSFORM_3D
 	chevrons.mesh = make_chevron_mesh()
 	# Целое число ёлочек на круг: шаг чуть подгоняется под длину ленты.
 	chevrons.instance_count = roundi(length / CHEVRON_STEP)
-	for i in chevrons.instance_count:
-		chevrons.set_instance_transform(i, Transform3D.IDENTITY)
-	# Шейдер расставляет плоские фигурки вдоль дороги, поэтому учитываем весь круг.
-	var extent := center + CHEVRON_LENGTH + CHEVRON_HALF_WIDTH
-	chevrons.custom_aabb = AABB(Vector3(-extent, ROAD_HEIGHT, -extent), Vector3(2.0 * extent, 0.1, 2.0 * extent))
-	chevron_material = ShaderMaterial.new()
-	chevron_material.shader = preload("res://scripts/conveyor_chevrons.gdshader")
-	chevron_material.set_shader_parameter("stripe_color", stripe_color)
-	chevron_material.set_shader_parameter("center", center)
-	chevron_material.set_shader_parameter("corner_radius", corner_radius)
-	chevron_material.set_shader_parameter("straight_length", straight)
-	chevron_material.set_shader_parameter("side_length", straight + arc)
-	chevron_material.set_shader_parameter("spacing", length / chevrons.instance_count)
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = chevrons
-	instance.material_override = chevron_material
+	instance.material_override = plain_material(stripe_color)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
-	scroll_offset = 0.0
 	scroll(0.0)
 
 
-# Смещение одно для всей ленты, даже когда на ней нет панд.
+# Двигает ёлочки вслед за стрелками.
 func scroll(distance: float) -> void:
-	scroll_offset = fposmod(scroll_offset + distance * CHEVRON_SPEED, length)
-	chevron_material.set_shader_parameter("scroll_offset", scroll_offset)
+	scroll_offset = fmod(scroll_offset + distance * CHEVRON_SPEED, length)
+	var step := length / chevrons.instance_count
+	for i in chevrons.instance_count:
+		var d := scroll_offset + i * step
+		var forward := (point(d + 0.05) - point(d - 0.05)).normalized()
+		chevrons.set_instance_transform(i, Transform3D(Basis(forward, Vector3.UP, forward.cross(Vector3.UP)), point(d) + Vector3.UP * 0.01))
 
 
 # Плоская «галочка» острием вдоль оси X: два крыла, расходящихся назад.
@@ -115,7 +105,7 @@ func add_flat_triangle(st: SurfaceTool, p0: Vector2, p1: Vector2, p2: Vector2) -
 		points = [p0, p2, p1]
 	for p: Vector2 in points:
 		st.set_normal(Vector3.UP)
-		st.add_vertex(Vector3(p.x, ROAD_HEIGHT + 0.01, p.y))
+		st.add_vertex(Vector3(p.x, 0, p.y))
 
 
 # Позиция на ленте. Путь начинается слева снизу и идёт: низ вправо, право вверх, верх влево, лево вниз.
@@ -134,26 +124,10 @@ func point(d: float) -> Vector3:
 	return Vector3(p.x, ROAD_HEIGHT, p.y)
 
 
-# Касательная берётся из геометрии дорожки, без двух дополнительных вычислений позиции.
-func tangent(d: float) -> Vector3:
-	var side_length := straight + arc
-	var distance := fposmod(d, length)
-	var side := int(distance / side_length)
-	var along := distance - side * side_length
-	var angle := maxf(0.0, along - straight) / corner_radius
-	var x := cos(angle)
-	var z := -sin(angle)
-	match side:
-		1: return Vector3(z, 0, -x)
-		2: return Vector3(-x, 0, -z)
-		3: return Vector3(-z, 0, x)
-	return Vector3(x, 0, z)
-
-
 # Направление внутрь поля (куда смотрит стрелок).
 func inward(d: float) -> Vector3:
-	var forward := tangent(d)
-	return Vector3(forward.z, 0, -forward.x)
+	var t := (point(d + 0.05) - point(d - 0.05)).normalized()
+	return Vector3(t.z, 0, -t.x)
 
 
 # Сторона и полоса напротив точки d, либо (-1, -1) на углах.

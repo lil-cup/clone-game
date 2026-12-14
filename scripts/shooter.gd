@@ -16,15 +16,11 @@ var linked: Array[Shooter] = []  # остальные пушки связки
 var hideable := false  # уровень разрешает ему прятать цвет, пока он не впереди
 var hidden := false  # цвет и заряды скрыты, пока стрелок не выйдет вперёд в колонке
 var body: MeshInstance3D
-var panda_sprite: Sprite3D
 var label: Label3D
-var ammo_outline := Color.WHITE
-signal geometry_changed
 var visual: Node3D  # всё, что видно; прыгает отдельно от позиции стрелка
 
-const MYSTERY := Color("8a6cf0")  # цвет скрытого стрелка
+const MYSTERY := Level.COLORS["P"]  # цвет скрытого стрелка
 
-const AMMO_HEIGHT := 1.6
 const NUMBERS_FONT := preload("res://fonts/nunito_numbers.tres")
 
 # Общие на всех: материалы по цвету и мягкое пятно-тень под ногами
@@ -46,17 +42,16 @@ const MUZZLE := Vector3(0, 0.74, -0.92)
 const LEAN := 0.45
 
 
-func setup(new_color: String, new_ammo: int, individual_shadow := true, individual_label := true) -> void:
+func setup(new_color: String, new_ammo: int) -> void:
 	color = new_color
 	ammo = new_ammo
 
-	if individual_shadow:
-		var blob := MeshInstance3D.new()
-		blob.mesh = shadow_blob()
-		blob.material_override = blob_material
-		blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		blob.position.y = 0.03
-		add_child(blob)
+	var blob := MeshInstance3D.new()
+	blob.mesh = shadow_blob()
+	blob.material_override = blob_material
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	blob.position.y = 0.03
+	add_child(blob)
 
 	visual = Node3D.new()
 	add_child(visual)
@@ -66,40 +61,6 @@ func setup(new_color: String, new_ammo: int, individual_shadow := true, individu
 	body = model.find_children("*", "MeshInstance3D", true, false)[0]
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	if individual_label or not (ammo >= 0 and ammo <= 99):
-		make_label()
-	paint()
-
-
-func set_panda_sprite(atlas: PandaSpriteAtlas) -> void:
-	if not atlas:
-		if panda_sprite:
-			panda_sprite.hide()
-			body.show()
-		return
-	if not panda_sprite:
-		panda_sprite = Sprite3D.new()
-		panda_sprite.position = PandaSpriteAtlas.CENTER
-		panda_sprite.pixel_size = PandaSpriteAtlas.WORLD_SIZE / PandaSpriteAtlas.FRAME_SIZE
-		panda_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		panda_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		panda_sprite.region_enabled = true
-		panda_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		visual.add_child(panda_sprite)
-	panda_sprite.texture = atlas.get_texture()
-	update_panda_sprite(atlas)
-	panda_sprite.show()
-	body.hide()
-
-
-func update_panda_sprite(atlas: PandaSpriteAtlas) -> void:
-	var tint: Color = MYSTERY if hidden else Level.COLORS[color]
-	var region := atlas.region_for(tint, rotation.y + visual.rotation.y, visual.rotation.x)
-	if panda_sprite.region_rect != region:
-		panda_sprite.region_rect = region
-
-
-func make_label() -> void:
 	label = Label3D.new()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
@@ -107,13 +68,10 @@ func make_label() -> void:
 	label.font_size = 72
 	label.outline_size = 11
 	label.pixel_size = 0.012
-	label.position.y = AMMO_HEIGHT
+	# На макушке: камера наклонена, и метка повыше съезжала бы вверх с пушки.
+	label.position.y = 1.6
 	visual.add_child(label)
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
-		geometry_changed.emit()
+	paint()
 
 
 # Кончик ствола в мировых координатах (учитывает поворот и масштаб стрелка).
@@ -150,8 +108,7 @@ func wiggle() -> void:
 
 
 func update_label() -> void:
-	if label:
-		label.text = "?" if hidden else str(ammo)
+	label.text = "?" if hidden else str(ammo)
 
 
 # Скрыть или открыть цвет. Открытие — с прыжком, чтобы было заметно.
@@ -168,9 +125,8 @@ func paint() -> void:
 	var c: Color = MYSTERY if hidden else Level.COLORS[color]
 	body.material_override = material_for(c)
 	# Тонкая обводка тёмным оттенком цвета стрелка — мягче, чем чёрная.
-	ammo_outline = Color(c.darkened(0.55), ammo_outline.a)
-	if label:
-		label.outline_modulate = ammo_outline
+	var alpha := label.outline_modulate.a
+	label.outline_modulate = Color(c.darkened(0.55), alpha)
 	update_label()
 
 
@@ -208,7 +164,5 @@ static func shadow_blob() -> PlaneMesh:
 
 
 func set_dimmed(dimmed: bool) -> void:
-	ammo_outline.a = 0.45 if dimmed else 1.0
-	if label:
-		label.modulate.a = ammo_outline.a
-		label.outline_modulate.a = ammo_outline.a
+	label.modulate.a = 0.45 if dimmed else 1.0
+	label.outline_modulate.a = 0.45 if dimmed else 1.0

@@ -22,7 +22,7 @@ const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
 const MOBILE_FRAGMENT_LIMIT := 4
-const WEB_3D_WIDTH := 560.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
+const WEB_3D_WIDTH := 640.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
 
@@ -49,17 +49,12 @@ var belt_speed := SPEED
 var speed_boost_available := false
 var speed_boost_active := false
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
-var link_mesh: ArrayMesh
-var ammo_batch: PandaAmmoBatch
-var geometry_dirty := true
-var shadow_batch: MultiMesh
-var shooters: Array[Shooter] = []
-var shadow_transforms: Array[Transform3D] = []
+var link_cylinder: CylinderMesh
+var link_sphere: SphereMesh
 var links: Array[Dictionary] = []  # дуги между соседними пушками связки
 var materials := {}
-var bullet_batch: MultiMesh
-var fragment_batch: MultiMesh
-class ShotEffect extends RefCounted:
+var bullet_mesh := SphereMesh.new()
+class ShotEffect extends MeshInstance3D:
 	var age: float
 	var origin: Vector3
 	var target: Vector3
@@ -75,17 +70,7 @@ var flying_bullets: Array[ShotEffect] = []
 var flying_fragments: Array[ShotEffect] = []
 var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
-var entry_3d_scale := 1.0
-var board_plate: MeshInstance3D
-var backdrop_layer: CanvasLayer
-var board_tile_sprites: BoardTileSprites
-var board_cache_meshes: Array[MultiMeshInstance3D] = []
-var use_board_sprites := true
-var board_cache_viewport: SubViewport
-var board_cache_camera: Camera3D
-var board_cache_image: TextureRect
-var panda_sprite_atlas: PandaSpriteAtlas
-var use_panda_sprites := true
+var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
@@ -114,20 +99,18 @@ func _ready() -> void:
 	blocks_remaining = level.blocks_left()
 	level.cache_lane_fronts()
 	time_left = Level.time_limit_for(level_index)
-	var bullet_mesh := SphereMesh.new()
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
 	bullet_mesh.radial_segments = 8 if mobile_web else 12
 	bullet_mesh.rings = 4 if mobile_web else 6
-	bullet_batch = make_effect_batch(bullet_mesh)
-	fragment_batch = make_effect_batch(RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1))
-	entry_3d_scale = get_viewport().scaling_3d_scale
-	$WorldEnvironment.environment = $WorldEnvironment.environment.duplicate()
-	get_window().size_changed.connect(fit_3d_resolution)
-	# На телефонах используем более лёгкое сглаживание, на ПК — более точное.
-	var mobile_rendering := mobile_web or OS.has_feature("mobile")
-	get_viewport().msaa_3d = Viewport.MSAA_2X if mobile_rendering else Viewport.MSAA_4X
-	fit_3d_resolution()
+	piece_mesh = RoundedBox.make(grid.BLOCK_SIZE, grid.BLOCK_RADIUS, 1)
+	# Ограничиваем ширину 3D только на телефонах, на компьютере оставляем полное разрешение.
+	if mobile_web:
+		fit_3d_resolution()
+		get_window().size_changed.connect(fit_3d_resolution)
+	elif not OS.has_feature("mobile"):
+		# На ПК сглаживаем контуры сильнее, сохраняя разрешение и геометрию модели.
+		get_viewport().msaa_3d = Viewport.MSAA_4X
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
@@ -145,11 +128,7 @@ func _ready() -> void:
 			var s := Shooter.new()
 			add_child(s)
 			s.scale = Vector3.ONE * BIG
-			s.setup(item.color, item.ammo, false, false)
-			s.set_notify_local_transform(true)
-			s.geometry_changed.connect(mark_geometry_dirty)
-			s.visibility_changed.connect(mark_geometry_dirty)
-			shooters.append(s)
+			s.setup(item.color, item.ammo)
 			s.rotation.y = PI  # мордой к игроку
 			s.face_player(true, false)
 			s.hideable = item.hide
@@ -168,18 +147,7 @@ func _ready() -> void:
 			link(group[i - 1], group[i])
 	get_viewport().size_changed.connect(fit_camera)
 	fit_camera()
-	use_board_sprites = mobile_web or OS.has_feature("mobile")
-	make_board_cache()
-	if use_board_sprites:
-		bake_board_sprites()
-	use_panda_sprites = Progress.panda_sprites_enabled()
-	if use_panda_sprites:
-		bake_panda_sprites()
-	make_shadow_batch()
-	ammo_batch = PandaAmmoBatch.new()
-	ammo_batch.setup(shooters.size())
-	add_child(ammo_batch)
-	update_panda_visuals()
+	update_links()
 	update_belt_label()
 
 	if level_index == 0 and Progress.completed() == 0:
@@ -210,8 +178,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	update_shot_effects(delta)
+	update_links()
 	if finished:
-		update_panda_visuals()
 		return
 	if time_label and not board_cleared:
 		time_left = maxf(0.0, time_left - delta)
@@ -221,44 +189,33 @@ func _process(delta: float) -> void:
 			return
 	delta = steady_delta(delta)
 	belt_clock += delta
-	belt_speed = move_toward(belt_speed, target_belt_speed(), ACCELERATION * delta)
+	var target := target_belt_speed()
+	belt_speed = move_toward(belt_speed, target, ACCELERATION * delta)
 	conveyor.scroll(belt_speed * delta)
 	try_enter()
 	for s in belt.duplicate():
 		move_on_belt(s, delta)
-	update_panda_visuals()
 	update_belt_label()
 
 
-# У ленты и панд один сглаженный шаг. Редкая задержка почти не меняет
-# оценку частоты кадров, но серия медленных кадров постепенно её сдвигает.
+# В браузере кадры выводятся ровно, но delta между ними скачет (12, 21, 16 мс…): время
+# меряется не по моменту показа кадра. Пушки на быстрой ленте проезжали то больше, то меньше
+# и дёргались при нормальном FPS. Берём среднее время кадра, а настоящий delta — только
+# при явном подвисании, чтобы лента не отставала от часов.
 func steady_delta(delta: float) -> float:
-	if not mobile_web:
-		var hitch := delta > frame_time * 1.8
-		frame_time = lerpf(frame_time, minf(delta, 0.1), 0.05)
-		return delta if hitch else frame_time
-	if delta > 0.12:
-		return frame_time
-	var cadence_sample := clampf(delta, frame_time * 0.75, frame_time * 1.25)
-	frame_time = lerpf(frame_time, cadence_sample, 0.05)
-	return frame_time
+	var hitch := delta > frame_time * 1.8
+	# Среднее подстраивается и под долгие кадры (телефон перешёл на 30 FPS), но одно
+	# подвисание сильно его не сдвигает.
+	frame_time = lerpf(frame_time, minf(delta, 0.1), 0.05)
+	return delta if hitch else frame_time
 
 
 # На айфоне (экран 1170 точек в ширину) 3D в 75% разрешения видеокарта не успевала
 # дорисовывать: FPS ровные 60, а пушки на ленте ехали рывками — часть кадров не доходила
-# до экрана. Для мобильного браузера держим меньшую ширину 3D-буфера,
-# интерфейс и текст рисуются в полном разрешении.
+# до экрана. При ~600 точках по ширине было плавно. Пробуем 640 для более чётких панд,
+# сохраняя исходные пределы масштаба для разных размеров экрана.
 func fit_3d_resolution() -> void:
-	var target_scale := entry_3d_scale
-	if mobile_web:
-		target_scale = clampf(WEB_3D_WIDTH / maxf(get_window().size.x, 1.0), 0.3, 1.0)
-	get_viewport().scaling_3d_scale = target_scale
-	refresh_board_cache()
-
-
-
-func _exit_tree() -> void:
-	get_viewport().scaling_3d_scale = entry_3d_scale
+	get_viewport().scaling_3d_scale = clampf(WEB_3D_WIDTH / get_window().size.x, 0.5, 1.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -411,16 +368,15 @@ func columns_empty() -> bool:
 
 
 # Ускоряем ленту, когда на всём уровне осталось не больше пяти пушек.
+func target_belt_speed() -> float:
+	return SPEED * ENDGAME_BOOST if speed_boost_active or endgame() else SPEED
+
+
 func endgame() -> bool:
 	var remaining := on_belt_count() + slots.size() - slots.count(null)
 	for col in columns:
 		remaining += col.size()
 	return remaining <= ENDGAME_SHOOTERS
-
-
-
-func target_belt_speed() -> float:
-	return SPEED * ENDGAME_BOOST if speed_boost_active or endgame() else SPEED
 
 
 # Обновляется и в _process, и отдельно: на паузе (подарок, обучение) _process стоит.
@@ -510,10 +466,7 @@ func vanish(s: Shooter) -> void:
 	s.state = Shooter.State.MOVING
 	var t := create_tween()
 	t.tween_property(s, "scale", Vector3.ZERO, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	t.tween_callback(func():
-		shooters.erase(s)
-		mark_geometry_dirty()
-		s.queue_free())
+	t.tween_callback(s.queue_free)
 
 
 # Если все оставшиеся пушки помещаются на стандартную ленту, можно добить поле
@@ -546,20 +499,25 @@ func finish_lap(s: Shooter) -> void:
 
 
 func fire_projectile(s: Shooter, cell: Vector2i) -> void:
-	var bullet := take_effect(bullet_pool)
+	var bullet := take_effect(bullet_pool, bullet_mesh)
 	bullet.cell = cell
 	bullet.color = Level.COLORS[s.color]
 	bullet.origin = s.muzzle_position()
 	bullet.target = grid.cell_to_world(cell)
+	bullet.material_override = color_material(bullet.color.lightened(0.3))
+	bullet.position = bullet.origin
+	bullet.scale = Vector3.ONE
 	flying_bullets.append(bullet)
 
 
 func pop_effect(pos: Vector3, color: Color) -> void:
 	if mobile_web and flying_fragments.size() >= MOBILE_FRAGMENT_LIMIT:
 		return
-	var piece := take_effect(piece_pool)
-	piece.color = color
+	var piece := take_effect(piece_pool, piece_mesh)
+	piece.material_override = color_material(color)
 	piece.origin = pos
+	piece.position = pos
+	piece.scale = grid.scale
 	flying_fragments.append(piece)
 
 
@@ -570,6 +528,10 @@ func update_shot_effects(delta: float) -> void:
 		piece.age += delta
 		if piece.age >= FRAGMENT_TIME:
 			release_effect(flying_fragments, piece_pool, i)
+		else:
+			var progress := piece.age / FRAGMENT_TIME
+			piece.scale = grid.scale * (1.0 - progress)
+			piece.position.y = piece.origin.y + 1.5 * progress
 
 	var hit := false
 	for i in range(flying_bullets.size() - 1, -1, -1):
@@ -580,165 +542,89 @@ func update_shot_effects(delta: float) -> void:
 			pop_effect(bullet.target, bullet.color)
 			release_effect(flying_bullets, bullet_pool, i)
 			hit = true
-	if hit:
-		refresh_board_cache()
+		else:
+			bullet.position = bullet.origin.lerp(bullet.target, bullet.age / BULLET_TIME)
 	if hit and hit_sound_cooldown == 0.0:
 		pop_sound.play()
 		hit_sound_cooldown = HIT_SOUND_INTERVAL
 
 
-# Каждый тип эффекта рисуется одним MultiMesh, цвета задаются для экземпляров.
-func make_effect_batch(mesh: Mesh) -> MultiMesh:
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.use_colors = true
-	batch.mesh = mesh
-	batch.instance_count = 8
-	batch.visible_instance_count = 0
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = batch
-	instance.material_override = material
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
-	return batch
-
-
-func fit_effect_batch(batch: MultiMesh, count: int) -> void:
-	if count > batch.instance_count:
-		batch.instance_count = maxi(count, batch.instance_count * 2)
-	if count != batch.visible_instance_count:
-		batch.visible_instance_count = count
-
-
-func update_effect_batches() -> void:
-	fit_effect_batch(bullet_batch, flying_bullets.size())
-	for i in flying_bullets.size():
-		var bullet := flying_bullets[i]
-		var position_on_path := bullet.origin.lerp(bullet.target, bullet.age / BULLET_TIME)
-		bullet_batch.set_instance_transform(i, Transform3D(Basis.IDENTITY, position_on_path))
-		bullet_batch.set_instance_color(i, bullet.color.lightened(0.3))
-
-	fit_effect_batch(fragment_batch, flying_fragments.size())
-	for i in flying_fragments.size():
-		var piece := flying_fragments[i]
-		var progress := piece.age / FRAGMENT_TIME
-		var basis := Basis.from_scale(grid.scale * (1.0 - progress))
-		var origin := piece.origin + Vector3.UP * 1.5 * progress
-		fragment_batch.set_instance_transform(i, Transform3D(basis, origin))
-		fragment_batch.set_instance_color(i, piece.color)
-
-
-func take_effect(pool: Array[ShotEffect]) -> ShotEffect:
-	var effect: ShotEffect = pool.pop_back() if not pool.is_empty() else ShotEffect.new()
-	effect.age = 0.0
-	return effect
+# Объекты эффектов возвращаются в запас вместе с их состоянием анимации.
+func take_effect(pool: Array[ShotEffect], mesh: Mesh) -> ShotEffect:
+	var node: ShotEffect = pool.pop_back() if not pool.is_empty() else null
+	if not node:
+		node = ShotEffect.new()
+		node.mesh = mesh
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+	node.age = 0.0
+	node.show()
+	return node
 
 
 func release_effect(active: Array[ShotEffect], pool: Array[ShotEffect], index: int) -> void:
-	var effect := active[index]
+	var node := active[index]
 	var last: ShotEffect = active.pop_back()
 	if index < active.size():
 		active[index] = last
-	pool.append(effect)
-
-
-func mark_geometry_dirty() -> void:
-	geometry_dirty = true
-
-
-func update_panda_visuals() -> void:
-	update_effect_batches()
-	if geometry_dirty:
-		geometry_dirty = false
-		update_shadows()
-		update_links()
-	ammo_batch.update_labels(shooters)
-	if use_panda_sprites and panda_sprite_atlas and panda_sprite_atlas.ready_to_use:
-		for shooter: Shooter in shooters:
-			if shooter.visible:
-				shooter.update_panda_sprite(panda_sprite_atlas)
-
-
-# Мягкие пятна под всеми пушками рисуются одним MultiMesh.
-func make_shadow_batch() -> void:
-	shadow_batch = MultiMesh.new()
-	shadow_batch.transform_format = MultiMesh.TRANSFORM_3D
-	shadow_batch.mesh = Shooter.shadow_blob()
-	shadow_batch.instance_count = shooters.size()
-	shadow_transforms.resize(shooters.size())
-	var shadow_view := MultiMeshInstance3D.new()
-	shadow_view.multimesh = shadow_batch
-	shadow_view.material_override = Shooter.blob_material
-	shadow_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(shadow_view)
-
-
-func update_shadows() -> void:
-	var visible_count := 0
-	for shooter in shooters:
-		if not shooter.visible:
-			continue
-		var placement := shooter.transform.translated_local(Vector3(0, 0.03, 0))
-		if shadow_transforms[visible_count] != placement:
-			shadow_batch.set_instance_transform(visible_count, placement)
-			shadow_transforms[visible_count] = placement
-		visible_count += 1
-	if shadow_batch.visible_instance_count != visible_count:
-		shadow_batch.visible_instance_count = visible_count
+	node.hide()
+	pool.append(node)
 
 
 # ---------- Связанные стрелки ----------
 
-const LINK_SHADER := preload("res://scripts/panda_link.gdshader")
-const LINK_SIDES := 12
-const LINK_STEPS_PER_HALF := 4
+const LINK_SEGMENTS := 4  # из скольких кусков собрана дуга (половина — цвета одного стрелка)
 
 
-# Обе половины в одной поверхности. Кольцо на стыке дублируется для резкой смены цвета.
-func make_link_mesh() -> ArrayMesh:
-	var vertices := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var indices := PackedInt32Array()
-	for half in 2:
-		var offset := vertices.size()
-		for ring in LINK_STEPS_PER_HALF + 1:
-			var t := (half + float(ring) / LINK_STEPS_PER_HALF) * 0.5
-			for i in LINK_SIDES:
-				var radial := Vector2.from_angle(TAU * i / LINK_SIDES)
-				vertices.append(Vector3(radial.x, t, radial.y))
-				uvs.append(Vector2(half, 0))
-		for ring in LINK_STEPS_PER_HALF:
-			for i in LINK_SIDES:
-				var start := offset + ring * LINK_SIDES
-				var a := start + i
-				var b := start + (i + 1) % LINK_SIDES
-				indices.append_array(PackedInt32Array([a, a + LINK_SIDES, b, b, a + LINK_SIDES, b + LINK_SIDES]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
-
-
+# Между соседними пушками связки рисуем дугу от макушки до макушки.
 func link(a: Shooter, b: Shooter) -> void:
-	if not link_mesh:
-		link_mesh = make_link_mesh()
-	var material := ShaderMaterial.new()
-	material.shader = LINK_SHADER
-	material.set_shader_parameter("first_color", Level.COLORS[a.color].lightened(0.24))
-	material.set_shader_parameter("second_color", Level.COLORS[b.color].lightened(0.24))
-	var arc := MeshInstance3D.new()
-	arc.mesh = link_mesh
-	arc.material_override = material
-	arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	arc.hide()
-	add_child(arc)
-	links.append({"a": a, "b": b, "arc": arc, "material": material})
+	# Куски дуги — цилиндры, на стыках шарики, чтобы изгиб был гладким. Меши общие на всех,
+	# каждый кадр меняется только масштаб: пересобирать меш на каждом шаге ленты дорого
+	# (раньше из-за этого на уровнях с парами подлагивало).
+	if not link_cylinder:
+		link_cylinder = CylinderMesh.new()
+		link_cylinder.top_radius = 1.0
+		link_cylinder.bottom_radius = 1.0
+		link_cylinder.height = 1.0
+		link_cylinder.radial_segments = 16
+		link_cylinder.rings = 1
+		link_cylinder.cap_top = false
+		link_cylinder.cap_bottom = false
+		link_sphere = SphereMesh.new()
+		link_sphere.radius = 1.0
+		link_sphere.height = 2.0
+		link_sphere.radial_segments = 16
+		link_sphere.rings = 8
+	var parts: Array[MeshInstance3D] = []
+	var joints: Array[MeshInstance3D] = []
+	for i in LINK_SEGMENTS:
+		var owner := a if i < LINK_SEGMENTS / 2 else b
+		parts.append(link_piece(link_cylinder, owner))
+	# Шарики только на внутренних стыках: концы дуги и так спрятаны в пандах.
+	for i in range(1, LINK_SEGMENTS):
+		var owner := a if i <= LINK_SEGMENTS / 2 else b
+		joints.append(link_piece(link_sphere, owner))
+	links.append({"a": a, "b": b, "parts": parts, "joints": joints})
+
+
+func link_piece(mesh: Mesh, owner: Shooter) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	piece.material_override = tube_material(owner.color)
+	add_child(piece)
+	return piece
+
+
+# Немного светлее стрелка и с бликом, чтобы дуга читалась поверх корпуса.
+func tube_material(color: String) -> StandardMaterial3D:
+	var key := "tube_" + color
+	if not materials.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Level.COLORS[color].lightened(0.24)
+		mat.roughness = 0.25
+		mat.metallic_specular = 0.4
+		materials[key] = mat
+	return materials[key]
 
 
 func unlink(s: Shooter) -> void:
@@ -749,44 +635,54 @@ func unlink(s: Shooter) -> void:
 	for l in links.duplicate():
 		if group.has(l.a):
 			links.erase(l)
-			var arc: MeshInstance3D = l.arc
-			var t := arc.create_tween()
-			t.tween_property(arc, "scale", Vector3.ZERO, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-			t.tween_callback(arc.queue_free)
+			for part: MeshInstance3D in l.parts + l.joints:
+				var t := part.create_tween()
+				t.tween_property(part, "scale", Vector3.ZERO, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+				t.tween_callback(part.queue_free)
 
 
-# Шейдер изгибает общий меш по Безье. При движении меняются только параметры дуги.
+# Дуга — кривая Безье от макушки одного стрелка через точку повыше к макушке другого.
+# Стрелки двигаются (и меняют размер: на ленте они мельче) — дуга следует за ними.
 func update_links() -> void:
 	for l in links:
 		var a: Shooter = l.a
 		var b: Shooter = l.b
-		var arc: MeshInstance3D = l.arc
-		if not a.visible or not b.visible:
-			arc.hide()
+		var shown := a.visible and b.visible
+		if l.get("shown", true) != shown:
+			l.shown = shown
+			for piece: MeshInstance3D in l.parts + l.joints:
+				piece.visible = shown
+		if not shown or (l.get("last_a") == a.transform and l.get("last_b") == b.transform):
 			continue
+		l.last_a = a.transform
+		l.last_b = b.transform
+		var size := (a.scale.x + b.scale.x) / 2.0
 		var from := a.position + Vector3(0, 1.05 * a.scale.x, 0)
 		var to := b.position + Vector3(0, 1.05 * b.scale.x, 0)
-		var span := to - from
-		if span.length_squared() < 0.000001:
-			arc.hide()
-			continue
-		arc.show()
-		var size := (a.scale.x + b.scale.x) / 2.0
-		if l.get("last_from") == from and l.get("last_to") == to and l.get("last_size") == size:
-			continue
-		l.last_from = from
-		l.last_to = to
-		l.last_size = size
+		var top := (from + to) / 2.0 + Vector3(0, 0.45 * size, 0)
 		var radius := 0.18 * size
-		var rise := 0.45 * size
-		var material: ShaderMaterial = l.material
-		material.set_shader_parameter("span", span)
-		material.set_shader_parameter("rise", rise)
-		material.set_shader_parameter("radius", radius)
-		arc.position = (from + to) / 2.0
-		# Границы должны учитывать смещение вершин шейдером.
-		var extent := span.abs() / 2.0 + Vector3.ONE * radius
-		arc.custom_aabb = AABB(-extent, extent * 2.0 + Vector3.UP * rise)
+		var points: Array[Vector3] = []
+		for i in LINK_SEGMENTS + 1:
+			var t := float(i) / LINK_SEGMENTS
+			points.append(from.lerp(top, t).lerp(top.lerp(to, t), t))
+		for i in LINK_SEGMENTS:
+			place_tube(l.parts[i], points[i], points[i + 1], radius)
+		for i in range(1, LINK_SEGMENTS):
+			l.joints[i - 1].transform = Transform3D(Basis.from_scale(Vector3.ONE * radius), points[i])
+
+
+# Цилиндр от p до q: единичный меш, растянутый по длине и толщине.
+func place_tube(part: MeshInstance3D, p: Vector3, q: Vector3, radius: float) -> void:
+	var dir := q - p
+	var length := dir.length()
+	if length < 0.001:
+		return
+	var y := dir / length
+	var x := y.cross(Vector3.UP)
+	if x.length() < 0.01:
+		x = y.cross(Vector3.RIGHT)
+	x = x.normalized()
+	part.transform = Transform3D(Basis(x * radius, y * length, x.cross(y) * radius), (p + q) / 2.0)
 
 
 # ---------- Раскладка ----------
@@ -886,13 +782,13 @@ func make_player(stream: AudioStream, polyphony: int) -> AudioStreamPlayer:
 # ---------- Оформление ----------
 
 func make_board_visuals() -> void:
-	board_plate = MeshInstance3D.new()
+	var board := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(FIELD + 0.4, 0.2, FIELD + 0.4)
-	board_plate.mesh = box
-	board_plate.material_override = color_material(BOARD_COLOR)
-	board_plate.position.y = 0.05
-	add_child(board_plate)
+	board.mesh = box
+	board.material_override = color_material(BOARD_COLOR)
+	board.position.y = 0.05
+	add_child(board)
 
 	for i in slots.size():
 		var slot := MeshInstance3D.new()
@@ -904,75 +800,7 @@ func make_board_visuals() -> void:
 		add_child(slot)
 
 
-# Кэш рисует только поле с таким же светом. Копии используют общие
-# MultiMesh и материалы, поэтому попадания и настройки видны в обоих режимах.
-func make_board_cache() -> void:
-	board_cache_viewport = SubViewport.new()
-	board_cache_viewport.own_world_3d = true
-	board_cache_viewport.transparent_bg = true
-	board_cache_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	add_child(board_cache_viewport)
-
-	board_cache_camera = camera.duplicate() as Camera3D
-	var sun := $DirectionalLight3D as DirectionalLight3D
-	var cache_sun := sun.duplicate(0) as DirectionalLight3D
-	board_cache_viewport.add_child(cache_sun)
-	cache_sun.global_transform = sun.global_transform
-
-	board_cache_camera.environment = $WorldEnvironment.environment
-	for visual in grid.get_children() + [board_plate]:
-		var source := visual as GeometryInstance3D
-		if not source or source.is_queued_for_deletion():
-			continue
-		var copy := source.duplicate(0) as GeometryInstance3D
-		board_cache_viewport.add_child(copy)
-		copy.global_transform = source.global_transform
-		if copy is MultiMeshInstance3D:
-			board_cache_meshes.append(copy)
-	board_cache_viewport.add_child(board_cache_camera)
-	board_cache_camera.make_current()
-
-	board_cache_image = TextureRect.new()
-	board_cache_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	board_cache_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	board_cache_image.texture = board_cache_viewport.get_texture()
-	board_cache_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop_layer.add_child(board_cache_image)
-
-	grid.hide()
-	board_plate.hide()
-	refresh_board_cache()
-
-func bake_board_sprites() -> void:
-	board_tile_sprites = BoardTileSprites.new()
-	board_cache_viewport.add_child(board_tile_sprites)
-	await board_tile_sprites.bake(grid, board_cache_camera, $DirectionalLight3D, $WorldEnvironment.environment)
-	apply_board_sprite_mode()
-
-
-func apply_board_sprite_mode() -> void:
-	var show_sprites := use_board_sprites and board_tile_sprites and board_tile_sprites.ready_to_use
-	for mesh in board_cache_meshes:
-		mesh.visible = not show_sprites
-	if board_tile_sprites:
-		board_tile_sprites.visible = show_sprites
-	refresh_board_cache()
-
-
-func refresh_board_cache() -> void:
-	if not board_cache_viewport:
-		return
-	var root_viewport := get_viewport()
-	var target_size := Vector2(get_window().size) * root_viewport.scaling_3d_scale
-	board_cache_viewport.size = Vector2i(target_size.round()).max(Vector2i(2, 2))
-	board_cache_viewport.msaa_3d = root_viewport.msaa_3d
-	board_cache_camera.global_transform = camera.global_transform
-	board_cache_camera.size = camera.size
-	if board_tile_sprites and board_tile_sprites.visible and board_tile_sprites.ready_to_use:
-		board_tile_sprites.refresh()
-	board_cache_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-
-
+# Материалы кэшируются: выстрелов много, и создавать их каждый раз дорого (особенно в браузере).
 func color_material(color: Color) -> StandardMaterial3D:
 	if not materials.has(color):
 		var mat := StandardMaterial3D.new()
@@ -1002,7 +830,6 @@ func fit_camera() -> void:
 	camera.position = center + camera.basis.z * 60.0
 	place_belt_badge()
 	layout_columns(false)
-	refresh_board_cache()
 
 
 # Значок счётчика — над слотами, по центру, в масштабе поля.
@@ -1027,15 +854,15 @@ func screen_to_world(screen: Vector2) -> Vector3:
 # ---------- Интерфейс ----------
 
 func make_wallpaper() -> void:
-	backdrop_layer = CanvasLayer.new()
-	backdrop_layer.layer = -1
-	add_child(backdrop_layer)
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
 	var backdrop := Wallpaper.new()
 	backdrop.muted = true
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.apply(Wallpaper.current_id())
-	backdrop_layer.add_child(backdrop)
+	layer.add_child(backdrop)
 
 
 func make_hud() -> void:
@@ -1251,51 +1078,9 @@ func show_pause() -> void:
 	add_button("Продолжить", resume, UI.GREEN)
 	if Progress.test_config != null:
 		add_button("Сменить уровень", show_test_picker, UI.PURPLE)
-	add_button("Графика", show_graphics, UI.PURPLE)
 	add_button("Заново", leave.bind("Заново", retry), UI.ORANGE)
 	add_button("В меню", leave.bind("Выход", go_to_menu), UI.PURPLE)
 
-
-
-func show_graphics() -> void:
-	show_panel("Графика", "")
-	var mode := "Спрайты" if use_panda_sprites else "3D"
-	add_button("Панды · " + mode, toggle_use_panda_sprites, UI.GREEN if use_panda_sprites else UI.PURPLE)
-	var board_mode := "Спрайты" if use_board_sprites else "3D"
-	add_button("Поле · " + board_mode, toggle_board_sprites, UI.GREEN if use_board_sprites else UI.PURPLE)
-	add_button("Назад", show_pause, UI.PURPLE)
-
-
-func toggle_board_sprites() -> void:
-	use_board_sprites = not use_board_sprites
-	if use_board_sprites and not board_tile_sprites:
-		bake_board_sprites()
-	else:
-		apply_board_sprite_mode()
-	show_graphics()
-
-
-func toggle_use_panda_sprites() -> void:
-	use_panda_sprites = not use_panda_sprites
-	Progress.set_panda_sprites_enabled(use_panda_sprites)
-	if use_panda_sprites and not panda_sprite_atlas:
-		bake_panda_sprites()
-	else:
-		apply_panda_sprite_mode()
-	show_graphics()
-
-
-func bake_panda_sprites() -> void:
-	panda_sprite_atlas = PandaSpriteAtlas.new()
-	add_child(panda_sprite_atlas)
-	await panda_sprite_atlas.bake(shooters, camera, $DirectionalLight3D, $WorldEnvironment.environment)
-	apply_panda_sprite_mode()
-
-
-func apply_panda_sprite_mode() -> void:
-	var atlas := panda_sprite_atlas if use_panda_sprites and panda_sprite_atlas and panda_sprite_atlas.ready_to_use else null
-	for shooter: Shooter in shooters:
-		shooter.set_panda_sprite(atlas)
 
 
 func show_test_picker() -> void:

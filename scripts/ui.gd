@@ -241,7 +241,7 @@ static func draw_crystal_shard(canvas: CanvasItem, center: Vector2, height: floa
 		left.lerp(base_left, 0.45) + Vector2(height * 0.06, 0), Color("fff5ff"), maxf(1.0, height * 0.06), true)
 
 
-const SPEED_ICON := preload("res://assets/boosters/speed.png")
+const SPEED_ICON := preload("res://assets/speed_boost.png")
 const TIMER_ICON := preload("res://assets/boosters/hourglass.png")
 
 
