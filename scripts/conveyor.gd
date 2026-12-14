@@ -6,9 +6,9 @@ extends Node3D
 @export var gap := 2.1
 # Не больше gap + road_width / 2: иначе крайние ряды пазла окажутся напротив поворота и по ним не выстрелить.
 @export var corner_radius := 2.59
-@export var road_color := Color("2f2d4a")
-@export var rail_color := Color("d5dbf2")
-@export var stripe_color := Color("4d527e")
+@export var road_color := Color("393b60")
+@export var rail_color := Color("aebee7")
+@export var stripe_color := Color("4b4d73")
 
 # «Ёлочки» на ленте показывают, что она едет: острие смотрит по ходу движения.
 # Каждая — отдельная плоская фигурка, поэтому на поворотах не гнётся.
@@ -26,7 +26,7 @@ const ROAD_HEIGHT := 0.2  # стрелки на ленте едут по её в
 var field := 0.0     # сторона поля
 var cells := 0       # клеток поля по стороне
 var center := 0.0     # расстояние от центра поля до средней линии ленты
-const EXTRA_DEPTH := 0.61
+const EXTRA_DEPTH := 2.62
 var straight := 0.0   # длина прямого участка
 var arc := 0.0        # длина скругления
 var length := 0.0     # длина всего круга
@@ -82,8 +82,9 @@ func scroll(distance: float) -> void:
 		if d < CHEVRON_LENGTH + RAIL_WIDTH or d > exit_distance - RAIL_WIDTH:
 			chevrons.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
 			continue
-		var forward := (point(d + 0.05) - point(d - 0.05)).normalized()
-		chevrons.set_instance_transform(i, Transform3D(Basis(forward, Vector3.UP, forward.cross(Vector3.UP)), point(d) + Vector3.UP * 0.01))
+		var pose := path_pose(d)
+		pose.origin.y += 0.01
+		chevrons.set_instance_transform(i, pose)
 
 
 # Плоская «галочка» острием вдоль оси X: два крыла, расходящихся назад.
@@ -138,35 +139,44 @@ func lane_start(side: int) -> float:
 	return side_start(side) + (side_length(side) - field) * 0.5
 
 
-func point(d: float) -> Vector3:
-	d = fposmod(d, length)
+# Ось X направлена по ходу движения, ось Z — от поля. На дуге касательная
+# перпендикулярна радиусу, поэтому не нужны две соседние точки для поворота.
+func path_pose(d: float) -> Transform3D:
 	var side := side_at(d)
 	var t := d - side_start(side)
 	var span := side_length(side)
 	var depth := center + (0.0 if side % 2 else EXTRA_DEPTH)
-	var p: Vector2
-	if t < span:
-		p = Vector2(t - span * 0.5, depth)
-	else:
-		var a := PI / 2.0 - (t - span) / corner_radius
-		p = Vector2(span * 0.5, depth - corner_radius) + Vector2(cos(a), sin(a)) * corner_radius
+	var pos := Vector2(t - span * 0.5, depth)
+	var normal := Vector2.DOWN
+	if t >= span:
+		var angle := (t - span) / corner_radius
+		normal = Vector2(sin(angle), cos(angle))
+		pos = Vector2(span * 0.5, depth - corner_radius) + normal * corner_radius
 	for i in side:
-		p = Vector2(p.y, -p.x)
-	return Vector3(p.x, ROAD_HEIGHT, p.y)
+		pos = Vector2(pos.y, -pos.x)
+		normal = Vector2(normal.y, -normal.x)
+	var axes := Basis(Vector3(normal.y, 0, -normal.x), Vector3.UP, Vector3(normal.x, 0, normal.y))
+	return Transform3D(axes, Vector3(pos.x, ROAD_HEIGHT, pos.y))
+
+
+func point(d: float) -> Vector3:
+	return path_pose(fposmod(d, length)).origin
+
+
+func rider_pose(d: float) -> Transform3D:
+	d = fposmod(d, length)
+	var pose := path_pose(d)
+	if d > exit_distance:
+		pose.origin.y += 1.5 * sin(PI * (d - exit_distance) / arc)
+	return pose
 
 
 func rider_position(d: float) -> Vector3:
-	d = fposmod(d, length)
-	var pos := point(d)
-	# На повторном круге панда перепрыгивает разрыв между выездом и въездом.
-	if d > exit_distance:
-		pos.y += 1.5 * sin(PI * (d - exit_distance) / arc)
-	return pos
+	return rider_pose(d).origin
 
 
 func inward(d: float) -> Vector3:
-	var t := (point(d + 0.05) - point(d - 0.05)).normalized()
-	return Vector3(t.z, 0, -t.x)
+	return -path_pose(fposmod(d, length)).basis.z
 
 
 # Сторона и полоса напротив точки d, либо (-1, -1) на углах.

@@ -1,7 +1,8 @@
 class_name Game
 extends Node3D
 
-const Wallpaper := preload("res://scripts/wallpaper.gd")
+const FIELD_BACKGROUND := Color("393c60")
+const BALANCE_FONT_SIZE := 32
 
 const MAX_ON_BELT := 5
 const FIELD := 16.5          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
@@ -11,13 +12,13 @@ const ENDGAME_BOOST := 2.0
 const ACCELERATION := 6.0    # насколько быстро лента разгоняется (клеток/с за секунду)
 const SPACING := 3.45         # расстояние между стрелками на ленте
 const MOVE_TIME := 0.3
-const COLUMN_STEP := Vector2(4.75, 4.45)
+const COLUMN_STEP := Vector2(4.75, 4.85)
 const SLOT_STEP := 4.75
-const BIG := 2.32            # пушки в колонках и слотах крупнее, чем на ленте
-const BELT_SCALE := 1.68      # размер пушки на ленте
+const BIG := 2.16            # пушки в колонках и слотах крупнее, чем на ленте
+const BELT_SCALE := 1.58      # размер пушки на ленте
 const CAMERA_TILT := 72.0    # угол камеры к полу в градусах: 90 — строго сверху, меньше — видны бока блоков
 const TIMER_OUTLINE := Color("2a2942")
-const SLOT_COLOR := Color("2a2942")
+const SLOT_COLOR := Color("32344e")
 const HUD_TEXT := Color.WHITE
 const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
 const BOOSTERS_FROM := 2     # с какого уровня (с нуля) видна панель бустеров
@@ -35,6 +36,10 @@ var columns: Array[Array] = []
 var slots: Array = []
 var pending: Array[Shooter] = []
 var belt: Array[Shooter] = []
+# Во время выстрела могут исчезнуть сразу несколько панд. Сохраняем порядок обхода.
+var belt_snapshot: Array[Shooter] = []
+var last_counts := Vector2i(-1, -1)
+var last_seconds := -1
 var entering: Dictionary[Shooter, Tween] = {}
 var last_entry := -100.0
 var belt_clock := 0.0  # игровое время ленты: интервал между въездами считаем по нему, а не по часам
@@ -76,6 +81,7 @@ var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
 var fail_sound: AudioStreamPlayer
 
+var header: VBoxContainer
 var hud: CanvasLayer
 var tutorial: Tutorial  # только на первом уровне, пока он не пройден
 var booster_bar: BoosterBar
@@ -178,8 +184,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	update_shot_effects(delta)
-	update_links()
 	if finished:
+		update_links()
 		return
 	if time_label and not board_cleared:
 		time_left = maxf(0.0, time_left - delta)
@@ -193,21 +199,18 @@ func _process(delta: float) -> void:
 	belt_speed = move_toward(belt_speed, target, ACCELERATION * delta)
 	conveyor.scroll(belt_speed * delta)
 	try_enter()
-	for s in belt.duplicate():
+	belt_snapshot.assign(belt)
+	for s in belt_snapshot:
 		move_on_belt(s, delta)
+	update_links()
 	update_belt_label()
 
 
-# В браузере кадры выводятся ровно, но delta между ними скачет (12, 21, 16 мс…): время
-# меряется не по моменту показа кадра. Пушки на быстрой ленте проезжали то больше, то меньше
-# и дёргались при нормальном FPS. Берём среднее время кадра, а настоящий delta — только
-# при явном подвисании, чтобы лента не отставала от часов.
+# Один и тот же фильтр на коротких и длинных кадрах: резкое переключение на
+# исходный delta учитывало скачок дважды. После сворачивания не догоняем паузу.
 func steady_delta(delta: float) -> float:
-	var hitch := delta > frame_time * 1.8
-	# Среднее подстраивается и под долгие кадры (телефон перешёл на 30 FPS), но одно
-	# подвисание сильно его не сдвигает.
-	frame_time = lerpf(frame_time, minf(delta, 0.1), 0.05)
-	return delta if hitch else frame_time
+	frame_time = lerpf(frame_time, minf(delta, 0.1), 0.25)
+	return frame_time
 
 
 # Ограничиваем число пикселей на экранах с высокой плотностью.
@@ -378,9 +381,10 @@ func endgame() -> bool:
 
 # Обновляется и в _process, и отдельно: на паузе (подарок, обучение) _process стоит.
 func update_belt_label() -> void:
-	var value := "%d/%d" % [on_belt_count(), belt_limit]
-	if belt_label.text != value:
-		belt_label.text = value
+	var counts := Vector2i(on_belt_count(), belt_limit)
+	if counts != last_counts:
+		last_counts = counts
+		belt_label.text = "%d/%d" % [counts.x, counts.y]
 
 
 func on_belt_count() -> int:
@@ -410,8 +414,9 @@ func move_on_belt(s: Shooter, delta: float) -> void:
 			s.last_lane = lane
 			if lane.x >= 0 and shoot(s, lane):
 				return
-	s.position = conveyor.rider_position(s.distance)
-	s.rotation.y = rotation_towards(conveyor.inward(s.distance))
+	var pose := conveyor.rider_pose(s.distance)
+	s.position = pose.origin
+	s.rotation.y = rotation_towards(-pose.basis.z)
 
 
 # Возвращает true, если стрелок исчез с ленты.
@@ -608,7 +613,8 @@ func link(a: Shooter, b: Shooter) -> void:
 	for i in range(1, LINK_SEGMENTS):
 		var owner := a if i <= LINK_SEGMENTS / 2 else b
 		joints.append(link_piece(link_sphere, owner))
-	links.append({"a": a, "b": b, "parts": parts, "joints": joints})
+	links.append({"a": a, "b": b, "parts": parts, "joints": joints,
+		"start": Vector3.INF, "end": Vector3.INF, "radius": -1.0})
 
 
 func link_piece(mesh: Mesh, owner: Shooter) -> MeshInstance3D:
@@ -654,19 +660,23 @@ func update_links() -> void:
 		var size := (a.scale.x + b.scale.x) / 2.0
 		var from := a.position + Vector3(0, 1.05 * a.scale.x, 0)
 		var to := b.position + Vector3(0, 1.05 * b.scale.x, 0)
-		var top := (from + to) / 2.0 + Vector3(0, 0.45 * size, 0)
 		var radius := 0.18 * size
-		var points: Array[Vector3] = []
-		for i in LINK_SEGMENTS + 1:
-			var t := float(i) / LINK_SEGMENTS
-			points.append(from.lerp(top, t).lerp(top.lerp(to, t), t))
+		if l.start == from and l.end == to and l.radius == radius:
+			continue
+		l.start = from
+		l.end = to
+		l.radius = radius
+		var top := (from + to) / 2.0 + Vector3.UP * (0.45 * size)
+		var prev := from
 		for i in LINK_SEGMENTS:
-			place_tube(l.parts[i], points[i], points[i + 1], radius)
-		for i in range(1, LINK_SEGMENTS):
-			l.joints[i - 1].transform = Transform3D(Basis.from_scale(Vector3.ONE * radius), points[i])
+			var t := (i + 1.0) / LINK_SEGMENTS
+			var pos := from.lerp(top, t).lerp(top.lerp(to, t), t)
+			place_tube(l.parts[i], prev, pos, radius)
+			if i < LINK_SEGMENTS - 1:
+				l.joints[i].transform = Transform3D(Basis.from_scale(Vector3.ONE * radius), pos)
+			prev = pos
 
 
-# Цилиндр от p до q: единичный меш, растянутый по длине и толщине.
 func place_tube(part: MeshInstance3D, p: Vector3, q: Vector3, radius: float) -> void:
 	var dir := q - p
 	var length := dir.length()
@@ -703,7 +713,7 @@ func compact_slots() -> void:
 
 
 func column_position(c: int, tier: int) -> Vector3:
-	return Vector3((c - (columns.size() - 1) / 2.0) * COLUMN_STEP.x, 0, bottom_edge() + 11.55 + tier * COLUMN_STEP.y)
+	return Vector3((c - (columns.size() - 1) / 2.0) * COLUMN_STEP.x, 0, bottom_edge() + 11.35 + tier * COLUMN_STEP.y)
 
 
 func layout_columns(animated: bool) -> void:
@@ -780,12 +790,12 @@ func make_player(stream: AudioStream, polyphony: int) -> AudioStreamPlayer:
 
 func make_slot_visuals() -> void:
 	# Сплющиваем только по высоте, сохраняя радиус углов в плоскости поля.
-	var rim := RoundedBox.make(Vector3(4.38, 1.7, 4.3), 0.82, 5)
-	var inset := RoundedBox.make(Vector3(4.04, 1.5, 3.96), 0.69, 5)
+	var rim := RoundedBox.make(Vector3(4.34, 1.7, 4.2), 0.89, 5)
+	var inset := RoundedBox.make(Vector3(4.02, 1.5, 3.88), 0.73, 5)
 	for i in slots.size():
 		var slot := MeshInstance3D.new()
 		slot.mesh = rim
-		slot.material_override = color_material(Color("777ca5"))
+		slot.material_override = color_material(Color("555b79"))
 		slot.scale.y = 0.09
 		slot.position = slot_position(i)
 		add_child(slot)
@@ -810,11 +820,12 @@ func fit_camera() -> void:
 	var view := get_viewport().get_visible_rect().size
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	# Над панелью бустеров оставляем место для первого доступного ряда пушек.
-	var top := -bottom_edge() - 6.45
+	var top := -bottom_edge() - Conveyor.RAIL_WIDTH * 0.5
 	var bottom := column_position(0, 0).z + BIG
 	var need_width := (conveyor.center * 2.0 + conveyor.road_width + Conveyor.RAIL_WIDTH) / 0.98
 	var need_height := bottom - top
-	var header_space := UI.web_safe_vertical(get_viewport(), "top") + UI.ios_web_header_spacing()
+	# Заголовок с таймером выше обычного. Учитываем реальную высоту текста.
+	var header_space := maxf(header.position.y + header.get_combined_minimum_size().y, UI.header_row_center(get_viewport()) + 48.0) + 12.0
 	var play_height := view.y - header_space
 	if booster_bar:
 		play_height += booster_bar.offset_top - 16.0
@@ -858,12 +869,16 @@ func make_wallpaper() -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = -1
 	add_child(layer)
-	var backdrop := Wallpaper.new()
-	backdrop.muted = true
+	var backdrop := ColorRect.new()
+	backdrop.color = FIELD_BACKGROUND
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.apply(Wallpaper.CLASSIC)
 	layer.add_child(backdrop)
+	if OS.has_feature("web"):
+		var edges := JavaScriptBridge.get_interface("gameBackdrop")
+		if edges != null:
+			var color := "#" + FIELD_BACKGROUND.to_html(false)
+			edges.setEdgeColors(color, color)
 	return layer
 
 
@@ -872,11 +887,10 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS  # кнопки паузы работают, пока игра стоит
 	add_child(hud)
 
-	var header := VBoxContainer.new()
+	header = VBoxContainer.new()
 	header.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	header.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var top_inset := UI.web_safe_vertical(get_viewport(), "top") + UI.ios_web_header_spacing()
-	header.position.y = 14 + top_inset
+	header.position.y = UI.header_row_center(get_viewport()) - 43.0
 	header.add_theme_constant_override("separation", 0)
 	hud.add_child(header)
 	var title := UI.label("Уровень %d" % (level_index + 1), 40)
@@ -915,7 +929,7 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	# Счётчик стрелков на ленте: значок между торцами (место задаёт fit_camera).
 	belt_badge = PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("25274b")
+	style.bg_color = conveyor.road_color
 	style.border_color = conveyor.rail_color
 	style.set_border_width_all(5)
 	style.set_corner_radius_all(28)
@@ -984,10 +998,10 @@ func make_coins_counter() -> PanelContainer:
 	var balance := HBoxContainer.new()
 	balance.add_theme_constant_override("separation", 14)
 	panel.add_child(balance)
-	balance.add_child(UI.coin_text("@ 0", 34, func(value: String) -> Label:
-		coins_label = UI.label(value, 34)
+	balance.add_child(UI.coin_text("@ 0", BALANCE_FONT_SIZE, func(value: String) -> Label:
+		coins_label = UI.label(value, BALANCE_FONT_SIZE)
 		return coins_label))
-	var crystal_balance := UI.crystal_amount(Progress.crystals(), 28, 36)
+	var crystal_balance := UI.crystal_amount(Progress.crystals(), BALANCE_FONT_SIZE, 36)
 	crystal_balance.accessibility_name = "Кристаллы: %d" % Progress.crystals()
 	balance.add_child(crystal_balance)
 	update_coins_label()
@@ -1039,10 +1053,10 @@ func show_panel(title: String, text: String) -> void:
 
 func update_time_label() -> void:
 	var seconds := ceili(time_left)
-	var value := "%d:%02d" % [seconds / 60, seconds % 60]
-	if time_label.text == value:
+	if seconds == last_seconds:
 		return
-	time_label.text = value
+	last_seconds = seconds
+	time_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
 	time_label.modulate = Color("ff665d") if seconds <= 15 else Color.WHITE
 
 

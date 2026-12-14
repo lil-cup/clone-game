@@ -35,7 +35,8 @@ static var blob_material: StandardMaterial3D
 const MODEL := preload("res://models/panda.glb")
 
 # Откуда вылетают снаряды (мордочка), в координатах пушки. Морда смотрит в −Z.
-const MUZZLE := Vector3(0, 0.74, -0.92)
+const MODEL_SCALE := Vector3(0.91, 1.04, 1.1)
+const MUZZLE := Vector3(0, 0.74, -0.92) * MODEL_SCALE
 
 # В колонках и слотах панда стоит мордой к игроку и чуть откинута назад:
 # камера смотрит почти сверху, и без наклона от морды видна только полоска.
@@ -56,7 +57,9 @@ func setup(new_color: String, new_ammo: int) -> void:
 	visual = Node3D.new()
 	add_child(visual)
 
-	var model := MODEL.instantiate()
+	# Меняем пропорции тела отдельно от цифр и анимации прыжка.
+	var model := MODEL.instantiate() as Node3D
+	model.scale *= MODEL_SCALE
 	visual.add_child(model)
 	body = model.find_children("*", "MeshInstance3D", true, false)[0]
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -69,7 +72,7 @@ func setup(new_color: String, new_ammo: int) -> void:
 	label.outline_size = 11
 	label.pixel_size = 0.012
 	# На макушке: камера наклонена, и метка повыше съезжала бы вверх с пушки.
-	label.position.y = 1.6
+	label.position.y = 1.6 * MODEL_SCALE.y
 	visual.add_child(label)
 	paint()
 
@@ -145,7 +148,7 @@ static func material_for(c: Color) -> StandardMaterial3D:
 static func shadow_blob() -> PlaneMesh:
 	if not blob_mesh:
 		blob_mesh = PlaneMesh.new()
-		blob_mesh.size = Vector2(2.1, 2.0)
+		blob_mesh.size = Vector2(2.1 * MODEL_SCALE.x, 2.0 * MODEL_SCALE.z)
 		var gradient := Gradient.new()
 		gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
 		gradient.colors = PackedColorArray([Color(0, 0, 0, 0.45), Color(0, 0, 0, 0.3), Color(0, 0, 0, 0)])
