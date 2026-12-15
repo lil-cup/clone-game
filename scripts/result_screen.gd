@@ -70,6 +70,8 @@ static func fail(title: String, on_retry: Callable, on_close: Callable, reason :
 	heart.draw.connect(func(): screen.draw_heart(heart))
 	screen.add_stage(box, heart, Color(1.0, 0.75, 0.85))
 	box.add_child(screen.make_divider(reason))
+	if reason == "Запас заполнен":
+		box.add_child(UI.label("Панде не хватило места.\nОтправляй панд из запаса\nдо возвращения следующей.", 25))
 	screen.add_button(box, "Заново", RETRY, on_retry)
 	screen.add_ribbon()
 	screen.add_close(on_close)

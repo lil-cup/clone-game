@@ -42,17 +42,17 @@ static func caption(id: String) -> String:
 		"slot":
 			return "+1 место на ленте"
 		"pick":
-			return "Выбери любую пушку\nв очереди"
-	return "Перемешивает пушки\nв колонках"
+			return "Выбери любую панду\nв очереди"
+	return "Перемешивает панд\nв колонках"
 
 
 static func hint(id: String) -> String:
 	match id:
 		"slot":
-			return "Используй бустер, чтобы добавить\nодно место на ленту!"
+			return "Нажми, чтобы добавить\nодно место на ленту!"
 		"pick":
-			return "Используй бустер, чтобы выбрать\nлюбую пушку в очереди!"
-	return "Используй бустер, чтобы перемешать\nпушки в колонках!"
+			return "Нажми, чтобы выбрать\nлюбую панду в очереди!"
+	return "Нажми, чтобы перемешать\nпанд в колонках!"
 
 
 static func draw_icon(id: String, c: CanvasItem, center: Vector2, r: float) -> void:

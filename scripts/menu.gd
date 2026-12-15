@@ -904,10 +904,16 @@ func show_ios_install() -> void:
 		[["Понятно", UI.PURPLE, settings_panel.hide]])
 
 
+func repeat_tutorial() -> void:
+	Tutorial.begin_replay()
+	start(0)
+
+
 func show_settings() -> void:
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
 	show_settings_card("Настройки", "", [
 		["Фоны", Color("5381ed"), show_wallpapers],
+		["Повторить обучение", UI.GREEN, repeat_tutorial],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],

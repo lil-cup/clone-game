@@ -91,7 +91,7 @@ var fail_sound: AudioStreamPlayer
 
 var header: VBoxContainer
 var hud: CanvasLayer
-var tutorial: Tutorial  # только на первом уровне, пока он не пройден
+var tutorial: Tutorial
 var booster_bar: BoosterBar
 var picking := false  # включён бустер «любой стрелок»: ждём, кого выберут
 var belt_limit := MAX_ON_BELT  # бустер добавляет к нему место
@@ -164,30 +164,46 @@ func _ready() -> void:
 	update_links()
 	update_belt_label()
 
-	if level_index == 0 and Progress.completed() == 0:
-		tutorial = Tutorial.make(self, hud)
-		hud.add_child(tutorial)
-		tutorial.start()
-	# Уровень, где впервые появляются скрытые стрелки: сначала объясняем, игра ждёт.
-	if level_index == HIDDEN_FROM and Progress.completed() <= HIDDEN_FROM:
-		get_tree().paused = true
-		hud.add_child(NoveltyScreen.make("Эта пушка скрывает свой цвет!\nОна откроется, когда выйдет вперёд",
-				NoveltyScreen.HIDDEN, func(): get_tree().paused = false))
-	if level_index == Level.LINKS_FROM and Progress.completed() <= Level.LINKS_FROM:
-		get_tree().paused = true
-		hud.add_child(NoveltyScreen.make("Связанные пушки едут на ленту вместе!\nОбе должны стоять впереди",
-				NoveltyScreen.LINKED, func(): get_tree().paused = false))
-	# Новый бустер дарим один раз, а потом показываем, как им пользоваться (игра ждёт).
-	var gift := booster_bar.next_gift() if booster_bar else ""
-	if gift != "":
-		get_tree().paused = true
-		hud.add_child(CardScreen.booster_gift(gift, func():
-			Progress.take_booster_gift(gift)
-			booster_bar.refresh()
+	begin_lessons()
+
+
+func begin_lessons() -> void:
+	var enabled := Progress.read("guide_skip") == 0
+	var first_timer := time_label != null and not Progress.read("guide_timer")
+	var first_hard := level.difficulty > 0 and not Progress.read("guide_hard")
+	if enabled and (level_index < 5 or first_timer or first_hard or Tutorial.lost_level == level_index):
+		tutorial = Tutorial.make(self)
+	if enabled and level_index == HIDDEN_FROM and not Progress.read("guide_hidden"):
+		show_novelty("guide_hidden", "Цвет откроется, когда панда\nвыйдет в первый ряд.", NoveltyScreen.HIDDEN)
+	elif enabled and level_index == Level.LINKS_FROM and not Progress.read("guide_links"):
+		show_novelty("guide_links", "Связанные панды едут вместе.\nОсвободи им путь и места на ленте!", NoveltyScreen.LINKED)
+	else:
+		offer_gift()
+
+
+func show_novelty(key: String, text: String, kind: int) -> void:
+	get_tree().paused = true
+	hud.add_child(NoveltyScreen.make(text, kind, func():
+		Progress.write(key, 1)
+		get_tree().paused = false
+		offer_gift()))
+
+
+func offer_gift() -> void:
+	var gift := booster_bar.next_gift()
+	if gift.is_empty():
+		if tutorial:
+			tutorial.start()
+		return
+	get_tree().paused = true
+	hud.add_child(CardScreen.booster_gift(gift, func():
+		Progress.take_booster_gift(gift)
+		booster_bar.refresh()
+		get_tree().paused = false
+		if Progress.read("guide_skip") == 0:
 			if not tutorial:
-				tutorial = Tutorial.make(self, hud)
-				hud.add_child(tutorial)
-			tutorial.booster_hint(booster_bar, gift)))
+				tutorial = Tutorial.make(self)
+			tutorial.booster_hint(gift)))
 
 
 func _process(delta: float) -> void:
@@ -307,6 +323,7 @@ func can_go(s: Shooter, group: Array[Shooter]) -> bool:
 
 
 func launch(s: Shooter) -> void:
+	s.lap_ammo = s.ammo
 	if s.state == Shooter.State.IN_COLUMN:
 		s.show()
 		# Бустером можно взять и скрытого из глубины колонки — он сразу открывается.
@@ -361,14 +378,6 @@ func try_enter() -> void:
 		s.distance = 0.0
 		s.last_lane = Vector2i(-1, -1)
 		belt.append(s))
-
-
-# Передний стрелок первой непустой колонки.
-func first_in_columns() -> Shooter:
-	for col in columns:
-		if not col.is_empty():
-			return col[0]
-	return null
 
 
 func columns_empty() -> bool:
@@ -491,7 +500,7 @@ func finish_lap(s: Shooter) -> void:
 	belt.erase(s)
 	var i := slots.find(null)
 	if i == -1:
-		show_result(false)
+		show_result(false, "Запас заполнен")
 		return
 	slots[i] = s
 	update_reserve_alert()
@@ -1115,6 +1124,7 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 	if finished:
 		return
 	finished = true
+	Tutorial.record_result(won)
 	$LevelMusic.stop()
 	if tutorial:
 		tutorial.hide()
@@ -1124,6 +1134,11 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 		UI.vibrate(250)
 		Progress.lose_life(level_index)
 		result_panel.get_parent().add_child(ResultScreen.fail("Уровень %d" % (level_index + 1), retry, go_to_menu, reason))
+		return
+	if Tutorial.replaying:
+		win_sound.play()
+		show_panel("Отлично!", "Тренировка пройдена")
+		add_button("В меню", go_to_menu, UI.GREEN)
 		return
 	Progress.complete(level_index)
 	win_sound.play()
@@ -1149,7 +1164,7 @@ func show_pause() -> void:
 	get_tree().paused = true
 	show_panel("Пауза", "")
 	add_button("Продолжить", resume, UI.GREEN)
-	if Progress.test_config != null:
+	if Progress.test_config != null and not Tutorial.replaying:
 		add_button("Сменить уровень", show_test_picker, UI.PURPLE)
 	add_button("Заново", leave.bind("Заново", retry), UI.ORANGE)
 	add_button("В меню", leave.bind("Выход", go_to_menu), UI.PURPLE)
@@ -1205,6 +1220,7 @@ func resume() -> void:
 
 
 func go_to_menu() -> void:
+	Tutorial.end_replay()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
@@ -1255,6 +1271,8 @@ func start_picking() -> void:
 
 
 func stop_picking() -> void:
+	if tutorial:
+		tutorial.picked()
 	picking = false
 	booster_bar.set_active("pick", false)
 
@@ -1267,8 +1285,6 @@ func pick_any(s: Shooter) -> void:
 	booster_bar.spend("pick")
 	unlink(s)
 	launch(s)
-	if tutorial:
-		tutorial.picked()
 
 
 func flash(label: CanvasItem) -> void:

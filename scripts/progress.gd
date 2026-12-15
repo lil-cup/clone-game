@@ -206,7 +206,12 @@ static func stop_test() -> void:
 
 
 static func reset() -> void:
-	write("completed", 0)
+	var cfg := load_config()
+	cfg.set_value("progress", "completed", 0)
+	for key in cfg.get_section_keys("progress"):
+		if key.begins_with("guide_"):
+			cfg.erase_section_key("progress", key)
+	save_config(cfg)
 
 
 static func read(key: String) -> int:
