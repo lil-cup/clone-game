@@ -68,7 +68,22 @@ func _exit_tree() -> void:
 	set_update_menu(false)
 
 
+# На первом запуске браузер может разрешить звук только после жеста.
+func start_menu_music() -> void:
+	var music: AudioStreamPlayer = $MenuMusic
+	if not music.playing or music.get_playback_position() <= 0.0:
+		music.play()
+	else:
+		set_process_input(false)
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_pressed() and (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey):
+		start_menu_music()
+
+
 func _ready() -> void:
+	start_menu_music.call_deferred()
 	set_update_menu(true)
 	completed = Progress.completed()
 	var new_coins := Progress.take_coins_to_show()
