@@ -1115,6 +1115,7 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 	if finished:
 		return
 	finished = true
+	$LevelMusic.stop()
 	if tutorial:
 		tutorial.hide()
 
