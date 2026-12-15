@@ -19,6 +19,12 @@ func tap(point: Vector2) -> void:
 		root.push_input(click, true)
 
 
+func check_music(game: Game) -> void:
+	var music: AudioStreamPlayer = game.get_node("LevelMusic")
+	check(music.playing and not music.stream_paused and music.can_process(),
+			"Музыка остановилась на уровне %d" % (Game.level_index + 1))
+
+
 func run() -> void:
 	root.size = Vector2i(405, 820)
 	Progress.test_config = ConfigFile.new()
@@ -28,6 +34,7 @@ func run() -> void:
 	for frame in 8:
 		await process_frame
 	var guide = game.tutorial
+	check_music(game)
 	check(paused and guide.bubble.visible, "Нет первого шага")
 	check(guide.bubble.position.y >= game.header.get_global_rect().end.y, "Плашка закрывает шапку")
 	for viewport_size in [Vector2i(320, 568), Vector2i(390, 844), Vector2i(1280, 720), Vector2i(405, 820)]:
@@ -64,6 +71,7 @@ func run() -> void:
 	await create_timer(0.5).timeout
 	for frame in 8:
 		await process_frame
+	check_music(game)
 	check(paused and not guide.bubble.get_rect().intersects(guide.focus), "Резерв перекрыт")
 	tap(guide.bubble.next.get_global_rect().get_center())
 	check(not paused and guide.target == panda, "Нет повторной отправки")
@@ -85,12 +93,14 @@ func run() -> void:
 	root.add_child(game)
 	await process_frame
 	var gift := game.hud.get_child(-1) as CardScreen
+	check_music(game)
 	check(gift != null and paused, "Нет подарка")
 	gift.on_ok.call()
 	gift.free()
 	for frame in 8:
 		await process_frame
 	guide = game.tutorial
+	check_music(game)
 	check(paused and guide.hit_area.visible, "Нет обучения бустеру")
 	check(guide.hit_area.get_rect().has_point(game.booster_bar.center_of("slot")), "Цель бустера смещена")
 	var amount := Progress.boosters("slot")
@@ -107,12 +117,19 @@ func run() -> void:
 		root.add_child(game)
 		for frame in 6:
 			await process_frame
+		check_music(game)
 		check(paused, "Нет знакомства с механикой")
+		if index == 1:
+			var track: AudioStreamPlayer = game.get_node("LevelMusic")
+			var position := track.get_playback_position()
+			await create_timer(0.25).timeout
+			check(track.get_playback_position() > position, "Музыка не идёт во время окна «Новинка!»")
 		if index == 4:
 			game.tutorial.advance()
 		else:
 			var novelty := game.hud.get_child(-1) as NoveltyScreen
 			novelty.close()
+		check_music(game)
 		check(not paused, "Механика оставила игру на паузе")
 		game.get_node("LevelMusic").stop()
 		game.free()
@@ -125,9 +142,12 @@ func run() -> void:
 	var seconds := game.time_left
 	for frame in 8:
 		await process_frame
+	check_music(game)
 	check(seconds > 0 and paused and seconds == game.time_left, "Таймер идёт на обучении")
 	game.tutorial.advance()
 	check(not paused, "Таймер остался на паузе")
+	game.show_result(true)
+	check_music(game)
 	game.get_node("LevelMusic").stop()
 	game.free()
 	await create_timer(0.15).timeout

@@ -32,6 +32,7 @@ conveyor = NodePath("Conveyor")
 camera = NodePath("Camera3D")
 
 [node name="LevelMusic" type="AudioStreamPlayer" parent="."]
+process_mode = 3
 stream = ExtResource("4_music")
 volume_db = -21.0
 autoplay = true
