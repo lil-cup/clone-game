@@ -1,5 +1,7 @@
 extends Control
 
+const Soundtrack := preload("res://scripts/soundtrack.gd")
+
 const AWNING_HEIGHT := 210.0
 const CANOPY_COLORS := [Color("6264df"), Color("54b8f1")]
 
@@ -10,6 +12,7 @@ var top_inset := 0.0
 
 
 func _ready() -> void:
+	Soundtrack.play(get_tree(), preload("res://sounds/pocket_parade.mp3"))
 	resized.connect(queue_redraw)
 	top_inset = UI.web_safe_vertical(get_viewport(), "top")
 	var header := HBoxContainer.new()

@@ -444,14 +444,18 @@ static func put_price(b: Button, text: String) -> void:
 
 # Короткий «тук» при нажатии любой кнопки. Один плеер на всю игру живёт в корне дерева,
 # поэтому звук не обрывается, когда кнопка переключает сцену.
-static func play_click(from: Node) -> void:
+static func prepare_click(from: Node) -> void:
 	if not is_instance_valid(click_player):
 		click_player = AudioStreamPlayer.new()
-		click_player.stream = load("res://sounds/button_press.wav")
+		click_player.stream = preload("res://sounds/button_press.wav")
 		click_player.volume_db = -8.0
 		click_player.max_polyphony = 3
 		click_player.process_mode = Node.PROCESS_MODE_ALWAYS
 		from.get_tree().root.add_child(click_player)
+
+
+static func play_click(from: Node) -> void:
+	prepare_click(from)
 	click_player.play()
 	vibrate(12)
 

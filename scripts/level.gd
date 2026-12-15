@@ -103,28 +103,23 @@ static func seed_for(index: int) -> int:
 
 
 func attempt_columns() -> Array[Array]:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_for(index)
-	if index < 3:
-		# В обучении меняем расположение целых колонок, сохраняя их содержимое.
-		var shift := Progress.take_layout_variant(index, COLUMNS)
-		var columns := make_columns(rng)
-		for i in shift:
-			columns.push_back(columns.pop_front())
-		return columns
-
 	var prepared: Array = preload("res://scripts/level_layouts.gd").DATA.get(index, [])
-	if not prepared.is_empty():
-		var selection := Progress.take_layout_variant(index, prepared.size())
-		var columns: Array[Array] = []
-		columns.assign(prepared[selection].duplicate(true))
-		return columns
-
-	if index < LevelSeeds.VARIANTS.size():
-		var seeds: Array = LevelSeeds.VARIANTS[index]
-		if seeds.size() > 1:
-			rng.seed = seeds[Progress.take_layout_variant(index, seeds.size())]
-	return make_columns(rng)
+	var seeds: Array = LevelSeeds.VARIANTS[index] if index < LevelSeeds.VARIANTS.size() else []
+	var count := COLUMNS if index < 3 else seeds.size()
+	var variant := Progress.take_layout_variant(index, count) if count > 1 else 0
+	var choice := 0 if index < 3 else variant
+	var columns: Array[Array] = []
+	if choice < prepared.size():
+		columns.assign(prepared[choice].duplicate(true))
+	else:
+		# Новые уровни остаются играбельными до следующего запуска --bake.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seeds[choice] if choice < seeds.size() else seed_for(index)
+		columns = make_columns(rng)
+	if index < 3:
+		for i in variant:
+			columns.push_back(columns.pop_front())
+	return columns
 
 
 # 0 — обычный, 1 — сложный, 2 — очень сложный.

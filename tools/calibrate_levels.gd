@@ -53,14 +53,14 @@ func _initialize() -> void:
 
 
 
-# Готовые очереди исключают перебор выстрелов при открытии позднего уровня.
+# Готовые очереди исключают перебор выстрелов при открытии уровня.
 func bake_layouts() -> void:
 	var file := FileAccess.open("res://scripts/level_layouts.gd", FileAccess.WRITE)
 	if not file:
 		quit(1)
 		return
 	file.store_string("# Сгенерировано tools/calibrate_levels.gd -- --bake.\nextends RefCounted\n\nconst DATA := {\n")
-	for index in range(Level.MOSAIC_FROM, Level.count()):
+	for index in Level.count():
 		var level := Level.load_map(index)
 		var seeds: Array = LevelSeeds.VARIANTS[index]
 		file.store_string("\t%d: [\n" % index)

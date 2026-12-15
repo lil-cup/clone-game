@@ -2,6 +2,7 @@ extends Control
 
 const KEY := "menu_wallpaper"
 const CLASSIC := 7
+const DEFAULT := 4  # Новогодний
 const DOODLE := Color(1, 1, 1, 0.09)
 const DOODLE_STEP := 170.0
 const THEMES := [
@@ -26,7 +27,7 @@ static func current_id() -> int:
 	var saved := Progress.read(KEY)
 	if saved >= 1 and saved <= THEMES.size():
 		return saved
-	return CLASSIC
+	return DEFAULT
 
 
 func _ready() -> void:

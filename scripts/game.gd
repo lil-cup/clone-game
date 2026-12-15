@@ -1,6 +1,8 @@
 class_name Game
 extends Node3D
 
+const Soundtrack := preload("res://scripts/soundtrack.gd")
+
 const FIELD_BACKGROUND := Color("393c60")
 const BALANCE_FONT_SIZE := 26
 
@@ -25,6 +27,15 @@ const MOBILE_FRAGMENT_LIMIT := 4
 const WEB_3D_WIDTH := 800.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
+static var prepared_level: Level
+
+
+# При просмотре меню не выбираем вариант очереди и не меняем сохранение.
+static func prepare_level(index: int) -> void:
+	if prepared_level == null or prepared_level.index != index:
+		prepared_level = Level.load_map(index)
+		prepared_level.cache_lane_fronts()
+
 
 @export var grid: Board
 @export var conveyor: Conveyor
@@ -106,12 +117,14 @@ var result_buttons: VBoxContainer
 
 
 func _ready() -> void:
+	Soundtrack.play(get_tree(), Soundtrack.LEVEL)
 	speed_boost_available = Progress.can_use_speed_boost()
 	speed_boost_active = Progress.speed_boost_enabled()
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
-	level = Level.load_map(level_index)
+	prepare_level(level_index)
+	level = prepared_level
+	prepared_level = null
 	blocks_remaining = level.blocks_left()
-	level.cache_lane_fronts()
 	time_left = Level.time_limit_for(level_index)
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
@@ -782,18 +795,19 @@ func rotation_towards(dir: Vector3) -> float:
 
 # Звуки синтезирует tools/make_sounds.py.
 func make_sounds() -> void:
-	launch_sound = make_player(load("res://sounds/launch.wav"), 2)
+	launch_sound = make_player(preload("res://sounds/launch.wav"), 2)
 	launch_sound.volume_db = -14.0
 	# Несколько вариантов сухого «тика» и небольшой разброс высоты, чтобы очередь не звучала механически.
 	var pops := AudioStreamRandomizer.new()
-	for n in 4:
-		pops.add_stream(n, load("res://sounds/pop_%d.wav" % (n + 1)))
+	for sound in [preload("res://sounds/pop_1.wav"), preload("res://sounds/pop_2.wav"),
+			preload("res://sounds/pop_3.wav"), preload("res://sounds/pop_4.wav")]:
+		pops.add_stream(-1, sound)
 	pops.random_pitch = 1.06
 	pop_sound = make_player(pops, 8)
 	pop_sound.volume_db = -12.0
-	win_sound = make_player(load("res://sounds/win.wav"), 1)
+	win_sound = make_player(preload("res://sounds/win.wav"), 1)
 	win_sound.volume_db = -10.0
-	fail_sound = make_player(load("res://sounds/fail.wav"), 1)
+	fail_sound = make_player(preload("res://sounds/fail.wav"), 1)
 	fail_sound.volume_db = -10.0
 
 

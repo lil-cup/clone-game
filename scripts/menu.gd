@@ -1,8 +1,11 @@
 extends Control
 
+const Soundtrack := preload("res://scripts/soundtrack.gd")
+
 # Главный экран: дорожка уровней без прокрутки. Видно только текущий уровень
 # и пару следующих — назад отмотать и заглянуть далеко вперёд нельзя.
 
+const GAME_SCENE := preload("res://scenes/game.tscn")
 const Wallpaper := preload("res://scripts/wallpaper.gd")
 const BACKGROUND_EDGE := Color("095bd7")
 const PATH := Color("ffc93a")
@@ -24,13 +27,14 @@ const DAILY_REWARDS_FROM := 10
 const COIN_DROPS := 15    # на сколько монеток делится награда, пока летит в счётчик
 const COIN_GAP := 0.085   # пауза между монетками в очереди, секунд
 
+static var belt_ready := false
 var completed := 0
 var map: Control
-var wallpaper := Wallpaper.CLASSIC
+var wallpaper := Wallpaper.DEFAULT
 var background: Wallpaper
 var header_top_inset := 0.0
 var daily_rewards: Control
-var wallpaper_pending := Wallpaper.CLASSIC
+var wallpaper_pending := Wallpaper.DEFAULT
 var wallpaper_grid: GridContainer
 var wallpaper_confirm: Button
 var buttons: Array[HexButton] = []
@@ -69,11 +73,11 @@ func _exit_tree() -> void:
 
 
 # На первом запуске браузер может разрешить звук только после жеста.
-func start_menu_music() -> void:
-	var music: AudioStreamPlayer = $MenuMusic
-	if not music.playing or music.get_playback_position() <= 0.0:
+func start_menu_music(event_is_startup := false) -> void:
+	var music := Soundtrack.play(get_tree(), Soundtrack.MENU)
+	if music.get_playback_position() <= 0.0 and not event_is_startup:
 		music.play()
-	else:
+	elif music.get_playback_position() > 0.0:
 		set_process_input(false)
 
 
@@ -83,7 +87,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _ready() -> void:
-	start_menu_music.call_deferred()
+	start_menu_music.call_deferred(true)
+	UI.prepare_click(self)
+	prepare_level()
 	set_update_menu(true)
 	completed = Progress.completed()
 	var new_coins := Progress.take_coins_to_show()
@@ -983,9 +989,31 @@ func buy_life(after: Callable) -> void:
 		after.call()
 
 
+# По одной поверхности за кадр, чтобы не задерживать появление меню.
+func prepare_level() -> void:
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	if completed < Level.count():
+		Game.prepare_level(completed)
+	if belt_ready:
+		return
+	for side in [0, 1, -1]:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		var belt := Conveyor.new()
+		belt.configure(Game.FIELD, 1)
+		belt.prepare_strip(side)
+		belt.free()
+	belt_ready = true
+
+
 func start(i: int) -> void:
 	if i >= Progress.FREE_LEVELS and Progress.lives() <= 0:
 		offer_life("Нет жизней", start.bind(i))
 		return
 	Game.level_index = i
-	get_tree().change_scene_to_file("res://scenes/game.tscn")
+	Soundtrack.play(get_tree(), Soundtrack.LEVEL)
+	if get_tree().change_scene_to_packed(GAME_SCENE) != OK:
+		Soundtrack.play(get_tree(), Soundtrack.MENU)

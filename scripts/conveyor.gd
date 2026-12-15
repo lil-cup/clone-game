@@ -23,6 +23,10 @@ const RAIL_HEIGHT := 0.45
 const RAIL_WIDTH := 0.35
 const ROAD_HEIGHT := 0.2  # стрелки на ленте едут по её верху
 
+# Полотно и бортики не зависят от сетки. Стрелки у каждой ленты движутся независимо.
+static var strips := {}
+static var arrow_mesh: ArrayMesh
+
 var field := 0.0     # сторона поля
 var cells := 0       # клеток поля по стороне
 var center := 0.0     # расстояние от центра поля до средней линии ленты
@@ -50,19 +54,21 @@ func build(field_size: float, cell_count: int) -> void:
 	for child in get_children():
 		child.queue_free()
 	# Объёмная лента: полотно чуть приподнято, по краям бортики повыше.
-	add_strip(0.0, road_width, ROAD_HEIGHT, plain_material(road_color))
+	add_strip(0, plain_material(road_color))
 	var rail := plain_material(rail_color)
 	# Подсветка, чтобы стенки бортиков в тени не темнели: тёмная стенка читается как часть
 	# дороги, и ёлочки кажутся не по центру.
 	rail.emission_enabled = true
 	rail.emission = rail_color * 0.25
-	add_strip(road_width / 2.0, RAIL_WIDTH, RAIL_HEIGHT, rail)
-	add_strip(-road_width / 2.0, RAIL_WIDTH, RAIL_HEIGHT, rail)
+	add_strip(1, rail)
+	add_strip(-1, rail)
 
 
 	chevrons = MultiMesh.new()
 	chevrons.transform_format = MultiMesh.TRANSFORM_3D
-	chevrons.mesh = make_chevron_mesh()
+	if not arrow_mesh:
+		arrow_mesh = make_chevron_mesh()
+	chevrons.mesh = arrow_mesh
 	# Целое число ёлочек на круг: шаг чуть подгоняется под длину ленты.
 	chevrons.instance_count = roundi(length / CHEVRON_STEP)
 	var instance := MultiMeshInstance3D.new()
@@ -197,7 +203,26 @@ func plain_material(color: Color) -> StandardMaterial3D:
 
 
 # Полоса вдоль ленты высотой height: верх и две боковые стенки до пола.
-func add_strip(offset: float, width: float, height: float, mat: Material) -> void:
+func add_strip(side: int, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = prepare_strip(side)
+	mi.material_override = mat
+	# Тени бортиков на полотне ложатся рваной «пилой» — без них чище.
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func prepare_strip(side: int) -> ArrayMesh:
+	var key := [field, gap, road_width, corner_radius, side]
+	if not strips.has(key):
+		if side == 0:
+			strips[key] = build_strip(0, road_width, ROAD_HEIGHT)
+		else:
+			strips[key] = build_strip(side * road_width * 0.5, RAIL_WIDTH, RAIL_HEIGHT)
+	return strips[key]
+
+
+func build_strip(offset: float, width: float, height: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Прямые заканчиваются там, где бортики начинают огибать торцы.
@@ -230,12 +255,7 @@ func add_strip(offset: float, width: float, height: float, mat: Material) -> voi
 		add_end(st, point(0) + Vector3.LEFT * extension, Vector3.LEFT, height, offset > 0.0)
 		add_end(st, point(exit_distance), Vector3.BACK, height, offset > 0.0)
 
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = mat
-	# Тени бортиков на полотне ложатся рваной «пилой» — без них чище.
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	return st.commit()
 
 
 func add_end(st: SurfaceTool, tip: Vector3, outward: Vector3, height: float, rail: bool) -> void:

@@ -20,7 +20,7 @@ func tap(point: Vector2) -> void:
 
 
 func check_music(game: Game) -> void:
-	var music: AudioStreamPlayer = game.get_node("LevelMusic")
+	var music: AudioStreamPlayer = root.get_node("Soundtrack")
 	check(music.playing and not music.stream_paused and music.can_process(),
 			"Музыка остановилась на уровне %d" % (Game.level_index + 1))
 
@@ -85,7 +85,7 @@ func run() -> void:
 	check(Progress.read("guide_skip") == 0, "Пропуск перенесён в тренировку")
 	Tutorial.end_replay()
 	check(Progress.test_config == profile, "Не восстановлен профиль")
-	game.get_node("LevelMusic").stop()
+	root.get_node("Soundtrack").stop()
 	game.free()
 	Progress.test_config = ConfigFile.new()
 	Game.level_index = 2
@@ -106,7 +106,7 @@ func run() -> void:
 	var amount := Progress.boosters("slot")
 	tap(game.booster_bar.center_of("slot"))
 	check(not paused and game.belt_limit == 6 and Progress.boosters("slot") == amount - 1, "Ошибка расхода подарка")
-	game.get_node("LevelMusic").stop()
+	root.get_node("Soundtrack").stop()
 	game.free()
 	Progress.test_config = ConfigFile.new()
 	for kind in BoosterBar.KINDS:
@@ -120,7 +120,7 @@ func run() -> void:
 		check_music(game)
 		check(paused, "Нет знакомства с механикой")
 		if index == 1:
-			var track: AudioStreamPlayer = game.get_node("LevelMusic")
+			var track: AudioStreamPlayer = root.get_node("Soundtrack")
 			var position := track.get_playback_position()
 			await create_timer(0.25).timeout
 			check(track.get_playback_position() > position, "Музыка не идёт во время окна «Новинка!»")
@@ -131,7 +131,7 @@ func run() -> void:
 			novelty.close()
 		check_music(game)
 		check(not paused, "Механика оставила игру на паузе")
-		game.get_node("LevelMusic").stop()
+		root.get_node("Soundtrack").stop()
 		game.free()
 	for index in Level.count():
 		if Level.time_limit_for(index) > 0:
@@ -148,7 +148,7 @@ func run() -> void:
 	check(not paused, "Таймер остался на паузе")
 	game.show_result(true)
 	check_music(game)
-	game.get_node("LevelMusic").stop()
+	root.get_node("Soundtrack").stop()
 	game.free()
 	await create_timer(0.15).timeout
 	if errors == 0:
