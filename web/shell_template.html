@@ -198,6 +198,40 @@ const packURL = pack + '?v=' + PAGE_BUILD;
 GODOT_CONFIG.fileSizes[packURL] = GODOT_CONFIG.fileSizes[pack];
 
 
+window.pandaAudio = (() => {
+	// Касание заставки может прийти до загрузки движка. Передаём ему тот же контекст.
+	let context;
+	function resume() {
+		if (context && context.state !== 'running' && context.state !== 'closed') {
+			context.resume().catch(() => {}); // браузер может потребовать следующий жест
+		}
+	}
+	function open(options) {
+		if (!context || context.state === 'closed') {
+			const Audio = window.AudioContext || window.webkitAudioContext;
+			context = new Audio(options);
+		}
+		resume();
+		return context;
+	}
+	function unlock(event) {
+		if (!event.isTrusted) return;
+		try {
+			open();
+		} catch (error) {
+			console.warn('Audio unavailable', error);
+		}
+	}
+	for (const type of ['pointerdown', 'touchend', 'click', 'keydown']) {
+		window.addEventListener(type, unlock, { capture: true, passive: true });
+	}
+	document.addEventListener('visibilitychange', () => {
+		if (!document.hidden) resume();
+	});
+	window.addEventListener('pageshow', resume);
+	return { open, resume };
+})();
+
 // Проверяем сборку независимо от событий смены контроллера.
 window.gameUpdates = (() => {
 	const sw = navigator.serviceWorker;
@@ -360,6 +394,7 @@ window.gameInstall = {
 			// Движок запустился, но первые мгновения рисует пустой экран: держим заставку
 			// ещё чуть-чуть и плавно гасим, чтобы сразу было видно меню.
 			initializing = false;
+			window.pandaAudio.resume();
 			statusOverlay.style.pointerEvents = 'none';
 			if (root.classList.contains('ios-installed') && matchMedia('(orientation: portrait)').matches) {
 				setTimeout(() => {

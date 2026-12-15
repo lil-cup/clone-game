@@ -14,6 +14,14 @@ GODOT = "/Applications/Godot.app/Contents/MacOS/Godot"
 def main():
     subprocess.run([GODOT, "--headless", "--path", str(ROOT), "--export-release",
                     "Web", str(OUT / "index.html")], check=True)
+    # Godot 4.7 создаёт свой AudioContext внутри загрузчика. Подключаем
+    # контекст заставки до расчёта хешей, не меняя глобальный API браузера.
+    loader = OUT / "index.js"
+    script = loader.read_text()
+    constructor = "new(window.AudioContext||window.webkitAudioContext)(opts)"
+    if script.count(constructor) != 1:
+        raise RuntimeError("Изменился загрузчик Godot. Проверь создание AudioContext.")
+    loader.write_text(script.replace(constructor, f"(window.pandaAudio ? window.pandaAudio.open(opts) : {constructor})"))
     names = ["index.html", "index.js", "index.wasm", "index.pck", "index.offline.html",
              "index.audio.worklet.js", "index.audio.position.worklet.js",
              "index.icon.png", "index.apple-touch-icon.png", "index.manifest.json",
