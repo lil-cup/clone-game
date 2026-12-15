@@ -63,6 +63,28 @@ body {
 	box-shadow: 0 10px 36px rgba(8, 12, 49, 0.5);
 }
 
+#audio-start {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: 10;
+	border: 0;
+	background: #100d3766;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+#audio-start span {
+	display: inline-block;
+	padding: 14px 22px;
+	border: 3px solid #fff3bd;
+	border-radius: 24px;
+	background: linear-gradient(#ffdf66, #ffae21);
+	box-shadow: 0 5px #ac571c, 0 10px 24px #100d3766;
+	color: #552804;
+	font: 800 clamp(16px, 4vw, 21px) system-ui, sans-serif;
+}
+
 #status-progress, #status-notice {
 	display: none;
 }
@@ -182,6 +204,7 @@ body {
 			Your browser does not support JavaScript.
 		</noscript>
 
+		<button id="audio-start" type="button" hidden><span>Коснись, чтобы продолжить</span></button>
 		<div id="status">
 			<img id="status-art" data-src="splash-mobile.webp" alt="">
 			<progress id="status-progress" aria-label="Загрузка игры"></progress>
@@ -229,7 +252,17 @@ window.pandaAudio = (() => {
 		if (!document.hidden) resume();
 	});
 	window.addEventListener('pageshow', resume);
-	return { open, resume };
+	function promptIfBlocked(button) {
+		if (context?.state !== 'suspended' && context?.state !== 'interrupted') return false;
+		button.hidden = false;
+		// Window уже вызывает resume в фазе захвата. Не ждём обещания,
+		// чтобы игра оставалась доступной даже при отказе браузера.
+		button.onclick = event => {
+			if (event.isTrusted) button.hidden = true;
+		};
+		return true;
+	}
+	return { open, resume, promptIfBlocked };
 })();
 
 // Проверяем сборку независимо от событий смены контроллера.
@@ -396,24 +429,21 @@ window.gameInstall = {
 			initializing = false;
 			window.pandaAudio.resume();
 			statusOverlay.style.pointerEvents = 'none';
-			if (root.classList.contains('ios-installed') && matchMedia('(orientation: portrait)').matches) {
-				setTimeout(() => {
-					statusOverlay.remove();
-					root.classList.remove('splash-loading');
-					loadingBackdrop = false;
-					updateBackdropEdges();
-				}, 600);
-				return;
+			function showMenu() {
+				statusOverlay.remove();
+				root.classList.remove('splash-loading');
+				loadingBackdrop = false;
+				updateBackdropEdges();
+				window.pandaAudio.promptIfBlocked(document.getElementById('audio-start'));
 			}
-			setTimeout(() => {
-				statusOverlay.style.opacity = '0';
+			if (root.classList.contains('ios-installed') && matchMedia('(orientation: portrait)').matches) {
+				setTimeout(showMenu, 600);
+			} else {
 				setTimeout(() => {
-					statusOverlay.remove();
-					root.classList.remove('splash-loading');
-					loadingBackdrop = false;
-					updateBackdropEdges();
-				}, 400);
-			}, 600);
+					statusOverlay.style.opacity = '0';
+					setTimeout(showMenu, 400);
+				}, 600);
+			}
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';

@@ -19,7 +19,9 @@ function boot(allowed) {
 	const window = { AudioContext, addEventListener: (key, fn) => events[key] = fn };
 	vm.runInNewContext(code, {window,document:{hidden:false,addEventListener:window.addEventListener}});
 	return {
+		ready: button => window.pandaAudio.promptIfBlocked(button),
 		open: () => window.pandaAudio.open({}),
+		fake() { events.click({isTrusted:false}); },
 		tap() { allowed = true; events.touchend({isTrusted:true}); },
 		count: () => count,
 	};
@@ -34,7 +36,19 @@ assert.equal(loading.count(),1);
 const menu = boot(false);
 const audio = menu.open();
 assert.equal(audio.state,'suspended');
+const button = {hidden:true};
+assert.equal(auto.ready(button), false);
+assert.equal(loading.ready(button), false);
+assert.equal(button.hidden, true);
+assert.equal(menu.ready(button), true);
+assert.equal(button.hidden, false);
+menu.fake();
+button.onclick({isTrusted:false});
+assert.equal(button.hidden, false);
+assert.equal(audio.state, 'suspended');
 menu.tap();
+button.onclick({isTrusted:true});
+assert.equal(button.hidden, true);
 assert.equal(audio.state,'running');
 menu.tap();
 assert.equal(menu.count(),1);
