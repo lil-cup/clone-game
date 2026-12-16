@@ -1,15 +1,25 @@
 extends RefCounted
 
-enum { RANDOM, BEGINNER, PLANNER }
+enum { RANDOM, BEGINNER, PLANNER, EXPERIENCED }
+var launches := 0
+var peak := 0
+var empty_launches := 0
+var reason := ""
 var lane_orders: Dictionary[int, Array] = {}
 
 
 # Один запуск за ход: одиночная пушка или пара. В паре выстрелы чередуются
 # по расстоянию между пушками. Обе занимают слоты, пока остался хотя бы один заряд.
 func play(source: Level, start_columns: Array[Array], strategy: int, rng: RandomNumberGenerator) -> bool:
+	launches = 0
+	peak = 0
+	empty_launches = 0
+	reason = "clear"
+	var occupied := 0
 	var level := Level.new()
 	level.size = source.size
 	level.cells = source.cells.duplicate()
+	level.cache_lane_fronts()
 	var columns := start_columns.map(func(c): return c.duplicate())
 	var slots: Array = []
 	var stalled := {}
@@ -17,12 +27,14 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 	while remaining > 0:
 		var choices := moves(columns, slots, stalled)
 		if choices.is_empty():
+			reason = "stalled"
 			return false
 		var action: Dictionary = choices[rng.randi_range(0, choices.size() - 1)]
 		if strategy != RANDOM:
+			var edge := visible_counts(level) if strategy == EXPERIENCED else {}
 			var best := -INF
 			for candidate: Dictionary in choices:
-				var score := move_score(level, columns, candidate, strategy) + rng.randf_range(0.0, 3.0)
+				var score := move_score(level, columns, candidate, strategy, occupied, edge) + rng.randf_range(0.0, 3.0)
 				if score > best:
 					best = score
 					action = candidate
@@ -30,12 +42,15 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 		var before := total_ammo(group)
 		if action.slot >= 0:
 			slots.remove_at(action.slot)
+			occupied -= group.size()
 		else:
 			for col: int in action.columns:
 				columns[col].pop_front()
 		group = group.duplicate(true)
 		fire_group(level, group)
 		var ammo := total_ammo(group)
+		launches += 1
+		empty_launches += int(ammo == before)
 		if ammo < before:
 			stalled.clear()
 			remaining -= before - ammo
@@ -43,10 +58,10 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 			stalled[group_key(group)] = true
 		if ammo > 0:
 			slots.append(group)
-			var occupied := 0
-			for parked: Array in slots:
-				occupied += parked.size()
+			occupied += group.size()
+			peak = maxi(peak, occupied)
 			if occupied > Level.SLOTS:
+				reason = "overflow"
 				return false
 	return true
 
@@ -99,10 +114,19 @@ func group_key(group: Array) -> String:
 	return str(group.map(func(s): return [s.color, s.ammo, s.get("pair", -1)]))
 
 
-func move_score(level: Level, columns: Array, action: Dictionary, strategy: int) -> float:
+func move_score(level: Level, columns: Array, action: Dictionary, strategy: int, occupied := 0, edge := {}) -> float:
+	if strategy == EXPERIENCED:
+		var opens := 0
+		for c: int in action.columns:
+			if columns[c].size() > 1:
+				var next: Dictionary = columns[c][1]
+				if not next.hide and not next.has("pair"):
+					opens += int(edge.has(next.color))
+		return rate_visible(action.group, edge, action.slot >= 0, occupied, opens)
 	var preview := Level.new()
 	preview.size = level.size
 	preview.cells = level.cells.duplicate()
+	preview.lane_fronts = level.lane_fronts.duplicate()
 	var group: Array = action.group.duplicate(true)
 	var before := total_ammo(group)
 	fire_group(preview, group)
@@ -124,7 +148,7 @@ func move_score(level: Level, columns: Array, action: Dictionary, strategy: int)
 
 func total_ammo(group: Array) -> int:
 	var ammo := 0
-	for s: Dictionary in group:
+	for s in group:
 		ammo += s.ammo
 	return ammo
 
@@ -160,3 +184,47 @@ func group_lane_order(size: int, riders: int) -> Array:
 	track.free()
 	events.sort_custom(func(a, b): return a[0] < b[0])
 	return events.map(func(event): return event[1])
+
+# Угловой блок виден с двух сторон, но выбить его можно только один раз.
+func visible_counts(board: Level) -> Dictionary:
+	var seen := {}
+	var counts := {}
+	for side in 4:
+		for lane in board.size:
+			var cell := board.first_block(side, lane)
+			if cell.x < 0 or seen.has(cell):
+				continue
+			seen[cell] = true
+			var color := board.get_cell(cell.x, cell.y)
+			counts[color] = counts.get(color, 0) + 1
+	return counts
+
+
+func visible_hits(group: Array, edge: Dictionary) -> int:
+	var available := edge.duplicate()
+	var total := 0
+	for member in group:
+		var count: int = available.get(member.color, 0)
+		var hits := mini(count, member.ammo)
+		total += hits
+		available[member.color] = count - hits
+	return total
+
+
+func rate_visible(group: Array, edge: Dictionary, parked: bool, occupied: int, opens: int) -> float:
+	var hits := visible_hits(group, edge)
+	return experienced_score(hits, total_ammo(group) - hits, group.size(), parked, occupied, opens)
+
+
+func experienced_score(hits: int, left: int, members: int, parked: bool, occupied: int, opens: int) -> float:
+	var pressure := 1.0 + float(occupied) / Level.SLOTS
+	var score := float(hits) / members + 3.0 * opens
+	if left == 0:
+		return score + 10.0 + (6.0 * members * pressure if parked else 0.0)
+	if hits == 0:
+		score -= 20.0
+	if not parked:
+		score -= 4.0 * members * pressure
+		if occupied + members > Level.SLOTS:
+			score -= 100.0
+	return score
