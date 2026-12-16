@@ -7,22 +7,22 @@ func run() -> void:
 	Progress.test_config = ConfigFile.new()
 	for kind in BoosterBar.KINDS:
 		Progress.take_booster_gift(kind.id)
-	for number in [8, 10, 14, 19, 20, 29, 30, 40, 55, 60, 70, 80]:
+	for number in [8, 10, 14, 19, 20, 26, 27, 30, 40, 55, 60, 70, 80]:
 		Game.level_index = number - 1
 		change_scene_to_file("res://scenes/game.tscn")
 		await scene_changed
 		var game := current_scene as Game
 		var before := game.time_left
-		if number in [40, 60, 80]:
-			assert(game.time_label.text == {40: "1:00", 60: "1:35", 80: "1:55"}[number])
+		if number in [60, 80]:
+			assert(game.time_label.text == {60: "1:35", 80: "1:55"}[number])
 		if number == 40:
-			assert(before == 60 and game.level.blocks_left() == 377)
+			assert(before == 0 and game.level.keys.size() == 1)
 		for i in 6:
 			await process_frame
 		assert(game.booster_bar.buttons.has("pick") == (number >= 20))
-		assert(game.booster_bar.buttons.has("shuffle") == (number >= 30))
-		assert((game.time_label != null) == (number in [40, 60, 80]))
-		if number in [8, 14, 40, 55, 70]:
+		assert(game.booster_bar.buttons.has("shuffle") == (number >= 27))
+		assert((game.time_label != null) == (number in [60, 80]))
+		if number in [8, 14, 30, 40, 55, 60, 70]:
 			assert(paused and game.time_left == before)
 			var guide := game.tutorial
 			assert(guide.bubble.get_rect().position.y > game.header.get_global_rect().end.y)
@@ -30,6 +30,12 @@ func run() -> void:
 			if number == 70:
 				assert(guide.focus.has_area())
 			guide.advance()
+			if number in [30, 40]:
+				assert(guide.step == Tutorial.Step.PRACTICE and paused)
+				guide.hit_area.pressed.emit()
+			if number == 60:
+				await process_frame
+				await process_frame
 			assert(not Tutorial.has_lesson(number - 1))
 		assert(not paused)
 		if number == 55:

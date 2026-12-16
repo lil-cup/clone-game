@@ -10,9 +10,9 @@ func _initialize() -> void:
 		var before := Progress.crystals()
 		var expected := 0
 		match index + 1:
-			24, 28, 33, 38, 40, 44, 49, 53, 59, 60, 63, 68, 73, 79, 80:
+			24, 26, 36, 44, 49, 53, 59, 60, 63, 68, 73, 79, 80:
 				expected = 1
-			29, 36, 45, 54, 64, 69, 75:
+			29, 33, 38, 45, 54, 64, 69, 75:
 				expected = 2
 		Progress.complete(index)
 		assert(Progress.coins() == 137 + 40 * (index + 1))

@@ -19,12 +19,12 @@ func _init() -> void:
 			lessons.append(number)
 	var checks := [
 		Campaign.count_levels() == 80, Campaign.describe(0).is_empty(),
-		Campaign.describe(81).is_empty(), totals == {"E": 47, "M": 14, "H": 12, "V": 7},
-		timed == [40, 60, 80], crystals == 29, variants == 311,
-		lessons == [1, 2, 3, 5, 8, 14, 20, 30, 40, 55, 70],
+		Campaign.describe(81).is_empty(), totals == {"E": 45, "M": 16, "H": 11, "V": 8},
+		timed == [60, 80], crystals == 29, variants == 311,
+		lessons == [1, 2, 3, 5, 8, 14, 20, 27, 30, 40, 55, 70],
 		Campaign.describe(17).difficulty == "M", Campaign.describe(24).crystals == 1,
 		Campaign.describe(29).crystals == 2, Campaign.describe(40).difficulty == "E",
-		Campaign.describe(60).difficulty == "M", Campaign.SECONDS == {40: 60, 60: 95, 80: 115},
+		Campaign.describe(60).difficulty == "M", Campaign.SECONDS == {60: 95, 80: 115},
 	]
 	if checks.has(false):
 		push_error(str(checks))

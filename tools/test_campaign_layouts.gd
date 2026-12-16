@@ -14,7 +14,7 @@ func _initialize() -> void:
 	for n in range(1, Level.count() + 1):
 		var level := packs.open_playable(n)
 		assert(level != null, str(n))
-		assert((Level.time_limit_for(n-1) > 0) == (n in [40, 60, 80]))
+		assert((Level.time_limit_for(n-1) > 0) == (n in [60, 80]))
 		for entry in level.campaign_layouts:
 			var cols := level.attempt_columns()
 			assert(builder.solved(level, cols, entry.proof), str(n))
@@ -28,7 +28,9 @@ func _initialize() -> void:
 					linked += int(item.has("pair"))
 					assert(item.color in Level.COLORS)
 					if n == 40:
-						assert(not item.hide and not item.has("pair"))
+						assert(not item.has("pair"))
+			if n == 40:
+				assert(level.valid_locks(cols) and level.keys.size() == 1)
 			if n == 60:
 				assert(level.blocks_left() in range(500, 651) and linked == 2 and hidden in [1, 2, 3])
 			if n == 70:

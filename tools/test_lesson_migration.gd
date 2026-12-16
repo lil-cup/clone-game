@@ -47,7 +47,7 @@ func example(key: String) -> Level:
 	board.campaign_layouts = [{"columns":cols}]
 	board.revised_through = 200
 	# Отдельная сцена с действующим таймером для проверки паузы на каждом уроке.
-	board.index = 39
+	board.index = 59
 	return board
 
 
@@ -96,8 +96,8 @@ func migration() -> void:
 	assert(Progress.boosters("shuffle") == 3 and not paused)
 	var profile := Progress.test_config
 	var before := profile.encode_to_text()
-	Tutorial.begin_replay(30)
-	var replay := Game.campaign_maps.open_playable(30)
+	Tutorial.begin_replay(27)
+	var replay := Game.campaign_maps.open_playable(27)
 	game = await open_board(replay)
 	assert(game.booster_bar.next_gift() == "shuffle")
 	Tutorial.end_replay()
@@ -116,21 +116,21 @@ func run() -> void:
 			Progress.take_booster_gift(kind.id)
 		var game := await open_board(example(key))
 		var guide := game.tutorial
-		if key != "keys":
+		if key != "timer":
 			guide.clear()
 			guide.intro(key, Tutorial.MESSAGES[key][0], Tutorial.MESSAGES[key][1])
 		for viewport in [Vector2i(320,568), Vector2i(1280,720), Vector2i(405,820)]:
 			root.size = viewport
 			for i in 7:
 				await process_frame
-			assert(paused and game.time_left == 60 and guide.focus.has_area(), key)
+			assert(paused and game.time_left == 95 and guide.focus.has_area(), key)
 			assert(not guide.bubble.get_rect().intersects(guide.focus), str([key,viewport,guide.bubble.get_rect(),guide.focus]))
 			assert(guide.bubble.position.y > game.header.get_global_rect().end.y, key)
 			assert(guide.bubble.get_rect().end.y < game.booster_bar.global_position.y, key)
 		guide.advance()
 		for i in 6:
 			await process_frame
-		assert(paused and guide.step == Tutorial.Step.PRACTICE and game.time_left == 60, key)
+		assert(paused and guide.step == Tutorial.Step.PRACTICE and game.time_left == 95, key)
 		assert(not guide.focus.intersects(guide.bubble.get_rect()) and guide.hit_area.visible)
 		for down in [true, false]:
 			var event := InputEventMouseButton.new()
@@ -141,7 +141,7 @@ func run() -> void:
 		assert(not paused and game.on_belt_count() > 0 and Progress.read("guide_" + key) == 1, key)
 		await process_frame
 		await process_frame
-		assert(game.time_left < 60)
+		assert(game.time_left < 95)
 		print("PASS ", key)
 	var menu_profile := Progress.test_config
 	Progress.write("guide_skip", 1)
@@ -152,8 +152,8 @@ func run() -> void:
 	current_scene.show_lessons(2)
 	for i in 6:
 		await process_frame
-	assert(current_scene.settings_buttons.get_child(0).text.begins_with("40"))
-	current_scene.settings_buttons.get_child(0).pressed.emit()
+	assert(current_scene.settings_buttons.get_child(1).text.begins_with("40"))
+	current_scene.settings_buttons.get_child(1).pressed.emit()
 	await scene_changed
 	await process_frame
 	assert(Tutorial.replaying and Game.level_index == 39 and current_scene.tutorial.owns_pause)

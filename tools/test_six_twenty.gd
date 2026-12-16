@@ -12,10 +12,11 @@ func _initialize() -> void:
 		var level := packs.open_playable(n)
 		assert(level != null, "Не готов уровень %d" % n)
 		assert(Level.time_limit_for(n - 1) == 0 and Level.difficulty_of(n - 1) == 0)
-		var targets := [400,400,290,400,230,400,700,700,200,400,400,400,700,380,830]
-		var colors := [3,3,5,5,6,6,3,3,6,6,6,5,4,7,8]
-		assert(absf(level.blocks_left() - targets[n-6]) <= targets[n-6] * 0.1)
-		assert(Level.COLORS.keys().filter(func(k): return level.cells.has(k)).size() == colors[n-6])
+		var reference := Level.new()
+		reference.fill_map(preload("res://tools/gallery.gd").card(n).map)
+		assert(reference.cells == level.cells)
+		assert(level.blocks_left() in range(180, 851))
+		assert(Level.COLORS.keys().filter(func(k): return level.cells.has(k)).size() in range(2, 8))
 		var unique := {}
 		var counts := []
 		for layout in level.campaign_layouts:

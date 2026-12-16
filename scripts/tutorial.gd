@@ -32,7 +32,7 @@ static func replay_entries() -> Array:
 	var entries := [[1, "Основы"]]
 	var names := {"extra_slot":"Место на ленте", "pick":"Выбор панды", "shuffle":"Перемешивание"}
 	for number in range(BASIC_LEVELS + 1, Level.count() + 1):
-		var key := Campaign.lesson_at(number)
+		var key := Campaign.play_lesson(number)
 		if key.is_empty():
 			continue
 		var title: String = names[key] if names.has(key) else MESSAGES[key][0]
@@ -42,7 +42,7 @@ static func replay_entries() -> Array:
 
 static func has_lesson(index: int, lesson := "") -> bool:
 	if lesson.is_empty():
-		lesson = Campaign.lesson_at(index + 1)
+		lesson = Campaign.play_lesson(index + 1)
 	return (index < BASIC_LEVELS or MESSAGES.has(lesson)) and not Progress.read("guide_" + lesson)
 
 static var replaying := false

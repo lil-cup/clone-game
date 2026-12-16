@@ -19,7 +19,7 @@ func run() -> void:
 			assert(view.has_point(point))
 			assert(point.y < game.booster_bar.global_position.y)
 		assert(current_scene.columns.size() == current_scene.level.column_count)
-		if index in [4, 19, 29]:
+		if index in [4, 19, 26]:
 			assert(paused)
 			for panel in current_scene.hud.get_children():
 				if panel is CardScreen:
@@ -28,8 +28,8 @@ func run() -> void:
 		assert(not paused and game.tutorial == null)
 		assert(current_scene.booster_bar.buttons.has("slot") == (index >= 4))
 		assert(game.booster_bar.buttons.has("pick") == (index >= 19))
-		assert(game.booster_bar.buttons.has("shuffle") == (index >= 29))
-		assert((game.time_label != null) == (index in [39, 59, 79]))
+		assert(game.booster_bar.buttons.has("shuffle") == (index >= 26))
+		assert((game.time_label != null) == (index in [59, 79]))
 		assert(game.level.difficulty == Level.difficulty_of(index))
 		current_scene.show_result(true)
 		var result := game.result_panel.get_parent().get_child(-1) as ResultScreen
@@ -49,13 +49,13 @@ func run() -> void:
 		await process_frame
 		assert(Progress.completed() == index + 1)
 		var next_number := index + 2
-		if next_number in [40, 60, 80]:
-			assert(current_scene.badge.get_child(0).text == "На время · " + {40:"1:00", 60:"1:35", 80:"1:55"}[next_number])
-		if next_number in [17, 19]:
+		if next_number in [60, 80]:
+			assert(current_scene.badge.get_child(0).text == "На время · " + {60:"1:35", 80:"1:55"}[next_number])
+		if next_number in [17, 22, 28, 32, 35, 37]:
 			assert(current_scene.badge != null)
 			assert(current_scene.badge.get_child(0).text == "Средний")
 			assert(current_scene.buttons[0].color != Color("2f80ff"))
-		elif next_number in [16, 18]:
+		elif next_number in [16, 21]:
 			assert(current_scene.buttons[0].color == Color("2f80ff"))
 			assert(current_scene.buttons[1].color != Color("2f80ff").darkened(0.1))
 		if index + 1 < Level.count():

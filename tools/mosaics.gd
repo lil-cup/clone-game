@@ -103,11 +103,15 @@ static func cut(rows: Array, rule: String, blocks: int) -> void:
 
 
 static func source(n: int) -> Array:
+	if n <= 40:
+		return preload("res://tools/source_0001.gd").MAPS[n].map
 	var first := n - (n-1) % Packs.PACK_SIZE
 	return Packs.read_pack(first)[n].map
 
 
 static func title(n: int) -> String:
+	if n <= 40 and n not in DESIGNS:
+		return preload("res://tools/source_0001.gd").MAPS[n].name
 	if n in DESIGNS:
 		return DESIGNS[n].name
 	return Packs.read_pack(n - (n-1) % Packs.PACK_SIZE)[n].name

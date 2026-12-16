@@ -21,7 +21,7 @@ func run() -> void:
 	for n in range(start, end + 1):
 		for variant in campaign.describe(n).variants:
 			await attempt(n, variant, false)
-			if n >= campaign.LESSONS.find_key(PICK):
+			if n >= campaign.LESSONS.find_key(PICK) and not args.has("solo"):
 				await attempt(n, variant, true)
 	root.get_node("Soundtrack").stop()
 	unload_current_scene()
@@ -55,6 +55,9 @@ func attempt(n: int, variant: int, allow_pick: bool) -> void:
 		await process_frame
 		frame += 1
 	var outcome := "clear" if game.board_cleared else ("loss" if game.finished else "limit")
+	if game.finished:
+		await process_frame
+		await process_frame
 	print("scene,", n, ",", variant+1, ",", int(allow_pick), ",", int(used), ",", outcome, ",", frame, ",", launches, ",", peak, ",", game.level.blocks_left())
 
 

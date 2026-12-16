@@ -48,7 +48,7 @@ func run() -> void:
 		if paused:
 			break
 		await process_frame
-	assert(paused and panda.ammo == 6 and guide.step == Tutorial.Step.RESERVE)
+	assert(paused and panda.ammo == 10 and guide.step == Tutorial.Step.RESERVE)
 	assert(not guide.bubble.get_rect().intersects(guide.focus))
 	guide.advance()
 	assert(not paused and Progress.read("guide_reserve") == 1)

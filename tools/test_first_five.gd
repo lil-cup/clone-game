@@ -15,7 +15,8 @@ func _initialize() -> void:
 		for key in level.cells:
 			if key != "":
 				colors[key] = true
-		assert(colors.size() in [2, 3])
+		assert(colors.size() == [3, 4, 3, 4, 4][n - 1])
+		assert(level.cells == gallery_board(n).cells)
 		var counts := []
 		for entry in level.campaign_layouts:
 			var columns: Array[Array] = []
@@ -37,3 +38,9 @@ func _initialize() -> void:
 	assert(total == 11)
 	print("PASS первые пять")
 	quit()
+
+
+func gallery_board(n: int) -> Level:
+	var board := Level.new()
+	board.fill_map(preload("res://tools/gallery.gd").card(n).map)
+	return board

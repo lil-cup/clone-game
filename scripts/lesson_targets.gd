@@ -35,7 +35,17 @@ static func frame(game: Game, key: String) -> Rect2:
 		return around(game, game.grid.to_global(point), game.grid.scale.x)
 	var cells := []
 	match key:
-		"durability": cells = board.covers.keys().slice(0, 1)
+		"durability":
+			# В разных очередях доступна защита разных цветов.
+			cells = board.covers.keys().slice(0, 1)
+			var selected := action(game, key)
+			if selected:
+				var preview := board.copy_board()
+				preview.simulate_lap(selected.color, selected.ammo)
+				for covered in board.covers:
+					if preview.covers.get(covered, 0) < board.covers[covered]:
+						cells = [covered]
+						break
 		"keys": cells = board.keys.keys().slice(0, 1)
 		"generators": cells = board.generators.keys().slice(0, 1)
 		"hidden_blocks": cells = board.hidden_blocks.keys().slice(0, 1)

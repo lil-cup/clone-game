@@ -1,0 +1,94 @@
+extends SceneTree
+
+const Maps = preload("res://scripts/campaign_maps.gd")
+const Gallery = preload("res://tools/gallery.gd")
+const Plan = preload("res://tools/schedule.gd")
+const Links = preload("res://tools/linked_queues.gd")
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func run() -> void:
+	var packs := Maps.new()
+	var plan := Plan.generate()
+	var checked := 0
+	for n in range(1, 41):
+		var stage: Dictionary = plan[n - 1]
+		var board := packs.open_playable(n)
+		assert(board != null and board.column_count == stage.columns, str(n))
+		assert(Level.Campaign.describe(n).difficulty == stage.tier and Level.time_limit_for(n-1) == 0)
+		var art := Gallery.card(n)
+		var ref := Level.new()
+		ref.fill_map(art.map)
+		assert(board.cells == ref.cells and board.name == art.name)
+		var seen := {}
+		for entry in board.campaign_layouts:
+			var cols: Array = entry.columns
+			assert(cols.size() == stage.columns and Links.valid(cols) and board.valid_locks(cols))
+			var order := str(cols.map(func(col): return col.map(func(item): return item.color)))
+			assert(not seen.has(order), str(n))
+			seen[order] = true
+			var totals := {}
+			var link := 0
+			for col in cols:
+				assert(not col[0].hide)
+				for item in col:
+					assert(item.ammo >= Level.MIN_AMMO and Level.COLORS.has(item.color))
+					totals[item.color] = totals.get(item.color,0) + item.ammo
+					link = maxi(link,item.get("group_size",0))
+			assert(link == stage.link)
+			for cell in board.covers:
+				totals[board.get_cell(cell.x, cell.y)] -= board.covers[cell]
+			for color in Level.COLORS:
+				assert(board.cells.count(color) == totals.get(color,0), str([n, color]))
+			checked += 1
+		assert(seen.size() == stage.layouts)
+	assert(checked == 151)
+	print("PASS 151 layouts, art, links, ammo")
+	for n in [30, 40]:
+		for i in 4:
+			Progress.test_config = ConfigFile.new()
+			Progress.write("campaign_layout_%d" % (n-1), i)
+			for kind in BoosterBar.KINDS:
+				Progress.take_booster_gift(kind.id)
+			Game.level_index = n - 1
+			change_scene_to_file("res://scenes/game.tscn")
+			await scene_changed
+			var game: Game = current_scene
+			for frame in 8: await process_frame
+			var guide := game.tutorial
+			assert(guide.owns_pause and guide.focus.has_area() and not guide.focus.intersects(guide.bubble.get_rect()))
+			for viewport in [Vector2i(320,568), Vector2i(1280,720), Vector2i(405,820)]:
+				root.size = viewport
+				for frame in 6: await process_frame
+				assert(not guide.focus.intersects(guide.bubble.get_rect()))
+				assert(guide.bubble.position.y > game.header.get_global_rect().end.y)
+			var focus := guide.focus
+			assert(game.time_label == null and game.booster_bar.next_gift() == "")
+			guide.advance()
+			assert(guide.target != null and guide.step == Tutorial.Step.PRACTICE, str([n,i]))
+			var initial := game.level.covers.duplicate()
+			if n == 30:
+				assert(initial.keys().any(func(cell):
+					return game.level.get_cell(cell.x, cell.y) == guide.target.color and focus.has_point(game.camera.unproject_position(game.grid.cell_to_world(cell)))))
+			guide.hit_area.pressed.emit()
+			assert(not paused)
+			for frame in 600:
+				await process_frame
+				if game.level.covers != initial or (n == 40 and game.grid.key_icons.is_empty()):
+					break
+			if n == 30:
+				assert(game.level.covers != initial)
+			else:
+				assert(game.level.keys.is_empty() and game.grid.key_icons.is_empty())
+				for col in game.columns:
+					for s in col: assert(s.lock_id.is_empty())
+			print("PASS lesson ", n, "/", i + 1)
+	root.get_node("Soundtrack").stop()
+	unload_current_scene()
+	for frame in 15:
+		OS.delay_msec(15)
+		await process_frame
+	quit()
