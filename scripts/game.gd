@@ -463,7 +463,7 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 	if impact == Level.Hit.MISS:
 		return false
 
-	if impact == Level.Hit.BLOCK:
+	if impact in [Level.Hit.BLOCK, Level.Hit.REFILL]:
 		blocks_remaining -= 1
 	s.ammo -= 1
 	s.update_label()
@@ -598,7 +598,13 @@ func update_shot_effects(delta: float) -> void:
 		var bullet := flying_bullets[i]
 		bullet.age += delta
 		if bullet.age >= BULLET_TIME:
-			if bullet.impact == Level.Hit.COVER:
+			if bullet.impact == Level.Hit.GATE:
+				grid.tick_device(bullet.cell)
+				cover_hit = true
+			elif bullet.impact == Level.Hit.REFILL:
+				grid.tick_device(bullet.cell)
+				pop_effect(bullet.target, bullet.color)
+			elif bullet.impact == Level.Hit.COVER:
 				grid.remove_cover(bullet.cell)
 				cover_hit = true
 			else:

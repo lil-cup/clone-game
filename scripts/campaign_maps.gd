@@ -52,6 +52,12 @@ func open(number: int) -> Level:
 	for cell in data.get("keys", {}):
 		if not level.add_key(cell, data.keys[cell]):
 			return null
+	for span in data.get("gates", {}):
+		if not level.add_gate(span, data.gates[span]):
+			return null
+	for cell in data.get("generators", {}):
+		if not level.add_generator(cell, data.generators[cell]):
+			return null
 	# На крупных картинах увеличиваем заряды, чтобы не удлинять очередь вдвое.
 	if level.blocks_left() >= 1000:
 		level.settings.caps = [32, 40, 48]
@@ -97,11 +103,17 @@ static func valid(data: Variant) -> bool:
 	var rows: Variant = data.get("map")
 	if not rows is Array or rows.is_empty() or not rows[0] is String:
 		return false
-	for field in ["durability", "keys"]:
+	for field in ["durability", "keys", "gates", "generators"]:
 		var entries: Variant = data.get(field, {})
 		if not entries is Dictionary:
 			return false
 		for cell in entries:
+			if field in ["gates", "generators"] and not entries[cell] is int:
+				return false
+			if field == "gates":
+				if not cell is Rect2i:
+					return false
+				continue
 			if not cell is Vector2i:
 				return false
 			if field == "durability" and (not entries[cell] is int or entries[cell] not in [2, 3]):

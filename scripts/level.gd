@@ -27,7 +27,10 @@ const Campaign = preload("res://scripts/campaign.gd")
 
 var index := 0
 var size := 0
-enum Hit { MISS, COVER, BLOCK }
+enum Hit { MISS, COVER, BLOCK, GATE, REFILL }
+
+var gates: Dictionary[Rect2i, int] = {}
+var generators: Dictionary[Vector2i, int] = {}
 
 var covers: Dictionary[Vector2i, int] = {}
 var keys: Dictionary[Vector2i, String] = {}
@@ -78,6 +81,8 @@ func fill_map(rows: Array) -> void:
 	size = maxi(width, rows.size())
 	var left := floori((size - width) * 0.5)
 	var top := floori((size - rows.size()) * 0.5)
+	gates.clear()
+	generators.clear()
 	covers.clear()
 	keys.clear()
 	destroyed = 0
@@ -103,11 +108,51 @@ func copy_board() -> Level:
 	board.lane_fronts = lane_fronts.duplicate()
 	board.covers = covers.duplicate()
 	board.keys = keys.duplicate()
+	board.gates = gates.duplicate()
+	board.generators = generators.duplicate()
 	return board
 
 
+func gate_at(cell: Vector2i) -> Rect2i:
+	for span in gates:
+		if span.has_point(cell):
+			return span
+	return Rect2i()
+
+
+func occupied_by_device(cell: Vector2i) -> bool:
+	return generators.has(cell) or gate_at(cell).has_area()
+
+
+func free_block(cell: Vector2i) -> bool:
+	return Rect2i(0, 0, size, size).has_point(cell) and get_cell(cell.x, cell.y) != "" \
+		and not covers.has(cell) and not keys.has(cell) and not occupied_by_device(cell)
+
+
+# Один счётчик на всю перекладину. Цвет общий, поэтому расход зарядов однозначен.
+func add_gate(span: Rect2i, hits: int) -> bool:
+	if hits < 1 or hits > 99 or not span.has_area() or not Rect2i(0, 0, size, size).encloses(span):
+		return false
+	if mini(span.size.x, span.size.y) != 1 or span.get_area() < 2:
+		return false
+	var color := get_cell(span.position.x, span.position.y)
+	for y in range(span.position.y, span.end.y):
+		for x in range(span.position.x, span.end.x):
+			if not free_block(Vector2i(x, y)) or get_cell(x, y) != color:
+				return false
+	gates[span] = hits
+	return true
+
+
+func add_generator(cell: Vector2i, stock: int) -> bool:
+	if stock < 1 or stock > 99 or not free_block(cell):
+		return false
+	generators[cell] = stock
+	return true
+
+
 func add_key(cell: Vector2i, id: String) -> bool:
-	if not COLORS.has(id) or keys.has(cell) or is_locked(id):
+	if occupied_by_device(cell) or not COLORS.has(id) or keys.has(cell) or is_locked(id):
 		return false
 	if not Rect2i(0, 0, size, size).has_point(cell) or get_cell(cell.x, cell.y) == "":
 		return false
@@ -131,7 +176,7 @@ func valid_locks(columns: Array) -> bool:
 
 
 func add_cover(cell: Vector2i, layers := 1) -> bool:
-	if layers not in [1, 2]:
+	if occupied_by_device(cell) or layers not in [1, 2]:
 		return false
 	if not Rect2i(0, 0, size, size).has_point(cell) or covers.has(cell):
 		return false
@@ -145,6 +190,20 @@ func add_cover(cell: Vector2i, layers := 1) -> bool:
 func hit(cell: Vector2i, color: String) -> Hit:
 	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color:
 		return Hit.MISS
+	if not gates.is_empty():
+		var span := gate_at(cell)
+		if span.has_area():
+			gates[span] -= 1
+			if gates[span] == 0:
+				gates.erase(span)
+			return Hit.GATE
+	if generators.has(cell):
+		# Замена того же цвета сохраняет фронты всех четырёх направлений.
+		generators[cell] -= 1
+		if generators[cell] == 0:
+			generators.erase(cell)
+		destroyed += 1
+		return Hit.REFILL
 	if covers.has(cell):
 		covers[cell] -= 1
 		if covers[cell] == 0:
@@ -191,7 +250,10 @@ func refresh_lane(side: int, lane: int, removed: Vector2i, direction: Vector2i) 
 
 
 func blocks_left() -> int:
-	return cells.size() - cells.count("")
+	var total := cells.size() - cells.count("")
+	for cell in generators:
+		total += generators[cell]
+	return total
 
 
 # Первый блок, в который попадёт выстрел с дорожки.
@@ -283,6 +345,12 @@ func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
 func tail_safe_ammo(sim: Level, color: String, ammo: int) -> int:
 	var min_ammo: int = settings.min_ammo
 	var rest := sim.cells.count(color) - ammo
+	for span in sim.gates:
+		if sim.get_cell(span.position.x, span.position.y) == color:
+			rest += sim.gates[span]
+	for cell in sim.generators:
+		if sim.get_cell(cell.x, cell.y) == color:
+			rest += sim.generators[cell]
 	for cell in sim.covers:
 		if sim.get_cell(cell.x, cell.y) == color:
 			rest += sim.covers[cell]

@@ -12,6 +12,7 @@ const BLOCK_RADIUS := 0.14
 const ObstacleIcon = preload("res://scripts/obstacle_icon.gd")
 var key_icons: Dictionary[Vector2i, Sprite3D] = {}
 var cover_cells: Dictionary[Vector2i, Array] = {}
+var counters: Dictionary[Vector2i, Label3D] = {}
 var cover_mesh: MultiMesh
 var level: Level
 var blocks := {}  # клетка -> [MultiMesh, номер блока в нём]
@@ -55,6 +56,11 @@ func build_level(new_level: Level, field: float) -> void:
 		instance.material_override = block_material(Level.COLORS[color])
 		add_child(instance)
 	build_covers()
+	counters.clear()
+	for span in level.gates:
+		build_counter(span, level.gates[span], false)
+	for cell in level.generators:
+		build_counter(Rect2i(cell, Vector2i.ONE), level.generators[cell], true)
 	key_icons.clear()
 	for cell in level.keys:
 		var protected := level.covers.has(cell)
@@ -162,3 +168,46 @@ func cell_to_world(cell: Vector2i) -> Vector3:
 # Середина клетки в координатах поля (как было у GridMap с клеткой 1×1×1).
 func cell_center(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x + 0.5, 0.5, cell.y + 0.5)
+
+
+# Счётчик живёт до прилёта последнего снаряда, независимо от прогноза в Level.
+func build_counter(span: Rect2i, count: int, refill: bool) -> void:
+	var center := cell_center(span.position) + Vector3(span.size.x - 1, 0, span.size.y - 1) * 0.5
+	var rail := MeshInstance3D.new()
+	var width := 0.76 if refill else 0.56
+	rail.mesh = RoundedBox.make(Vector3(span.size.x - 1 + width, 0.18, span.size.y - 1 + width), 0.08, 2)
+	rail.position = center + Vector3.UP * 0.38
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Level.COLORS.N
+	rail.material_override = mat
+	add_child(rail)
+	var label := Label3D.new()
+	label.font = Shooter.NUMBERS_FONT
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.font_size = 72
+	label.pixel_size = (0.008 if refill else 0.011) * clampf(level.size / 14.0, 1.0, 1.6)
+	label.outline_size = 12
+	label.position.y = 0.12
+	label.modulate = Level.COLORS.T if refill else Level.COLORS.W
+	label.text = ("+" if refill else "") + str(count)
+	label.set_meta("span", span)
+	label.set_meta("count", count)
+	rail.add_child(label)
+	for y in range(span.position.y, span.end.y):
+		for x in range(span.position.x, span.end.x):
+			counters[Vector2i(x, y)] = label
+
+
+func tick_device(cell: Vector2i) -> void:
+	var label := counters[cell]
+	var span: Rect2i = label.get_meta("span")
+	var left := int(label.get_meta("count")) - 1
+	if left > 0:
+		label.set_meta("count", left)
+		label.text = ("+" if span.size == Vector2i.ONE else "") + str(left)
+		return
+	for y in range(span.position.y, span.end.y):
+		for x in range(span.position.x, span.end.x):
+			counters.erase(Vector2i(x, y))
+	label.get_parent().queue_free()
