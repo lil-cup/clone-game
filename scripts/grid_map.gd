@@ -29,6 +29,10 @@ var eggs_left: Dictionary[Rect2i, int] = {}
 var tray_layer: MultiMesh
 var socket_layer: MultiMesh
 var wall_layer: MultiMesh
+var frost: Dictionary[Vector2i, int] = {}
+var ice_layers: Dictionary[Vector2i, int] = {}
+var ice_rims: MultiMesh
+var ice_marks: MultiMesh
 var cover_mesh: MultiMesh
 var level: Level
 var blocks := {}  # клетка -> [MultiMesh, номер блока в нём]
@@ -73,6 +77,7 @@ func build_level(new_level: Level, field: float) -> void:
 		add_child(instance)
 	build_walls()
 	build_eggs()
+	build_ice()
 	build_masks(mesh)
 	build_snake()
 	build_covers()
@@ -435,3 +440,42 @@ func empty_pocket(cell: Vector2i) -> void:
 			socket_layer.set_instance_transform(socket_indices[pocket], gone)
 			socket_indices.erase(pocket)
 			pockets.erase(pocket)
+
+
+# Рамка оставляет видимым цвет цели. Снизу по одному кристаллу на слой.
+func build_ice() -> void:
+	frost.clear()
+	ice_layers = level.ice.duplicate()
+	ice_rims = null
+	ice_marks = null
+	if ice_layers.is_empty():
+		return
+	var edge := RoundedBox.make(Vector3(0.94, 0.13, 0.135), 0.045, 1)
+	ice_rims = obstacle_layer(edge, 4 * ice_layers.size(), Level.COLORS.T)
+	var crystal := RoundedBox.make(Vector3(0.14, 0.09, 0.14), 0.025, 1)
+	ice_marks = obstacle_layer(crystal, 4 * ice_layers.size(), Level.COLORS.W)
+	for cell in ice_layers:
+		var first := frost.size() * 4
+		frost[cell] = first
+		var center := cell_center(cell)
+		for i in 4:
+			var turn := Basis(Vector3.UP, i * PI * 0.5)
+			var pos := center + turn * Vector3(0, 0.36, 0.41)
+			ice_rims.set_instance_transform(first + i, Transform3D(turn, pos))
+			var mark := Transform3D(Basis.from_scale(Vector3.ZERO), center)
+			if i < ice_layers[cell]:
+				var offset := 0.21 * (i - (ice_layers[cell] - 1) * 0.5)
+				mark = Transform3D(Basis(Vector3.UP, PI / 4), center + Vector3(offset, 0.46, 0.32))
+			ice_marks.set_instance_transform(first + i, mark)
+
+
+func melt_ice(cell: Vector2i) -> void:
+	var first := frost[cell]
+	var gone := Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell))
+	ice_layers[cell] -= 1
+	ice_marks.set_instance_transform(first + ice_layers[cell], gone)
+	if ice_layers[cell] == 0:
+		for i in 4:
+			ice_rims.set_instance_transform(first + i, gone)
+		frost.erase(cell)
+		ice_layers.erase(cell)

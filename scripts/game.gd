@@ -46,6 +46,9 @@ static func prepare_level(index: int) -> void:
 
 var level: Level
 var columns: Array[Array] = []
+const PandaPipe = preload("res://scripts/panda_pipe.gd")
+var pipes: Dictionary[int, PandaPipe] = {}
+var pipe_stock := 0
 var slots: Array = []
 var reserve_glow: Node2D
 var reserve_halo := StyleBoxFlat.new()
@@ -87,6 +90,7 @@ class ShotEffect extends MeshInstance3D:
 	var target: Vector3
 	var cell: Vector2i
 	var reveals: Array[Vector2i] = []
+	var melts: Array[Vector2i] = []
 	var impact: Level.Hit
 	var color: Color
 
@@ -159,21 +163,19 @@ func _ready() -> void:
 	var groups := {}
 	for c in columns.size():
 		for item in data[c]:
-			var s := Shooter.new()
-			add_child(s)
-			s.scale = Vector3.ONE * BIG
-			s.setup(item.color, item.ammo)
-			s.rotation.y = PI  # мордой к игроку
-			s.face_player(true, false)
-			s.hideable = item.hide
-			if item.has("lock"):
-				s.lock_with(item.lock)
-			s.column = c
-			columns[c].append(s)
+			if item.get("pipe", false):
+				if not pipes.has(c):
+					pipes[c] = PandaPipe.new()
+					add_child(pipes[c])
+				pipes[c].stock.append(item)
+				pipe_stock += 1
+				continue
+			var s := spawn_panda(c, item)
 			if item.has("pair"):
 				if not groups.has(item.pair):
 					groups[item.pair] = []
 				groups[item.pair].append(s)
+	release_pipes(false)
 	for group: Array in groups.values():
 		for i in group.size():
 			var member: Shooter = group[i]
@@ -187,6 +189,35 @@ func _ready() -> void:
 	update_belt_label()
 
 	begin_lessons()
+
+
+func spawn_panda(c: int, item: Dictionary) -> Shooter:
+	var s := Shooter.new()
+	add_child(s)
+	s.scale = Vector3.ONE * BIG
+	s.setup(item.color, item.ammo)
+	s.rotation.y = PI  # мордой к игроку
+	s.face_player(true, false)
+	s.hideable = item.get("hide", false)
+	if item.has("lock"):
+		s.lock_with(item.lock)
+	s.column = c
+	columns[c].append(s)
+	return s
+
+
+func release_pipes(animated: bool) -> void:
+	for c in pipes.keys():
+		var pipe := pipes[c]
+		if columns[c].is_empty():
+			var panda := spawn_panda(c, pipe.stock.pop_front())
+			pipe_stock -= 1
+			panda.position = pipe.position if animated else column_position(c, 0)
+			if pipe.stock.is_empty():
+				pipes.erase(c)
+				pipe.queue_free()
+				continue
+		pipe.refresh()
 
 
 func begin_lessons() -> void:
@@ -355,6 +386,8 @@ func launch_group(group: Array[Shooter]) -> void:
 		s.hop()
 		pending.append(s)
 	if from_columns:
+		if pipe_stock > 0:
+			release_pipes(true)
 		layout_columns(true)
 	else:
 		compact_slots()
@@ -409,7 +442,7 @@ func target_belt_speed() -> float:
 
 
 func endgame() -> bool:
-	var remaining := on_belt_count() + slots.size() - slots.count(null)
+	var remaining := pipe_stock + on_belt_count() + slots.size() - slots.count(null)
 	for col in columns:
 		remaining += col.size()
 	return remaining <= ENDGAME_SHOOTERS
@@ -550,6 +583,7 @@ func fire_projectile(s: Shooter, cell: Vector2i, impact: Level.Hit) -> void:
 	bullet.cell = cell
 	bullet.impact = impact
 	bullet.reveals.assign(level.revealed)
+	bullet.melts.assign(level.melted)
 	bullet.color = Level.COLORS[s.color]
 	bullet.origin = s.muzzle_position()
 	bullet.target = grid.cell_to_world(cell)
@@ -600,6 +634,8 @@ func update_shot_effects(delta: float) -> void:
 		var bullet := flying_bullets[i]
 		bullet.age += delta
 		if bullet.age >= BULLET_TIME:
+			for thawed in bullet.melts:
+				grid.melt_ice(thawed)
 			for opened in bullet.reveals:
 				grid.reveal_block(opened)
 			if bullet.impact == Level.Hit.SNAKE:
@@ -798,6 +834,16 @@ func column_position(c: int, tier: int) -> Vector3:
 
 func layout_columns(animated: bool) -> void:
 	var visible_bottom := get_viewport().get_visible_rect().end.y
+	for c in pipes:
+		var pipe := pipes[c]
+		var outlet := column_position(c, columns[c].size())
+		# В глубокой очереди не показываем счётчик сквозь ряд бустеров.
+		var limit := booster_bar.global_position.y if booster_bar else visible_bottom
+		pipe.visible = camera.unproject_position(outlet).y < limit
+		if animated and not pipe.position.is_equal_approx(outlet):
+			create_tween().tween_property(pipe, "position", outlet, MOVE_TIME)
+		else:
+			pipe.position = outlet
 	for c in columns.size():
 		for tier in columns[c].size():
 			var s: Shooter = columns[c][tier]
@@ -948,7 +994,7 @@ func fit_camera() -> void:
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	# Над панелью бустеров оставляем место для первого доступного ряда пушек.
 	var top := -bottom_edge() - Conveyor.RAIL_WIDTH * 0.5
-	var bottom := column_position(0, 0).z + BIG
+	var bottom := column_position(0, 1 if pipe_stock > 0 else 0).z + BIG
 	var need_width := (conveyor.center * 2.0 + conveyor.road_width + Conveyor.RAIL_WIDTH) / 0.98
 	var need_height := bottom - top
 	# Заголовок с таймером выше обычного. Учитываем реальную высоту текста.

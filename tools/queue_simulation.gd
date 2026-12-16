@@ -15,6 +15,9 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 	peak = 0
 	empty_launches = 0
 	reason = "clear"
+	if not Level.valid_pipes(start_columns):
+		reason = "invalid_pipe"
+		return false
 	var occupied := 0
 	var level := source.copy_board()
 	level.cache_lane_fronts()
@@ -119,7 +122,7 @@ func move_score(level: Level, columns: Array, action: Dictionary, strategy: int,
 		for c: int in action.columns:
 			if columns[c].size() > 1:
 				var next: Dictionary = columns[c][1]
-				if not next.hide and not next.has("pair"):
+				if not next.get("pipe", false) and not next.hide and not next.has("pair"):
 					opens += int(edge.has(next.color))
 		return rate_visible(action.group, edge, action.slot >= 0, occupied, opens)
 	var preview := level.copy_board()
@@ -137,7 +140,7 @@ func move_score(level: Level, columns: Array, action: Dictionary, strategy: int,
 	for c: int in action.columns:
 		if columns[c].size() > 1:
 			var next: Dictionary = columns[c][1]
-			if not next.hide or next.has("pair"):
+			if not next.get("pipe", false) and (not next.hide or next.has("pair")):
 				score += minf(preview.simulate_lap(next.color, next.ammo), 8) * 0.35
 	return score
 
@@ -187,7 +190,7 @@ func visible_counts(board: Level) -> Dictionary:
 	for side in 4:
 		for lane in board.size:
 			var cell := board.first_block(side, lane)
-			if cell.x < 0 or seen.has(cell):
+			if cell.x < 0 or seen.has(cell) or board.ice.has(cell):
 				continue
 			seen[cell] = true
 			var color := board.get_cell(cell.x, cell.y)

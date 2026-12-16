@@ -69,6 +69,9 @@ func open(number: int) -> Level:
 			return null
 	if data.has("snake") and not level.add_snake(data.snake):
 		return null
+	for cell in data.get("ice", {}):
+		if not level.add_ice(cell, data.ice[cell]):
+			return null
 	if not level.reachable_geometry():
 		return null
 	# На крупных картинах увеличиваем заряды, чтобы не удлинять очередь вдвое.
@@ -102,7 +105,7 @@ func open_playable(number: int) -> Level:
 	if layouts.size() != Campaign.describe(number).variants:
 		return null
 	for layout in layouts:
-		if not level.valid_locks(layout.columns):
+		if not Level.valid_pipes(layout.columns) or not level.valid_locks(layout.columns):
 			return null
 	level.campaign_layouts = layouts
 	return level
@@ -123,12 +126,12 @@ static func valid(data: Variant) -> bool:
 		var path: Variant = data.get(field, [])
 		if not path is Array or not path.all(func(cell): return cell is Vector2i):
 			return false
-	for field in ["durability", "keys", "gates", "generators", "walls"]:
+	for field in ["durability", "keys", "gates", "generators", "walls", "ice"]:
 		var entries: Variant = data.get(field, {})
 		if not entries is Dictionary:
 			return false
 		for cell in entries:
-			if field in ["gates", "generators", "walls"] and not entries[cell] is int:
+			if field in ["gates", "generators", "walls", "ice"] and not entries[cell] is int:
 				return false
 			if field == "gates":
 				if not cell is Rect2i:

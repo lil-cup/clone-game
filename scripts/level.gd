@@ -33,6 +33,8 @@ enum Hit { MISS, COVER, BLOCK, GATE, REFILL, SNAKE }
 var walls: Dictionary[Vector2i, bool] = {}
 var egg_cells: Dictionary[Vector2i, Rect2i] = {}
 var egg_counts: Dictionary[Rect2i, int] = {}
+var ice: Dictionary[Vector2i, int] = {}
+var melted: Array[Vector2i] = []
 var hidden_blocks: Dictionary[Vector2i, bool] = {}
 var revealed: Array[Vector2i] = []
 # Путь от гнезда до головы. Сегменты уже входят в число целей мозаики.
@@ -93,6 +95,8 @@ func fill_map(rows: Array) -> void:
 	walls.clear()
 	egg_cells.clear()
 	egg_counts.clear()
+	ice.clear()
+	melted.clear()
 	hidden_blocks.clear()
 	revealed.clear()
 	snake.clear()
@@ -126,6 +130,7 @@ func copy_board() -> Level:
 	board.walls = walls.duplicate()
 	board.egg_cells = egg_cells.duplicate()
 	board.egg_counts = egg_counts.duplicate()
+	board.ice = ice.duplicate()
 	board.hidden_blocks = hidden_blocks.duplicate()
 	board.snake = snake.duplicate()
 	board.gates = gates.duplicate()
@@ -142,7 +147,7 @@ func gate_at(cell: Vector2i) -> Rect2i:
 
 func occupied_by_device(cell: Vector2i) -> bool:
 	return generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
-		or snake.has(cell) or egg_cells.has(cell)
+		or snake.has(cell) or egg_cells.has(cell) or ice.has(cell)
 
 
 func free_block(cell: Vector2i) -> bool:
@@ -204,7 +209,7 @@ func add_egg_box(box: Rect2i) -> bool:
 # До генерации очереди исключаем тупики геометрии. Замки и порядок панд
 # проверяются отдельно на готовой раскладке.
 func reachable_geometry() -> bool:
-	if walls.is_empty() and egg_counts.is_empty():
+	if walls.is_empty() and egg_counts.is_empty() and ice.is_empty():
 		return true
 	var probe := copy_board()
 	probe.cache_lane_fronts()
@@ -215,6 +220,35 @@ func reachable_geometry() -> bool:
 		if shots == 0:
 			return false
 	return true
+
+
+const NEIGHBORS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+
+
+func add_ice(cell: Vector2i, layers: int) -> bool:
+	if layers < 1 or layers > 4 or not free_block(cell):
+		return false
+	var available := 0
+	for direction: Vector2i in NEIGHBORS:
+		var neighbor := cell + direction
+		if Rect2i(0, 0, size, size).has_point(neighbor) and get_cell(neighbor.x, neighbor.y) != "":
+			available += 1
+	if available < layers:
+		return false
+	ice[cell] = layers
+	return true
+
+
+# Учитываем только окончательно освобождённые клетки. Снятие защиты
+# и восполнение генератора не дают повторно растопить лёд с одной стороны.
+func melt_neighbors(cell: Vector2i) -> void:
+	for direction: Vector2i in NEIGHBORS:
+		var neighbor := cell + direction
+		if ice.has(neighbor):
+			melted.append(neighbor)
+			ice[neighbor] -= 1
+			if ice[neighbor] == 0:
+				ice.erase(neighbor)
 
 
 func add_hidden(cell: Vector2i) -> bool:
@@ -259,6 +293,26 @@ func is_locked(id: String) -> bool:
 	return not id.is_empty() and keys.find_key(id) != null
 
 
+# Запас трубы хранится в конце обычной очереди. Это сохраняет порядок
+# решения и общий расход зарядов в игре и симуляторе.
+static func valid_pipes(columns: Array) -> bool:
+	for column in columns:
+		var inside := false
+		for item in column:
+			if not item is Dictionary or not item.get("pipe", false) is bool:
+				return false
+			if not item.get("pipe", false):
+				if inside:
+					return false
+				continue
+			inside = true
+			if item.has("pair") or item.has("lock") or item.get("hide", false) != false:
+				return false
+			if not COLORS.has(item.get("color")) or not item.get("ammo") is int or item.ammo <= 0:
+				return false
+	return true
+
+
 func valid_locks(columns: Array) -> bool:
 	var locks := {}
 	for column in columns:
@@ -283,9 +337,11 @@ func add_cover(cell: Vector2i, layers := 1) -> bool:
 
 # Решение принимается при выстреле. Анимация позже воспроизводит результат.
 func hit(cell: Vector2i, color: String) -> Hit:
+	if not melted.is_empty():
+		melted.clear()
 	if not revealed.is_empty():
 		revealed.clear()
-	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color or hidden_blocks.has(cell):
+	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color or hidden_blocks.has(cell) or ice.has(cell):
 		return Hit.MISS
 	if not snake.is_empty() and snake.has(cell):
 		remove(snake.pop_back())
@@ -318,6 +374,8 @@ func remove(cell: Vector2i) -> void:
 		keys.erase(cell)
 	destroyed += 1
 	cells[cell.y * size + cell.x] = ""
+	if not ice.is_empty():
+		melt_neighbors(cell)
 	if egg_cells.has(cell):
 		break_egg(egg_cells[cell])
 		return
