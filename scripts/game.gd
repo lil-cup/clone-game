@@ -222,7 +222,7 @@ func release_pipes(animated: bool) -> void:
 
 func begin_lessons() -> void:
 	var enabled := Progress.read("guide_skip") == 0
-	if enabled and Tutorial.has_lesson(level_index):
+	if enabled and Tutorial.has_lesson(level_index, level.lesson_id()):
 		tutorial = Tutorial.make(self)
 	offer_gift()
 
@@ -1329,7 +1329,7 @@ func switch_test_level(picker: UI.TestLevelPicker) -> void:
 
 # Бросить уровень посреди игры стоит жизни — сначала спрашиваем (на обучении жизни не тратятся).
 func leave(action: String, then: Callable) -> void:
-	if level_index < Progress.FREE_LEVELS:
+	if Tutorial.replaying or level_index < Progress.FREE_LEVELS:
 		then.call()
 		return
 	hud.add_child(CardScreen.lose_life(action, func():

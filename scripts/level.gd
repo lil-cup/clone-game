@@ -26,6 +26,7 @@ const MIN_AMMO := 10
 const Campaign = preload("res://scripts/campaign.gd")
 
 var index := 0
+var revised_through := Campaign.REVISED_THROUGH
 var size := 0
 enum Hit { MISS, COVER, BLOCK, GATE, REFILL, SNAKE }
 
@@ -56,6 +57,10 @@ var color_order := COLORS.keys()
 var settings: Dictionary
 var column_count := COLUMNS
 var campaign_layouts: Array = []
+
+
+func lesson_id() -> String:
+	return Campaign.lesson_at(index + 1, revised_through)
 
 
 static func count() -> int:

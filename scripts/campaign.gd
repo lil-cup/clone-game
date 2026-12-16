@@ -11,6 +11,25 @@ const LESSONS := {
 	8: "hidden", 14: "pair", 20: "pick", 30: "shuffle",
 	40: "timer", 55: "triple", 70: "deep_queue",
 }
+# Увеличиваем границу только вместе с переносом проверенных пакетов.
+const REVISED_THROUGH := 0
+const NEW_LESSONS := {
+	1:"launch", 2:"charges", 3:"reserve", 5:"extra_slot", 8:"hidden", 14:"pair",
+	20:"pick", 27:"shuffle", 30:"durability", 40:"keys", 41:"timer", 50:"triple",
+	55:"gates", 65:"deep_queue", 70:"generators", 85:"hidden_blocks", 100:"snake",
+	110:"quad", 120:"walls", 140:"egg_boxes", 160:"quint", 171:"pipes", 200:"ice",
+}
+
+
+static func lesson_at(number: int, through := REVISED_THROUGH) -> String:
+	return (NEW_LESSONS if number <= through else LESSONS).get(number, "")
+
+
+static func unlock_at(lesson: String, through := REVISED_THROUGH) -> int:
+	var planned: int = NEW_LESSONS.find_key(lesson)
+	return planned if planned <= through else LESSONS.find_key(lesson)
+
+
 const SECONDS := {40: 60, 60: 95, 80: 115}
 const TIERS := {"E": 0, "M": 0, "H": 1, "V": 2}
 const CRYSTALS := {"E": 0, "M": 0, "H": 1, "V": 2}
@@ -35,7 +54,7 @@ static func describe(number: int) -> Dictionary:
 	return {
 		"number": number,
 		"difficulty": difficulty,
-		"lesson": LESSONS.get(number, ""),
+		"lesson": lesson_at(number),
 		"seconds": SECONDS.get(number, 0),
 		"crystals": 1 if SECONDS.has(number) else CRYSTALS[difficulty],
 		"variants": 1 if number <= 3 else 4,

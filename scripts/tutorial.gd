@@ -2,11 +2,25 @@ class_name Tutorial
 extends Control
 
 const GuideCard := preload("res://scripts/guide_card.gd")
-enum Step { NONE, GOAL, LAUNCH, QUEUE, RESERVE, RETRY, TIP, INTRO, BOOST }
+enum Step { NONE, GOAL, LAUNCH, QUEUE, RESERVE, RETRY, TIP, INTRO, BOOST, PRACTICE }
 
 const Campaign = preload("res://scripts/campaign.gd")
+const Targets = preload("res://scripts/lesson_targets.gd")
+const PRACTICE := ["durability", "keys", "gates", "generators", "hidden_blocks", "snake", "quad", "walls", "egg_boxes", "quint", "pipes", "ice"]
 const BASIC_LEVELS := 3
 const MESSAGES := {
+	"durability": ["Прочный блок", "Выбери панду цвета блока. Сначала она снимет защиту, а потом разобьёт блок."],
+	"keys": ["Ключ и замок", "Разбей блок с ключом пандой цвета блока. Откроются замки цвета ключа."],
+	"gates": ["Ворота", "Попади в любой блок под перекладиной. Когда счётчик дойдёт до нуля, разбей сами блоки."],
+	"generators": ["Генератор", "Разбивай блок, пока не закончится запас со знаком «+». Затем разбей последний блок."],
+	"hidden_blocks": ["Скрытый блок", "Открой прямой путь от ленты к знаку «?». Тогда увидишь цвет блока."],
+	"snake": ["Змея", "Попади в любой сегмент пандой того же цвета. Змея отступит на шаг к гнезду."],
+	"quad": ["Четыре подруги", "Освободи четыре места на ленте. Когда вся четвёрка впереди, нажми на любую из них."],
+	"walls": ["Стена", "Полосатая стена закрывает путь с одной стороны. Выбери панду, которая попадёт в блок с другой."],
+	"egg_boxes": ["Коробка с яйцами", "Разбей каждое яйцо пандой его цвета. Пустые лунки исчезнут вместе с последним яйцом."],
+	"quint": ["Пять подруг", "Освободи пять мест на ленте и выведи всю пятёрку вперёд. Нажми на любую из них."],
+	"pipes": ["Труба", "Освободи колонку перед трубой. Из неё выйдет новая панда. Число показывает, сколько ещё внутри."],
+	"ice": ["Лёд", "Разбей блок рядом со льдом по стороне. Каждый такой блок снимает один кристалл. Затем разбей оттаявший блок."],
 	"hidden": ["Кто под вопросом?", "Цвет панды откроется в первом ряду. Отправь панду перед ней."],
 	"pair": ["Едут вдвоём", "Выведи обеих панд в первый ряд. Нажми на любую из них, когда на ленте есть два места."],
 	"timer": ["Успей до нуля", "Разбей все блоки до конца отсчёта. Время пойдёт после нажатия."],
@@ -14,8 +28,21 @@ const MESSAGES := {
 	"deep_queue": ["Загляни на ход вперёд", "Посмотри на вторую панду в колонке. Отправь первую, чтобы вторая вышла вперёд. Оставь место в запасе."],
 }
 
-static func has_lesson(index: int) -> bool:
-	var lesson: String = Campaign.LESSONS.get(index + 1, "")
+static func replay_entries() -> Array:
+	var entries := [[1, "Основы"]]
+	var names := {"extra_slot":"Место на ленте", "pick":"Выбор панды", "shuffle":"Перемешивание"}
+	for number in range(BASIC_LEVELS + 1, Level.count() + 1):
+		var key := Campaign.lesson_at(number)
+		if key.is_empty():
+			continue
+		var title: String = names[key] if names.has(key) else MESSAGES[key][0]
+		entries.append([number, "%d · %s" % [number, title]])
+	return entries
+
+
+static func has_lesson(index: int, lesson := "") -> bool:
+	if lesson.is_empty():
+		lesson = Campaign.lesson_at(index + 1)
 	return (index < BASIC_LEVELS or MESSAGES.has(lesson)) and not Progress.read("guide_" + lesson)
 
 static var replaying := false
@@ -61,7 +88,11 @@ func _ready() -> void:
 	danger_frame.set_border_width_all(5)
 	hit_area.flat = true
 	hit_area.hide()
-	hit_area.pressed.connect(func(): game.booster_bar.use(booster))
+	hit_area.pressed.connect(func():
+		if step == Step.PRACTICE and is_instance_valid(target):
+			game.send_to_belt(target)
+		elif step == Step.BOOST:
+			game.booster_bar.use(booster))
 	add_child(hit_area)
 	bubble.build(advance, skip)
 	add_child(bubble)
@@ -81,11 +112,11 @@ func say(kind: Step, title: String, text: String, action := "", duration := 0.0,
 	clear()
 	step = kind
 	remaining = duration
-	owns_pause = action != "" or kind == Step.BOOST
+	owns_pause = action != "" or kind in [Step.BOOST, Step.PRACTICE]
 	if owns_pause:
 		get_tree().paused = true
 		mouse_filter = MOUSE_FILTER_STOP
-	bubble.present(title, text, action, id, kind in [Step.GOAL, Step.RESERVE, Step.BOOST] or (kind == Step.INTRO))
+	bubble.present(title, text, action, id, kind in [Step.GOAL, Step.RESERVE, Step.BOOST, Step.INTRO, Step.PRACTICE])
 	place()
 	queue_redraw()
 
@@ -98,6 +129,7 @@ func clear() -> void:
 	target = null
 	charging = null
 	hand.hide()
+	hand.rotation = 0.0
 	hit_area.hide()
 	bubble.hide()
 	marks.clear()
@@ -107,6 +139,10 @@ func clear() -> void:
 	queue_redraw()
 
 func skip() -> void:
+	if step in [Step.INTRO, Step.PRACTICE] and intro_key.trim_prefix("guide_") in PRACTICE:
+		Progress.write(intro_key, 1)
+		clear()
+		return
 	if step == Step.BOOST:
 		clear()
 		start()
@@ -149,12 +185,23 @@ func place() -> void:
 		focus = game.belt_badge.get_global_rect().grow(6)
 	elif step == Step.INTRO and intro_key == "guide_timer":
 		focus = game.time_label.get_parent().get_global_rect().grow(5)
+	elif step == Step.INTRO:
+		focus = Targets.frame(game, intro_key.trim_prefix("guide_"))
+	elif step == Step.PRACTICE and is_instance_valid(target):
+		focus = Targets.around(game, target.global_position, Game.BIG)
+		focus = focus.expand(game.camera.unproject_position(target.label.global_position) - Vector2.DOWN * 26)
+		hit_area.position = focus.position
+		hit_area.size = focus.size
 	elif step == Step.BOOST:
 		focus = game.booster_bar.button_of(booster).get_global_rect().grow(6)
 		hit_area.position = focus.position
 		hit_area.size = focus.size
 		hand.position = focus.get_center()
 		pos = bottom - bubble.size.y - 60
+	if step == Step.INTRO and focus.has_area() and focus.position.y < top + bubble.size.y + 12:
+		var field_bottom := game.camera.unproject_position(Vector3(0, 0, Game.FIELD * 0.5)).y
+		var queue_top := game.camera.unproject_position(game.column_position(0, 0)).y - 96
+		pos = maxf(focus.end.y + 18, minf(field_bottom + 16, queue_top - bubble.size.y))
 	bubble.position = Vector2((size.x - width) / 2, clampf(pos, top, maxf(top, bottom - bubble.size.y)))
 	queue_redraw()
 
@@ -168,6 +215,9 @@ func _draw() -> void:
 			draw_rect(Rect2(0, focus.end.y, size.x, size.y - focus.end.y), shade)
 			draw_rect(Rect2(0, focus.position.y, focus.position.x, focus.size.y), shade)
 			draw_rect(Rect2(focus.end.x, focus.position.y, size.x - focus.end.x, focus.size.y), shade)
+	if step in [Step.INTRO, Step.PRACTICE] and focus.has_area():
+		danger_frame.border_color = Color(1, 0.90, 0.35, 0.95)
+		draw_style_box(danger_frame, focus)
 	var alpha := 0.72 + 0.26 * sin(pulse * 5)
 	if step == Step.RESERVE:
 		danger_frame.border_color = Color(1, 0.3, 0.35, alpha)
@@ -185,7 +235,12 @@ func _process(delta: float) -> void:
 	sync_visibility()
 	if not visible:
 		return
-	if is_instance_valid(target):
+	if step == Step.PRACTICE and is_instance_valid(target):
+		# Указываем сбоку, чтобы ладонь не закрывала кнопки бустеров.
+		var side := 1.0 if focus.get_center().x < size.x * 0.5 else -1.0
+		hand.rotation = -side * PI / 2.0 + 0.35
+		hand.position = focus.get_center() + Vector2(side * focus.size.x * 0.4, 0)
+	elif is_instance_valid(target):
 		hand.position = game.camera.unproject_position(target.global_position + Vector3(0.3, 0, 1))
 	elif step != Step.BOOST:
 		hand.hide()
@@ -210,8 +265,8 @@ func start() -> void:
 	basics = Game.level_index == 0
 	launch_seen = Progress.read("guide_launch") != 0
 	reserve_seen = Progress.read("guide_reserve") != 0
-	var lesson: String = Campaign.LESSONS.get(game.level.index + 1, "")
-	if not has_lesson(game.level.index):
+	var lesson := game.level.lesson_id()
+	if not has_lesson(game.level.index, lesson):
 		return
 	match lesson:
 		"launch":
@@ -263,6 +318,15 @@ func advance() -> void:
 			say(Step.RETRY, "Ещё один круг", "Нажми на панду в запасе, чтобы вернуть её на ленту.", "", 6)
 			point(panda)
 		Step.INTRO:
+			var key := intro_key.trim_prefix("guide_")
+			if key in PRACTICE:
+				var panda := Targets.action(game, key)
+				if panda:
+					say(Step.PRACTICE, "Твой ход", "Нажми на выделенную панду.")
+					point(panda)
+					hit_area.show()
+					place()
+					return
 			Progress.write(intro_key, 1)
 			clear()
 
@@ -301,6 +365,8 @@ func shooter_sent(s: Shooter) -> void:
 		return
 	if step == Step.QUEUE:
 		return
+	if step == Step.PRACTICE and s == target:
+		Progress.write(intro_key, 1)
 	var returning := step == Step.RETRY and s == target
 	clear()
 	if basics and not launch_seen:
@@ -316,7 +382,7 @@ func belt_full() -> void:
 		say(Step.TIP, "Лента заполнена", "Все места заняты. Подожди, пока одна из панд закончит круг.", "", 3)
 
 func landed_in_slot(s: Shooter) -> void:
-	if Campaign.LESSONS.get(game.level.index + 1) != "reserve":
+	if game.level.lesson_id() != "reserve":
 		return
 	if skipped or Game.level_index >= 5 or owns_pause or game.finished or game.board_cleared:
 		return
@@ -356,11 +422,15 @@ func picked() -> void:
 		clear()
 
 # Изолируем тренировку от настоящего прогресса и от тестового профиля.
-static func begin_replay() -> void:
+static func begin_replay(number := 1) -> void:
 	if replaying:
 		return
 	saved_profile = Progress.test_config
 	Progress.test_config = ConfigFile.new()
+	# В тренировке оставляем окно подарка только для выбранного бустера.
+	for kind in BoosterBar.KINDS:
+		if Campaign.unlock_at(kind.lesson) < number:
+			Progress.take_booster_gift(kind.id)
 	replaying = true
 
 static func end_replay() -> void:

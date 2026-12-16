@@ -903,16 +903,30 @@ func show_ios_install() -> void:
 		[["Понятно", UI.PURPLE, settings_panel.hide]])
 
 
-func repeat_tutorial() -> void:
-	Tutorial.begin_replay()
-	start(0)
+func repeat_tutorial(number := 1) -> void:
+	Tutorial.begin_replay(number)
+	start(number - 1)
+
+
+func show_lessons(page := 0) -> void:
+	var entries := Tutorial.replay_entries()
+	var actions := []
+	var offset := page * 3
+	for i in range(offset, mini(offset + 3, entries.size())):
+		var entry: Array = entries[i]
+		actions.append([entry[1], UI.GREEN, repeat_tutorial.bind(entry[0])])
+	if offset + 3 < entries.size():
+		actions.append(["Ещё уроки", UI.PURPLE, show_lessons.bind(page + 1)])
+	var back := show_settings if page == 0 else show_lessons.bind(page - 1)
+	actions.append(["Назад", UI.PURPLE, back])
+	show_settings_card("Обучение", "", actions)
 
 
 func show_settings() -> void:
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
 	show_settings_card("Настройки", "", [
 		["Фоны", Color("5381ed"), show_wallpapers],
-		["Повторить обучение", UI.GREEN, repeat_tutorial],
+		["Повторить обучение", UI.GREEN, show_lessons],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],

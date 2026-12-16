@@ -69,9 +69,9 @@ func build() -> void:
 	offset_bottom = -16
 	offset_top = offset_bottom - SIZE.y
 
-	var lessons := preload("res://scripts/campaign.gd").LESSONS
+	var schedule := preload("res://scripts/campaign.gd")
 	for kind in KINDS:
-		var unlock_level: int = lessons.find_key(kind.lesson)
+		var unlock_level: int = schedule.unlock_at(kind.lesson, game.level.revised_through)
 		if game.level_index + 1 >= unlock_level:
 			add_child(make_booster(kind.id))
 		else:
