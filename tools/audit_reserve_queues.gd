@@ -34,7 +34,8 @@ func measure(board: Level, plan: Dictionary, i: int, entry: Dictionary) -> void:
 		for panda in col:
 			charges.append(panda.ammo)
 			hidden += int(panda.hide)
-			line.append(("?" if panda.hide else "") + panda.color + str(panda.ammo))
+			var tag := "@%d" % panda.pair if panda.has("pair") else ""
+			line.append(("?" if panda.hide else "") + panda.color + str(panda.ammo) + tag)
 		formation.append(" ".join(line))
 	var wins := []
 	for mode in Benchmark.ORDER:
