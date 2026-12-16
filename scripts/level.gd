@@ -29,7 +29,8 @@ var index := 0
 var size := 0
 enum Hit { MISS, COVER, BLOCK }
 
-var covers: Dictionary[Vector2i, bool] = {}
+var covers: Dictionary[Vector2i, int] = {}
+var keys: Dictionary[Vector2i, String] = {}
 var destroyed := 0
 var lane_fronts: Array[Vector2i] = []
 var cells: Array[String] = []  # "" = пусто, иначе буква цвета
@@ -78,6 +79,7 @@ func fill_map(rows: Array) -> void:
 	var left := floori((size - width) * 0.5)
 	var top := floori((size - rows.size()) * 0.5)
 	covers.clear()
+	keys.clear()
 	destroyed = 0
 	lane_fronts.clear()
 	cells.resize(size * size)
@@ -100,15 +102,42 @@ func copy_board() -> Level:
 	board.cells = cells.duplicate()
 	board.lane_fronts = lane_fronts.duplicate()
 	board.covers = covers.duplicate()
+	board.keys = keys.duplicate()
 	return board
 
 
-func add_cover(cell: Vector2i) -> bool:
+func add_key(cell: Vector2i, id: String) -> bool:
+	if not COLORS.has(id) or keys.has(cell) or is_locked(id):
+		return false
+	if not Rect2i(0, 0, size, size).has_point(cell) or get_cell(cell.x, cell.y) == "":
+		return false
+	keys[cell] = id
+	return true
+
+
+func is_locked(id: String) -> bool:
+	return not id.is_empty() and keys.find_key(id) != null
+
+
+func valid_locks(columns: Array) -> bool:
+	var locks := {}
+	for column in columns:
+		for item in column:
+			if item.has("lock"):
+				if not item.lock is String or not is_locked(item.lock):
+					return false
+				locks[item.lock] = true
+	return locks.size() == keys.size()
+
+
+func add_cover(cell: Vector2i, layers := 1) -> bool:
+	if layers not in [1, 2]:
+		return false
 	if not Rect2i(0, 0, size, size).has_point(cell) or covers.has(cell):
 		return false
 	if get_cell(cell.x, cell.y) == "":
 		return false
-	covers[cell] = true
+	covers[cell] = layers
 	return true
 
 
@@ -116,13 +145,18 @@ func add_cover(cell: Vector2i) -> bool:
 func hit(cell: Vector2i, color: String) -> Hit:
 	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color:
 		return Hit.MISS
-	if not covers.is_empty() and covers.erase(cell):
+	if covers.has(cell):
+		covers[cell] -= 1
+		if covers[cell] == 0:
+			covers.erase(cell)
 		return Hit.COVER
 	remove(cell)
 	return Hit.BLOCK
 
 
 func remove(cell: Vector2i) -> void:
+	if not keys.is_empty():
+		keys.erase(cell)
 	destroyed += 1
 	cells[cell.y * size + cell.x] = ""
 	if lane_fronts.is_empty():
@@ -250,7 +284,8 @@ func tail_safe_ammo(sim: Level, color: String, ammo: int) -> int:
 	var min_ammo: int = settings.min_ammo
 	var rest := sim.cells.count(color) - ammo
 	for cell in sim.covers:
-		rest += int(sim.get_cell(cell.x, cell.y) == color)
+		if sim.get_cell(cell.x, cell.y) == color:
+			rest += sim.covers[cell]
 	if rest == 0 or rest >= min_ammo:
 		return ammo
 	var test := sim.copy_board()

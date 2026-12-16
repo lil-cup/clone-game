@@ -46,6 +46,12 @@ func open(number: int) -> Level:
 	level.settings = {"min_ammo": Level.MIN_AMMO}
 	level.settings.merge(Campaign.PROFILES[stage.difficulty], true)
 	level.fill_map(data.map)
+	for cell in data.get("durability", {}):
+		if not level.add_cover(cell, data.durability[cell] - 1):
+			return null
+	for cell in data.get("keys", {}):
+		if not level.add_key(cell, data.keys[cell]):
+			return null
 	# На крупных картинах увеличиваем заряды, чтобы не удлинять очередь вдвое.
 	if level.blocks_left() >= 1000:
 		level.settings.caps = [32, 40, 48]
@@ -76,6 +82,9 @@ func open_playable(number: int) -> Level:
 	var layouts: Array = entry.get("layouts", [])
 	if layouts.size() != Campaign.describe(number).variants:
 		return null
+	for layout in layouts:
+		if not level.valid_locks(layout.columns):
+			return null
 	level.campaign_layouts = layouts
 	return level
 
@@ -88,6 +97,17 @@ static func valid(data: Variant) -> bool:
 	var rows: Variant = data.get("map")
 	if not rows is Array or rows.is_empty() or not rows[0] is String:
 		return false
+	for field in ["durability", "keys"]:
+		var entries: Variant = data.get(field, {})
+		if not entries is Dictionary:
+			return false
+		for cell in entries:
+			if not cell is Vector2i:
+				return false
+			if field == "durability" and (not entries[cell] is int or entries[cell] not in [2, 3]):
+				return false
+			if field == "keys" and not entries[cell] is String:
+				return false
 	var occupied := false
 	for row in rows:
 		if not row is String or row.length() != rows[0].length():

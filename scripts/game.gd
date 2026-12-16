@@ -100,6 +100,7 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
+var unlock_sound: AudioStreamPlayer
 var cover_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
@@ -164,6 +165,8 @@ func _ready() -> void:
 			s.rotation.y = PI  # мордой к игроку
 			s.face_player(true, false)
 			s.hideable = item.hide
+			if item.has("lock"):
+				s.lock_with(item.lock)
 			s.column = c
 			columns[c].append(s)
 			if item.has("pair"):
@@ -319,6 +322,8 @@ func send_to_belt(s: Shooter) -> void:
 
 
 func can_go(s: Shooter, group: Array[Shooter]) -> bool:
+	if not s.lock_id.is_empty():
+		return false
 	if s.state == Shooter.State.IN_SLOT:
 		return true
 	if s.state != Shooter.State.IN_COLUMN:
@@ -552,6 +557,18 @@ func fire_projectile(s: Shooter, cell: Vector2i, impact: Level.Hit) -> void:
 	flying_bullets.append(bullet)
 
 
+func collect_key(cell: Vector2i) -> void:
+	var icon: Sprite3D = grid.key_icons[cell]
+	grid.key_icons.erase(cell)
+	var id: String = icon.get_meta("key_id")
+	icon.queue_free()
+	unlock_sound.play()
+	for col in columns:
+		for panda: Shooter in col:
+			if panda.lock_id == id:
+				panda.unlock()
+
+
 func pop_effect(pos: Vector3, color: Color) -> void:
 	if mobile_web and flying_fragments.size() >= MOBILE_FRAGMENT_LIMIT:
 		return
@@ -585,6 +602,8 @@ func update_shot_effects(delta: float) -> void:
 				grid.remove_cover(bullet.cell)
 				cover_hit = true
 			else:
+				if grid.key_icons.has(bullet.cell):
+					collect_key(bullet.cell)
 				grid.remove_block(bullet.cell)
 				pop_effect(bullet.target, bullet.color)
 			release_effect(flying_bullets, bullet_pool, i)
@@ -819,6 +838,9 @@ func make_sounds() -> void:
 			preload("res://sounds/pop_3.wav"), preload("res://sounds/pop_4.wav")]:
 		pops.add_stream(-1, sound)
 	pops.random_pitch = 1.06
+	unlock_sound = make_player(preload("res://sounds/coin.wav"), 2)
+	unlock_sound.volume_db = -12.0
+	unlock_sound.pitch_scale = 1.18
 	cover_sound = make_player(preload("res://sounds/pop_2.wav"), 2)
 	cover_sound.pitch_scale = 0.72
 	cover_sound.volume_db = -13.0
@@ -1305,13 +1327,13 @@ func shuffle_columns() -> void:
 	var free: Array[Shooter] = []
 	for col in columns:
 		for s: Shooter in col:
-			if s.linked.is_empty():
+			if s.can_shuffle():
 				free.append(s)
 	free.shuffle()
 	var k := 0
 	for c in columns.size():
 		for tier in columns[c].size():
-			if columns[c][tier].linked.is_empty():
+			if columns[c][tier].can_shuffle():
 				var s := free[k]
 				k += 1
 				columns[c][tier] = s
@@ -1339,6 +1361,10 @@ func stop_picking() -> void:
 
 func pick_any(s: Shooter) -> void:
 	var group := launch_order(s)
+	for member in group:
+		if not member.lock_id.is_empty():
+			member.wiggle()
+			return
 	if on_belt_count() + group.size() > belt_limit:
 		flash(belt_badge)
 		return

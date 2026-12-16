@@ -9,7 +9,9 @@ extends Node3D
 const BLOCK_SIZE := Vector3(0.9, 0.6, 0.9)
 const BLOCK_RADIUS := 0.14
 
-var cover_cells: Dictionary[Vector2i, int] = {}
+const ObstacleIcon = preload("res://scripts/obstacle_icon.gd")
+var key_icons: Dictionary[Vector2i, Sprite3D] = {}
+var cover_cells: Dictionary[Vector2i, Array] = {}
 var cover_mesh: MultiMesh
 var level: Level
 var blocks := {}  # клетка -> [MultiMesh, номер блока в нём]
@@ -53,9 +55,17 @@ func build_level(new_level: Level, field: float) -> void:
 		instance.material_override = block_material(Level.COLORS[color])
 		add_child(instance)
 	build_covers()
+	key_icons.clear()
+	for cell in level.keys:
+		var protected := level.covers.has(cell)
+		var icon := ObstacleIcon.make(level.keys[cell], false, 0.76 if protected else 1.05)
+		icon.position = cell_center(cell) + Vector3(0, 0.4, -0.10 if protected else 0.0)
+		icon.set_meta("key_id", level.keys[cell])
+		key_icons[cell] = icon
+		add_child(icon)
 
 
-# Один общий слой с белыми отметками защиты. На обычных картах ничего не создаём.
+# Один общий слой с контрастными отметками защиты. На обычных картах ничего не создаём.
 func build_covers() -> void:
 	cover_cells.clear()
 	cover_mesh = null
@@ -63,23 +73,38 @@ func build_covers() -> void:
 		return
 	cover_mesh = MultiMesh.new()
 	cover_mesh.transform_format = MultiMesh.TRANSFORM_3D
-	cover_mesh.mesh = RoundedBox.make(Vector3(0.58, 0.1, 0.18), 0.045, 1)
-	cover_mesh.instance_count = level.covers.size()
+	cover_mesh.use_colors = true
+	cover_mesh.mesh = RoundedBox.make(Vector3(0.30, 0.1, 0.15), 0.045, 1)
+	var total := 0
+	for layers in level.covers.values():
+		total += layers
+	cover_mesh.instance_count = total
+	var index := 0
 	for cell in level.covers:
-		var index := cover_cells.size()
-		cover_cells[cell] = index
-		cover_mesh.set_instance_transform(index, Transform3D(Basis(), cell_center(cell) + Vector3.UP * 0.34))
+		cover_cells[cell] = []
+		var tint: Color = Level.COLORS[level.get_cell(cell.x, cell.y)]
+		var mark: Color = Level.COLORS.N if tint.get_luminance() > 0.5 else Level.COLORS.W
+		for i in level.covers[cell]:
+			cover_cells[cell].append(index)
+			var x := 0.0 if level.covers[cell] == 1 else 0.36 * i - 0.18
+			var pos := cell_center(cell) + Vector3(x, 0.34, 0.30)
+			cover_mesh.set_instance_color(index, mark)
+			cover_mesh.set_instance_transform(index, Transform3D(Basis(), pos))
+			index += 1
 	var layer := MultiMeshInstance3D.new()
 	layer.multimesh = cover_mesh
-	layer.set_meta("base_color", Level.COLORS.W)
-	layer.material_override = block_material(Level.COLORS.W)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	layer.material_override = material
 	add_child(layer)
 
 
 func remove_cover(cell: Vector2i) -> void:
 	if cover_cells.has(cell):
-		cover_mesh.set_instance_transform(cover_cells[cell], Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
-		cover_cells.erase(cell)
+		cover_mesh.set_instance_transform(cover_cells[cell].pop_back(), Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
+		if cover_cells[cell].is_empty():
+			cover_cells.erase(cell)
 
 
 # Свет сверху слева. Границы цветовых пятен подчёркиваем один раз при сборке поля.
@@ -104,7 +129,7 @@ func same_color(cell: Vector2i, key: String) -> bool:
 func toggle_shading() -> void:
 	level.shaded_blocks = not level.shaded_blocks
 	for batch in get_children():
-		if not batch.is_queued_for_deletion():
+		if batch.has_meta("base_color") and not batch.is_queued_for_deletion():
 			batch.material_override = block_material(batch.get_meta("base_color"))
 
 

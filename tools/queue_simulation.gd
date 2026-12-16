@@ -23,7 +23,7 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 	var stalled := {}
 	var targets := level.blocks_left()
 	while level.destroyed < targets:
-		var choices := moves(columns, slots, stalled)
+		var choices := moves(columns, slots, stalled, level)
 		if choices.is_empty():
 			reason = "stalled"
 			return false
@@ -63,12 +63,14 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 	return true
 
 
-func moves(columns: Array, slots: Array, stalled: Dictionary) -> Array[Dictionary]:
+func moves(columns: Array, slots: Array, stalled: Dictionary, board: Level = null) -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
 	for c in columns.size():
 		if columns[c].is_empty():
 			continue
 		var s: Dictionary = columns[c][0]
+		if board and board.is_locked(s.get("lock", "")):
+			continue
 		var pair: int = s.get("pair", -1)
 		if pair < 0:
 			options.append({"group": [s], "columns": [c], "slot": -1})
@@ -79,7 +81,7 @@ func moves(columns: Array, slots: Array, stalled: Dictionary) -> Array[Dictionar
 			var first := 1 if other == c else 0
 			for tier in range(first, columns[other].size()):
 				var member: Dictionary = columns[other][tier]
-				if member.get("pair", -1) != pair:
+				if member.get("pair", -1) != pair or (board and board.is_locked(member.get("lock", ""))):
 					break
 				group.append(member)
 				lanes.append(other)

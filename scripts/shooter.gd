@@ -15,6 +15,9 @@ var slot := -1
 var link_order := 0
 var linked: Array[Shooter] = []  # остальные пушки связки
 var hideable := false  # уровень разрешает ему прятать цвет, пока он не впереди
+const ObstacleIcon = preload("res://scripts/obstacle_icon.gd")
+var lock_id := ""
+var lock_icon: Sprite3D
 var hidden := false  # цвет и заряды скрыты, пока стрелок не выйдет вперёд в колонке
 var body: MeshInstance3D
 var label: Label3D
@@ -78,7 +81,25 @@ func setup(new_color: String, new_ammo: int) -> void:
 	paint()
 
 
-# Кончик ствола в мировых координатах (учитывает поворот и масштаб стрелка).
+func lock_with(id: String) -> void:
+	lock_id = id
+	lock_icon = ObstacleIcon.make(id, true, 0.96)
+	lock_icon.position = label.position
+	visual.add_child(lock_icon)
+	label.hide()
+
+
+func unlock() -> void:
+	lock_id = ""
+	lock_icon.queue_free()
+	label.show()
+	hop()
+
+
+func can_shuffle() -> bool:
+	return linked.is_empty() and lock_id.is_empty()
+
+
 func muzzle_position() -> Vector3:
 	return to_global(MUZZLE)
 
