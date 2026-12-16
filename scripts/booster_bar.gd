@@ -13,11 +13,10 @@ const BADGE := Color("543894")
 const BADGE_EMPTY := Color("35cb60")
 const SIZE := Vector2(104, 104)
 
-# id — какой бустер, level — с какого уровня (с единицы); до него ячейка под замком.
 const KINDS := [
-	{"id": "slot", "level": 3},
-	{"id": "pick", "level": 9},
-	{"id": "shuffle", "level": 15},
+	{"id": "slot", "lesson": "extra_slot"},
+	{"id": "pick", "lesson": "pick"},
+	{"id": "shuffle", "lesson": "shuffle"},
 ]
 
 var game: Game
@@ -32,9 +31,6 @@ static func make(for_game: Game) -> BoosterBar:
 	bar.build()
 	return bar
 
-
-static func unlocked(kind: Dictionary, level_index: int) -> bool:
-	return kind.id != "" and level_index + 1 >= kind.level
 
 
 static func caption(id: String) -> String:
@@ -73,11 +69,13 @@ func build() -> void:
 	offset_bottom = -16
 	offset_top = offset_bottom - SIZE.y
 
+	var lessons := preload("res://scripts/campaign.gd").LESSONS
 	for kind in KINDS:
-		if unlocked(kind, game.level_index):
+		var unlock_level: int = lessons.find_key(kind.lesson)
+		if game.level_index + 1 >= unlock_level:
 			add_child(make_booster(kind.id))
 		else:
-			add_child(make_locked(kind.level))
+			add_child(make_locked(unlock_level))
 	if game.speed_boost_available:
 		speed_button = make_speed_booster()
 		add_child(speed_button)

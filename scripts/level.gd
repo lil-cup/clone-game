@@ -1,7 +1,6 @@
 class_name Level
 extends RefCounted
 
-# Палитра блоков и пушек совпадает с PALETTE в tools/make_levels.py.
 const COLORS := {
 	"W": Color("ffffff"),
 	"N": Color("404349"),
@@ -19,150 +18,69 @@ const COLORS := {
 	"H": Color("058a00"),
 }
 
-# После четырёх обучающих уровней в каждом цикле из девяти уровней идут
-# пять обычных, три сложных и одно очень сложное.
-const CYCLE := 9
-const HARD_AT := 5
-const VERY_HARD_AT := 8
-const DIFFICULTY_NAMES := ["Обычный", "Сложный", "Очень сложный"]
-const HARD_LINKS := [0, 2, 4]       # сколько пар добавить к обычному набору (см. twist())
-const MAX_HIDDEN := [0.20, 0.30, 0.40]  # большая часть очереди видна для планирования
-
+const MEDIUM_BADGE := 3
+const DIFFICULTY_NAMES := ["Обычный", "Сложный", "Очень сложный", "Средний"]
 const COLUMNS := 4
-const MOSAIC_FROM := 39
-const TIMED_INTERVAL := 10
-const FULL_SECRET_LEVELS := [48, 68]
-const EXTRA_SECRET_LEVELS := [43, 54, 63, 74]
-const TIME_LIMIT := 120
-
-# С какого уровня (с нуля) появляются связанные стрелки: пара уезжает на ленту только вместе.
-const LINKS_FROM := 3
-
-# Особенности уровня, чтобы уровни отличались не только картинкой:
-# hidden — какая доля стрелков позади первого в колонке скрывает цвет (0 — никто, 1 — все),
-# links  — сколько связанных пар.
-# Первые уровни знакомят с особенностями по одной, дальше наборы идут по кругу,
-# а пар с каждым десятком уровней становится больше.
-const INTRO_TWISTS := [
-	{"hidden": 0.0, "links": 0},  # 1 — обучение
-	{"hidden": 1.0, "links": 0},  # 2 — новинка: скрытые
-	{"hidden": 0.5, "links": 0},  # 3 — первый бустер
-	{"hidden": 0.0, "links": 2},  # 4 — новинка: связанные
-]
-const TWISTS := [
-	{"hidden": 0.5, "links": 2},
-	{"hidden": 1.0, "links": 0},
-	{"hidden": 0.0, "links": 4},
-	{"hidden": 1.0, "links": 3},
-	{"hidden": 0.3, "links": 1},
-	{"hidden": 0.7, "links": 5},
-]
-
-# Мест для стрелков, вернувшихся с патронами. Одинаково на всех уровнях.
 const SLOTS := 5
-
-# Меньше стольких патронов у стрелка не бывает. Калибровка отбрасывает раскладки, где это не так,
-# а в картах каждого цвета хотя бы столько блоков (tools/make_levels.py).
 const MIN_AMMO := 10
-
-# Настройки по сложности уровня: обычный, сложный, очень сложный (см. CYCLE).
-# Размер поля задаётся в tools/make_levels.py.
-# caps    — сколько патронов может быть у стрелка (больше = чаще возвращается в слот, сложнее)
-# spread  — насколько «неоптимальные» цвета допускаются: 1.0 = всегда лучший цвет, 0.3 = почти любой
-# shuffle — 0: колонки идут строго в порядке решения, 1: стрелки раскиданы по колонкам случайно
-#           (порядок внутри колонки всё равно правильный, поэтому решение всегда есть)
-# min_ammo — меньше скольких патронов стрелков не делаем (см. MIN_AMMO)
-# target  — какую долю игр должен выигрывать бот, жмущий наугад (подбирается tools/calibrate_levels.gd)
-const DIFFICULTIES := [
-	{"caps": [20, 30, 40], "spread": 0.4, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.50},
-	{"caps": [25, 40, 50], "spread": 0.25, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.35},
-	{"caps": [40, 60, 80], "spread": 0.1, "shuffle": 1.0, "min_ammo": MIN_AMMO, "target": 0.22},
-]
+const Campaign = preload("res://scripts/campaign.gd")
 
 var index := 0
 var size := 0
 var lane_fronts: Array[Vector2i] = []
 var cells: Array[String] = []  # "" = пусто, иначе буква цвета
+var shaded_blocks := true
 var background_lighting: Array = []
 var name := ""
 var difficulty := 0
 var color_order := COLORS.keys()
 var settings: Dictionary
 var column_count := COLUMNS
+var campaign_layouts: Array = []
 
 
 static func count() -> int:
-	return Levels.LIST.size()
-
-
-# Сид раскладки стрелков, подобранный калибровкой под нужную сложность.
-static func seed_for(index: int) -> int:
-	if index < LevelSeeds.VARIANTS.size() and not LevelSeeds.VARIANTS[index].is_empty():
-		return LevelSeeds.VARIANTS[index][0]
-	return 1000 + index
+	return Campaign.ACTIVE_COUNT
 
 
 func attempt_columns() -> Array[Array]:
-	var prepared: Array = preload("res://scripts/level_layouts.gd").DATA.get(index, [])
-	var seeds: Array = LevelSeeds.VARIANTS[index] if index < LevelSeeds.VARIANTS.size() else []
-	var count := COLUMNS if index < 3 else seeds.size()
-	var variant := Progress.take_layout_variant(index, count) if count > 1 else 0
-	var choice := 0 if index < 3 else variant
-	var columns: Array[Array] = []
-	if choice < prepared.size():
-		columns.assign(prepared[choice].duplicate(true))
-	else:
-		# Новые уровни остаются играбельными до следующего запуска --bake.
-		var rng := RandomNumberGenerator.new()
-		rng.seed = seeds[choice] if choice < seeds.size() else seed_for(index)
-		columns = make_columns(rng)
-	if index < 3:
-		for i in variant:
-			columns.push_back(columns.pop_front())
-	return columns
+	assert(not campaign_layouts.is_empty(), "Сначала подготовь раскладки кампании")
+	var rotate := campaign_layouts.size() == 1
+	var turn := Progress.take_layout_variant(index, column_count if rotate else campaign_layouts.size())
+	var queue: Array[Array] = []
+	queue.assign(campaign_layouts[0 if rotate else turn].columns.duplicate(true))
+	if rotate:
+		for shift in turn:
+			queue.push_back(queue.pop_front())
+	return queue
 
 
-# 0 — обычный, 1 — сложный, 2 — очень сложный.
+static func display_difficulty(index: int) -> int:
+	var tier: String = Campaign.describe(index + 1).difficulty
+	return MEDIUM_BADGE if tier == "M" else Campaign.TIERS[tier]
+
+
 static func difficulty_of(index: int) -> int:
-	if index >= MOSAIC_FROM:
-		var step := posmod(index - (MOSAIC_FROM + 1), TIMED_INTERVAL)
-		return [0, 0, 1, 0, 0, 1, 0, 2, 0, 2][step]
-	if index < INTRO_TWISTS.size():
-		return 0
-	var stage := (index - INTRO_TWISTS.size()) % CYCLE
-	return int(stage >= HARD_AT) + int(stage >= VERY_HARD_AT)
-
-
-static func load_map(index: int) -> Level:
-	var level := Level.new()
-	var data: Dictionary = Levels.LIST[index]
-	var map: Array = data.map
-	level.name = data.name
-	level.background_lighting = data.get("lighting", [])
-	level.color_order = data.get("color_order", level.color_order)
-	level.index = index
-	level.difficulty = difficulty_of(index)
-	level.settings = DIFFICULTIES[level.difficulty]
-	if index >= MOSAIC_FROM:
-		level.settings = level.settings.duplicate()
-		level.settings.caps = [13, 17, 22] if time_limit_for(index) == 0 else [16, 20, 25]
-		level.settings.min_ammo = 7
-		if posmod(index - (MOSAIC_FROM + 1), 10) in [0, 2, 5, 7]:
-			level.column_count = 3
-		if index == 77:
-			# Широкая очередь усложняет выбор на «Оригами» с её компактным силуэтом.
-			level.column_count = COLUMNS
-			level.settings.caps = [10, 14, 18]
-	level.size = map.size()
-	for row in level.size:
-		var line: String = map[row]
-		for col in level.size:
-			level.cells.append("" if line[col] == "." else line[col])
-	return level
+	return Campaign.TIERS[Campaign.describe(index + 1).difficulty]
 
 
 static func time_limit_for(index: int) -> int:
-	return TIME_LIMIT if (index + 1) % TIMED_INTERVAL == 0 else 0
+	return Campaign.SECONDS.get(index + 1, 0)
+
+
+func fill_map(rows: Array) -> void:
+	var width: int = rows[0].length()
+	size = maxi(width, rows.size())
+	var left := floori((size - width) * 0.5)
+	var top := floori((size - rows.size()) * 0.5)
+	lane_fronts.clear()
+	cells.resize(size * size)
+	cells.fill("")
+	for y in rows.size():
+		var line: String = rows[y]
+		for x in width:
+			if line[x] != ".":
+				cells[(y + top) * size + left + x] = line[x]
 
 
 func get_cell(col: int, row: int) -> String:
@@ -359,125 +277,3 @@ func merge_small(list: Array[Dictionary]) -> Array[Dictionary]:
 # Сколько стрелков ждут в слотах между шагами from и to.
 static func busy(waiting: Array[Vector2i], from: int, to: int) -> int:
 	return waiting.filter(func(w): return w.x < to and w.y > from).size()
-
-
-# Раскладывает стрелков по колонкам, сохраняя порядок генерации внутри каждой.
-# Готовые варианты отбираются по прохождению с пятью запасными слотами.
-func make_columns(rng: RandomNumberGenerator) -> Array[Array]:
-	var list := generate_shooters(rng)
-	if index >= MOSAIC_FROM:
-		return mosaic_columns(list, rng)
-	# На «Вишне» сдвигаем пушки относительно порядка генерации:
-	# сначала нужно расчистить доступ к нужным цветам.
-	if index == 33:
-		for i in list.size():
-			var other := rng.randi_range(i, mini(i + 6, list.size() - 1))
-			var shooter := list[i]
-			list[i] = list[other]
-			list[other] = shooter
-	var twist := twist()
-	add_links(list, rng, twist.links)
-	var columns: Array[Array] = []
-	for c in COLUMNS:
-		columns.append([])
-	var prev := -1  # колонка предыдущего стрелка
-	for i in list.size():
-		var c := i % COLUMNS
-		if rng.randf() < settings.shuffle:
-			# Случайная колонка, но не даём одной колонке сильно вырасти.
-			var shortest: int = columns.map(func(col): return col.size()).min()
-			var options := range(COLUMNS).filter(func(k): return columns[k].size() <= shortest + 1)
-			c = options[rng.randi() % options.size()]
-		# Второй из связанной пары — в соседнюю колонку: в той же он стоял бы за первым и пара
-		# не ушла бы, а через колонку трубка тянулась бы поверх чужих стрелков.
-		if linked_to_previous(list, i):
-			var near := [prev - 1, prev + 1].filter(func(k): return k >= 0 and k < COLUMNS)
-			c = near[rng.randi() % near.size()]
-		columns[c].append(list[i])
-		prev = c
-	# Кто из стрелков прячет цвет — отдельным генератором, чтобы не сдвигать раскладку.
-	var hide_rng := RandomNumberGenerator.new()
-	hide_rng.seed = rng.seed + 7919
-	for item in list:
-		item.hide = hide_rng.randf() < twist.hidden
-	return columns
-
-
-
-func mosaic_columns(list: Array[Dictionary], rng: RandomNumberGenerator) -> Array[Array]:
-	var columns: Array[Array] = []
-	for c in column_count:
-		columns.append([])
-	var i := 0
-	var group_id := 0
-	var style := posmod(index - (MOSAIC_FROM + 1), 10)
-	var triple_at := rng.randi_range(3, 5) if style in [3, 4, 7, 9] else -1
-	var pair_at := 2 if style in [1, 4, 5, 6, 8, 9] else -1
-	var hidden: float = [0.0, 0.18, 0.26, 0.12, 0.26, 0.0, 0.32, 0.0, 0.18, 0.25][style]
-	var full_secret := index + 1 in FULL_SECRET_LEVELS
-	if full_secret:
-		# У связки цвет виден по трубке, поэтому в закрытой очереди оставляем одиночных пушек.
-		triple_at = -1
-		pair_at = -1
-	elif index + 1 in EXTRA_SECRET_LEVELS:
-		hidden = 0.72
-	while i < list.size():
-		var length := 1
-		var vertical := false
-		if i == triple_at and i + 2 < list.size():
-			length = 3
-		elif (i == pair_at or (pair_at >= 0 and i > 7 and i % 5 == 2)) and i + 1 < list.size():
-			length = 2
-			vertical = style in [4, 8] and i == pair_at
-		var shortest: int = columns.map(func(col): return col.size()).min()
-		var start := rng.randi_range(0, column_count - length) if length > 1 and not vertical else -1
-		if start < 0:
-			var allowed := range(column_count).filter(func(c): return columns[c].size() <= shortest + 1)
-			start = allowed[rng.randi_range(0, allowed.size() - 1)]
-		for offset in length:
-			var item := list[i + offset]
-			var column := start if vertical else start + offset
-			var tier := columns[column].size()
-			var early := tier in [1, 2] and i < list.size() / 2.0
-			item.hide = length == 1 and rng.randf() < hidden and early
-			if full_secret:
-				item.hide = tier > 0
-			if length > 1:
-				item.pair = group_id
-				item.group_size = length
-				item.link_order = offset
-			columns[column].append(item)
-		i += length
-		group_id += 1
-	return columns
-
-
-# Связывает несколько пар соседних по решению стрелков. Соседние — значит, когда приходит
-# очередь первого, второй тоже уже стоит впереди своей колонки, и пара может уехать вместе.
-func add_links(list: Array[Dictionary], rng: RandomNumberGenerator, want: int) -> void:
-	var pairs := 0
-	var i := 1  # самого первого стрелка не связываем — пусть начало будет простым
-	while i < list.size() - 1 and pairs < want:
-		if rng.randf() < 0.35:
-			list[i].pair = pairs
-			list[i + 1].pair = pairs
-			pairs += 1
-			i += 2
-		else:
-			i += 1
-
-
-func twist() -> Dictionary:
-	if index < INTRO_TWISTS.size():
-		return INTRO_TWISTS[index]
-	var k := index - INTRO_TWISTS.size()
-	var t: Dictionary = TWISTS[k % TWISTS.size()].duplicate()
-	if t.links > 0:
-		t.links += k / 10
-	t.links += HARD_LINKS[difficulty]
-	t.hidden = minf(t.hidden, MAX_HIDDEN[difficulty])
-	return t
-
-
-static func linked_to_previous(list: Array, i: int) -> bool:
-	return i > 0 and list[i].has("pair") and list[i - 1].get("pair", -1) == list[i].pair

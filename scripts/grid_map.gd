@@ -39,19 +39,52 @@ func build_level(new_level: Level, field: float) -> void:
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		multimesh.mesh = mesh
+		multimesh.use_colors = true
 		multimesh.instance_count = cells.size()
 		for i in cells.size():
 			multimesh.set_instance_transform(i, Transform3D(Basis(), cell_center(cells[i])))
+			multimesh.set_instance_color(i, block_tint(cells[i], color))
 			blocks[cells[i]] = [multimesh, i]
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = multimesh
+		instance.set_meta("base_color", Level.COLORS[color])
 		instance.material_override = block_material(Level.COLORS[color])
 		add_child(instance)
 
 
+# Свет сверху слева. Границы цветовых пятен подчёркиваем один раз при сборке поля.
+func block_tint(cell: Vector2i, key: String) -> Color:
+	# На широких участках мягко меняем тон от освещённого угла к противоположному.
+	var diagonal := cell.x + cell.y - (level.size - 1)
+	var light := -signi(diagonal) if absi(diagonal) > level.size * 0.32 else 0
+	for direction in [Vector2i.UP, Vector2i.LEFT]:
+		light += int(same_color(cell - direction, key)) - int(same_color(cell + direction, key))
+	light = clampi(light, -2, 2)
+	var base: Color = Level.COLORS[key]
+	if light > 0:
+		return base.lightened(0.085 * light)
+	return base.darkened(-0.055 * light)
+
+
+func same_color(cell: Vector2i, key: String) -> bool:
+	return Rect2i(0, 0, level.size, level.size).has_point(cell) and level.get_cell(cell.x, cell.y) == key
+
+
+# Сравнение без пересборки поля, даже когда блоки уже в процессе удаления.
+func toggle_shading() -> void:
+	level.shaded_blocks = not level.shaded_blocks
+	for batch in get_children():
+		if not batch.is_queued_for_deletion():
+			batch.material_override = block_material(batch.get_meta("base_color"))
+
+
 func block_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	if level.shaded_blocks:
+		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
+	else:
+		mat.albedo_color = color
 	# Лёгкий глянец: блики на скруглённых краях (без clearcoat — на телефонах он дорогой).
 	mat.roughness = 0.25
 	mat.metallic_specular = 0.4

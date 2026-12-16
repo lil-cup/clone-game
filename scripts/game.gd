@@ -19,21 +19,24 @@ const SLOT_STEP := 4.75
 const BIG := 2.16            # пушки в колонках и слотах крупнее, чем на ленте
 const BELT_SCALE := 1.58      # размер пушки на ленте
 const CAMERA_TILT := 72.0    # угол камеры к полу в градусах: 90 — строго сверху, меньше — видны бока блоков
+const TIMER_WARNING := 15
+const TIMER_PULSE_PERIOD := 0.8
 const TIMER_OUTLINE := Color("2a2942")
 const SLOT_COLOR := Color("32344e")
 const HUD_TEXT := Color.WHITE
-const HIDDEN_FROM := 1       # уровень (с нуля), где впервые появляются скрытые стрелки
+
 const MOBILE_FRAGMENT_LIMIT := 4
 const WEB_3D_WIDTH := 800.0  # сколько точек по ширине рисуется 3D в браузере (см. fit_3d_resolution)
 
 static var level_index := 0
 static var prepared_level: Level
+static var campaign_maps := preload("res://scripts/campaign_maps.gd").new()
 
 
 # При просмотре меню не выбираем вариант очереди и не меняем сохранение.
 static func prepare_level(index: int) -> void:
 	if prepared_level == null or prepared_level.index != index:
-		prepared_level = Level.load_map(index)
+		prepared_level = campaign_maps.open_playable(index + 1)
 		prepared_level.cache_lane_fronts()
 
 
@@ -182,24 +185,9 @@ func _ready() -> void:
 
 func begin_lessons() -> void:
 	var enabled := Progress.read("guide_skip") == 0
-	var first_timer := time_label != null and not Progress.read("guide_timer")
-	var first_hard := level.difficulty > 0 and not Progress.read("guide_hard")
-	if enabled and (level_index < 5 or first_timer or first_hard or Tutorial.lost_level == level_index):
+	if enabled and Tutorial.has_lesson(level_index):
 		tutorial = Tutorial.make(self)
-	if enabled and level_index == HIDDEN_FROM and not Progress.read("guide_hidden"):
-		show_novelty("guide_hidden", "Цвет откроется, когда панда\nвыйдет в первый ряд.", NoveltyScreen.HIDDEN)
-	elif enabled and level_index == Level.LINKS_FROM and not Progress.read("guide_links"):
-		show_novelty("guide_links", "Связанные панды едут вместе.\nОсвободи им путь и места на ленте!", NoveltyScreen.LINKED)
-	else:
-		offer_gift()
-
-
-func show_novelty(key: String, text: String, kind: int) -> void:
-	get_tree().paused = true
-	hud.add_child(NoveltyScreen.make(text, kind, func():
-		Progress.write(key, 1)
-		get_tree().paused = false
-		offer_gift()))
+	offer_gift()
 
 
 func offer_gift() -> void:
@@ -257,6 +245,9 @@ func fit_3d_resolution() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if finished:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T and not event.is_command_or_control_pressed():
+		grid.toggle_shading()
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var point := screen_to_world(event.position)
@@ -981,18 +972,27 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	header.add_theme_constant_override("separation", 0)
 	hud.add_child(header)
 	var title := UI.label("Уровень %d" % (level_index + 1), 40)
-	title.add_theme_color_override("font_color", HUD_TEXT)
+	title.add_theme_color_override("font_color", UI.level_color(level_index).lightened(0.42))
+	title.add_theme_color_override("font_outline_color", Color("171b3b"))
+	title.add_theme_constant_override("outline_size", 7)
 	header.add_child(title)
-	var info := UI.label(level.name if level.difficulty == 0
-			else "%s · %s" % [level.name, Level.DIFFICULTY_NAMES[level.difficulty].to_lower()], 24)
+	var badge_tier := Level.display_difficulty(level_index)
+	var info := UI.label(level.name if badge_tier == 0
+			else "%s · %s" % [level.name, Level.DIFFICULTY_NAMES[badge_tier].to_lower()], 24)
 	info.add_theme_color_override("font_color", HUD_TEXT)
 	info.modulate = Color(1, 1, 1, 0.7)
 	header.add_child(info)
 	if time_left > 0.0:
 		time_label = UI.label("", 30)
+		# Резервируем ширину для всех цифр, чтобы секундомер не смещался.
+		time_label.custom_minimum_size.x = 76
+		time_label.resized.connect(func(): time_label.pivot_offset = time_label.size * 0.5)
 		time_label.add_theme_color_override("font_outline_color", TIMER_OUTLINE)
 		time_label.add_theme_constant_override("outline_size", 8)
 		var timer_row := HBoxContainer.new()
+		timer_row.add_theme_constant_override("separation", 13)
+		timer_row.custom_minimum_size.y = 48
+		time_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		timer_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		var timer_icon := Control.new()
 		timer_icon.custom_minimum_size = Vector2(32, 32)
@@ -1127,11 +1127,16 @@ func show_panel(title: String, text: String) -> void:
 
 func update_time_label() -> void:
 	var seconds := ceili(time_left)
+	var urgent := seconds <= TIMER_WARNING
+	# Фаза непрерывна при смене цифр и замирает на паузе.
+	if urgent:
+		var phase := (TIMER_WARNING - time_left) / TIMER_PULSE_PERIOD
+		time_label.scale = Vector2.ONE * (1.0 + 0.065 * (1.0 - cos(TAU * phase)))
 	if seconds == last_seconds:
 		return
 	last_seconds = seconds
-	time_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
-	time_label.modulate = Color("ff665d") if seconds <= 15 else Color.WHITE
+	time_label.text = UI.timer_text(seconds)
+	time_label.modulate = Color("ff665d") if urgent else Color.WHITE
 
 
 func show_result(won: bool, reason := "Не получилось") -> void:
@@ -1150,24 +1155,33 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 		return
 	if Tutorial.replaying:
 		win_sound.play()
+		if level_index + 1 < Tutorial.BASIC_LEVELS:
+			show_panel("Отлично!", "Урок %d пройден" % (level_index + 1))
+			add_button("Дальше", next_lesson, UI.GREEN)
+			add_button("В меню", go_to_menu, UI.PURPLE)
+			return
 		show_panel("Отлично!", "Тренировка пройдена")
 		add_button("В меню", go_to_menu, UI.GREEN)
 		return
-	Progress.complete(level_index)
+	var awarded := Progress.complete(level_index)
 	win_sound.play()
 	UI.vibrate(120)
 	var all_done := level_index + 1 >= Level.count()
 	var title := "Все уровни" if all_done else "Уровень %d" % (level_index + 1)
 	var subtitle := "пройдены!" if all_done else "пройден!"
-	result_panel.get_parent().add_child(ResultScreen.win(title, subtitle, Progress.LEVEL_REWARD, claim_reward))
+	if not awarded:
+		show_panel(title, "Награда уже получена")
+		add_button("В меню", claim_reward, UI.GREEN)
+		return
+	var gems: int = preload("res://scripts/campaign.gd").describe(level_index + 1).crystals
+	result_panel.get_parent().add_child(ResultScreen.win(title, subtitle, Progress.LEVEL_REWARD, gems, claim_reward))
 
 
-# Монеты зачисляются, а «капают» в счётчик уже на главном экране.
+# Награда уже записана. Повторный тап не должен менять сцену дважды.
 func claim_reward() -> void:
 	if reward_claimed:
 		return
 	reward_claimed = true
-	Progress.add_coins(Progress.LEVEL_REWARD)
 	go_to_menu()
 
 
@@ -1220,6 +1234,11 @@ func retry() -> void:
 		restart()
 	else:
 		go_to_menu()
+
+
+func next_lesson() -> void:
+	level_index += 1
+	restart()
 
 
 func restart() -> void:

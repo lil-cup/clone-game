@@ -42,8 +42,10 @@ async function testClient() {
 	window.gameUpdates.setMenu(true);
 	await tick();
 	assert.equal(registrations,1);
-	latest=next;
 	await events.timer();
+	assert.equal(registrations,1);
+	latest=next;
+	await events.online();
 	assert.equal(registrations,2);
 	assert.equal(reloads,0);
 	window.gameUpdates.setMenu(false);
@@ -66,6 +68,10 @@ async function testClient() {
 	assert.equal(reloads,2);
 	boot(next);
 	window.gameUpdates.setMenu(true);
+	await tick();
+	assert.equal(reloads,3);
+	events.controllerchange();
+	events.visibilitychange();
 	await tick();
 	assert.equal(reloads,3);
 }

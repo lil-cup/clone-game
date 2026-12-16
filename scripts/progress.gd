@@ -25,19 +25,35 @@ static var test_config: ConfigFile
 
 # Сколько уровней пройдено. Он же — номер (с нуля) единственного открытого уровня.
 static func completed() -> int:
-	return read("completed")
+	return read("campaign_completed")
 
 
-static func complete(index: int) -> void:
-	if index != completed():
-		return
-	write("completed", index + 1)
+# Прогресс и обе валюты сохраняем вместе, даже если окно победы сразу закроют.
+# Отметка каждой награды остаётся после сброса и допускает любой порядок в тесте.
+static func complete(index: int) -> bool:
+	var campaign := preload("res://scripts/campaign.gd")
+	var cfg := load_config()
+	if index < 0 or index >= campaign.ACTIVE_COUNT or index != cfg.get_value("progress", "campaign_completed", 0):
+		return false
+	var number := index + 1
+	var key := "campaign_reward_%d" % number
+	var first := not cfg.has_section_key("progress", key)
+	cfg.set_value("progress", "campaign_completed", number)
+	if first:
+		cfg.set_value("progress", key, 1)
+		for balance in ["coins", "coins_to_show"]:
+			cfg.set_value("progress", balance, cfg.get_value("progress", balance, 0) + LEVEL_REWARD)
+		var gems: int = campaign.describe(number).crystals
+		if gems > 0:
+			cfg.set_value("progress", "crystals", cfg.get_value("progress", "crystals", 0) + gems)
+	save_config(cfg)
+	return first
 
 
 # Номер следующей раскладки сохраняется и при перезагрузке страницы.
 static func take_layout_variant(index: int, count: int) -> int:
 	var cfg := load_config()
-	var key := "layout_variant_%d" % index
+	var key := "campaign_layout_%d" % index
 	var variant := posmod(int(cfg.get_value("progress", key, 0)), count)
 	cfg.set_value("progress", key, (variant + 1) % count)
 	save_config(cfg)
@@ -74,12 +90,6 @@ static func unlock_speed_boost() -> void:
 
 static func coins() -> int:
 	return read("coins")
-
-
-# Монеты зачисляются сразу, а главный экран потом показывает, как они «капают» в счётчик.
-static func add_coins(amount: int) -> void:
-	write("coins", coins() + amount)
-	write("coins_to_show", read("coins_to_show") + amount)
 
 
 # Сколько недавно полученных монет ещё не показано на главном экране (и забывает о них).
@@ -196,7 +206,7 @@ static func start_test(level: int) -> void:
 		test_config = ConfigFile.new()
 		test_config.set_value("progress", "menu_wallpaper", wallpaper)
 		test_config.set_value("progress", "belt_speed_mode", speed_mode)
-	test_config.set_value("progress", "completed", level - 1)
+	test_config.set_value("progress", "campaign_completed", level - 1)
 	test_config.set_value("progress", "lives_lost", 0)
 	test_config.set_value("progress", "lives_since", 0)
 
@@ -207,18 +217,22 @@ static func stop_test() -> void:
 
 static func reset() -> void:
 	var cfg := load_config()
-	cfg.set_value("progress", "completed", 0)
+	cfg.set_value("progress", "campaign_completed", 0)
 	for key in cfg.get_section_keys("progress"):
-		if key.begins_with("guide_"):
+		if key.begins_with("campaign_guide_"):
 			cfg.erase_section_key("progress", key)
 	save_config(cfg)
 
 
 static func read(key: String) -> int:
+	if key.begins_with("guide_"):
+		key = "campaign_" + key
 	return load_config().get_value("progress", key, 0)
 
 
 static func write(key: String, value: int) -> void:
+	if key.begins_with("guide_"):
+		key = "campaign_" + key
 	var cfg := load_config()
 	cfg.set_value("progress", key, value)
 	save_config(cfg)
@@ -273,10 +287,10 @@ static func newest_config(disk: ConfigFile, browser: ConfigFile) -> ConfigFile:
 		return disk
 	if disk_revision == 0 and browser_revision == 0:
 		# Старые копии без номера записи: восстанавливаем уровни, сохраняя остальные данные браузера.
-		var browser_completed := int(browser.get_value("progress", "completed", 0))
-		var disk_completed := int(disk.get_value("progress", "completed", 0))
+		var browser_completed := int(browser.get_value("progress", "campaign_completed", 0))
+		var disk_completed := int(disk.get_value("progress", "campaign_completed", 0))
 		if disk_completed > browser_completed:
-			browser.set_value("progress", "completed", disk_completed)
+			browser.set_value("progress", "campaign_completed", disk_completed)
 			browser.set_value("save", REVISION_KEY, 1)
 	return browser
 

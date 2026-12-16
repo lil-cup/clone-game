@@ -1,0 +1,101 @@
+extends RefCounted
+
+const Campaign = preload("res://scripts/campaign.gd")
+const PACK_SIZE := 40
+
+var _reader: Callable
+var _first := 0
+var _maps := {}
+var _queues := {}
+
+func _init(reader: Callable = Callable()) -> void:
+	_reader = reader if reader.is_valid() else read_pack
+
+
+static func read_pack(first: int) -> Dictionary:
+	return _read_table("res://campaign/pack_%04d.gd" % first, "MAPS")
+
+
+static func _read_table(path: String, key: String) -> Dictionary:
+	if not ResourceLoader.exists(path):
+		return {}
+	var pack := load(path) as Script
+	if pack == null:
+		return {}
+	var maps: Variant = pack.get_script_constant_map().get(key)
+	return maps if maps is Dictionary else {}
+
+
+func open(number: int) -> Level:
+	var stage := Campaign.describe(number)
+	if stage.is_empty():
+		return null
+	var first := number - (number - 1) % PACK_SIZE
+	if _first != first:
+		_maps = _reader.call(first)
+		_first = first
+		_queues = {}
+	var data: Variant = _maps.get(number)
+	if not valid(data):
+		return null
+	var level := Level.new()
+	level.index = number - 1
+	level.name = data.name
+	level.column_count = data.get("columns", Level.COLUMNS)
+	level.difficulty = Campaign.TIERS[stage.difficulty]
+	level.settings = {"min_ammo": Level.MIN_AMMO}
+	level.settings.merge(Campaign.PROFILES[stage.difficulty], true)
+	level.fill_map(data.map)
+	# На крупных картинах увеличиваем заряды, чтобы не удлинять очередь вдвое.
+	if level.blocks_left() >= 1000:
+		level.settings.caps = [32, 40, 48]
+	elif level.blocks_left() >= 650:
+		level.settings.caps = [26, 32, 38]
+	return level
+
+
+static func queues_path(first: int) -> String:
+	return "res://campaign/queues_%04d.gd" % first
+
+
+func signature(number: int) -> String:
+	var stage := Campaign.describe(number)
+	return str([_maps[number], stage, Campaign.PROFILES[stage.difficulty]]).sha256_text()
+
+
+# Карта без проверенного комплекта не должна попасть в игровую сцену.
+func open_playable(number: int) -> Level:
+	var level := open(number)
+	if level == null:
+		return null
+	if _queues.is_empty():
+		_queues = _read_table(queues_path(_first), "QUEUES")
+	var entry: Dictionary = _queues.get(number, {})
+	if entry.get("signature") != signature(number):
+		return null
+	var layouts: Array = entry.get("layouts", [])
+	if layouts.size() != Campaign.describe(number).variants:
+		return null
+	level.campaign_layouts = layouts
+	return level
+
+
+static func valid(data: Variant) -> bool:
+	if not data is Dictionary or not data.get("name") is String or data.name.strip_edges().is_empty():
+		return false
+	if data.get("columns", Level.COLUMNS) not in [3, 4, 5]:
+		return false
+	var rows: Variant = data.get("map")
+	if not rows is Array or rows.is_empty() or not rows[0] is String:
+		return false
+	var occupied := false
+	for row in rows:
+		if not row is String or row.length() != rows[0].length():
+			return false
+		for key in row:
+			if key == ".":
+				continue
+			if not Level.COLORS.has(key):
+				return false
+			occupied = true
+	return occupied

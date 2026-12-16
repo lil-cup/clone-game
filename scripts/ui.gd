@@ -8,6 +8,10 @@ const PURPLE := Color("7d6fc4")
 const CARD := Color("2a2942")
 const CARD_BORDER := Color("4b4778")
 
+# Цвета соответствуют порядку Level.DIFFICULTY_NAMES.
+const TIMED_LEVEL_COLOR := Color("f0bc28")
+const DIFFICULTY_COLORS := [Color("2f80ff"), Color("8b3ff0"), Color("e5394f"), Color("13b985")]
+
 static var click_player: AudioStreamPlayer
 
 
@@ -139,6 +143,15 @@ class TestLevelPicker extends VBoxContainer:
 
 	func shift(offset: int) -> void:
 		field.text = str(clampi(int(field.text) + offset, 1, Level.count()))
+
+
+static func level_color(index: int) -> Color:
+	return TIMED_LEVEL_COLOR if Level.time_limit_for(index) > 0 else DIFFICULTY_COLORS[Level.display_difficulty(index)]
+
+
+static func timer_text(seconds: int) -> String:
+	@warning_ignore("integer_division")
+	return "%d:%02d" % [seconds / 60, seconds % 60]
 
 
 static func label(text: String, font_size: int) -> Label:

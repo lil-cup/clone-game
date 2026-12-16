@@ -17,11 +17,11 @@ func run() -> void:
 	assert(player.playing and player.stream.resource_path.ends_with("panda_detective.mp3"))
 	assert(Conveyor.strips.size() == 3 and is_instance_valid(UI.click_player))
 	assert(Game.prepared_level.index == 0)
-	assert(Progress.read("layout_variant_0") == 0)
+	assert(Progress.read("campaign_layout_0") == 0)
 	current_scene.start(0)
 	await scene_changed
 	assert(player.playing and player.stream.resource_path.ends_with("briar_fox.ogg"))
-	assert(Progress.read("layout_variant_0") == 1)
+	assert(Progress.read("campaign_layout_0") == 1)
 	await create_timer(0.25).timeout
 	var at := player.get_playback_position()
 	assert(at > 0.0)

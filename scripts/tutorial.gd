@@ -2,7 +2,21 @@ class_name Tutorial
 extends Control
 
 const GuideCard := preload("res://scripts/guide_card.gd")
-enum Step { NONE, GOAL, LAUNCH, AMMO, QUEUE, RESERVE, RETRY, TIP, INTRO, BOOST }
+enum Step { NONE, GOAL, LAUNCH, QUEUE, RESERVE, RETRY, TIP, INTRO, BOOST }
+
+const Campaign = preload("res://scripts/campaign.gd")
+const BASIC_LEVELS := 3
+const MESSAGES := {
+	"hidden": ["Кто под вопросом?", "Цвет панды откроется в первом ряду. Отправь панду перед ней."],
+	"pair": ["Едут вдвоём", "Выведи обеих панд в первый ряд. Нажми на любую из них, когда на ленте есть два места."],
+	"timer": ["Успей до нуля", "Разбей все блоки до конца отсчёта. Время пойдёт после нажатия."],
+	"triple": ["Три подруги", "Освободи путь всей тройке. Им нужны три места на ленте и столько же в запасе, если вернутся."],
+	"deep_queue": ["Загляни на ход вперёд", "Посмотри на вторую панду в колонке. Отправь первую, чтобы вторая вышла вперёд. Оставь место в запасе."],
+}
+
+static func has_lesson(index: int) -> bool:
+	var lesson: String = Campaign.LESSONS.get(index + 1, "")
+	return (index < BASIC_LEVELS or MESSAGES.has(lesson)) and not Progress.read("guide_" + lesson)
 
 static var replaying := false
 static var saved_profile: ConfigFile
@@ -56,6 +70,8 @@ func _ready() -> void:
 	bubble.hide()
 	bubble.resized.connect(place)
 	resized.connect(place)
+	# Высота шапки с таймером становится известна после раскладки контейнера.
+	game.header.sort_children.connect(place, CONNECT_DEFERRED)
 	game.result_panel.visibility_changed.connect(sync_visibility)
 
 func sync_visibility() -> void:
@@ -69,7 +85,7 @@ func say(kind: Step, title: String, text: String, action := "", duration := 0.0,
 	if owns_pause:
 		get_tree().paused = true
 		mouse_filter = MOUSE_FILTER_STOP
-	bubble.present(title, text, action, id, kind in [Step.GOAL, Step.RESERVE, Step.BOOST])
+	bubble.present(title, text, action, id, kind in [Step.GOAL, Step.RESERVE, Step.BOOST] or (kind == Step.INTRO))
 	place()
 	queue_redraw()
 
@@ -101,9 +117,10 @@ func skip() -> void:
 	hide()
 
 func place() -> void:
-	if not bubble.visible or size.x <= 0:
+	if not is_inside_tree() or not bubble.visible or size.x <= 0:
 		return
-	var top := maxf(game.header.get_global_rect().end.y, UI.header_row_center(get_viewport()) + 52) + 16
+	var header_bottom := game.header.global_position.y + maxf(game.header.size.y, game.header.get_combined_minimum_size().y)
+	var top := maxf(header_bottom, UI.header_row_center(get_viewport()) + 52) + 16
 	var bottom := game.booster_bar.global_position.y - 20
 	var width := minf(650, size.x - 36)
 	bubble.size = Vector2(width, 0)
@@ -116,6 +133,18 @@ func place() -> void:
 		var half := Vector3(Game.SLOT_STEP * 0.5, 0, 2.6)
 		var start := game.camera.unproject_position(game.slot_position(0) - half)
 		focus = Rect2(start, game.camera.unproject_position(game.slot_position(game.slots.size() - 1) + half) - start)
+	elif step == Step.INTRO and intro_key == "guide_charges" and is_instance_valid(charging):
+		var center := game.camera.unproject_position(charging.label.global_position)
+		focus = Rect2(center - Vector2(48, 48), Vector2(96, 96))
+	elif step == Step.INTRO and intro_key == "guide_deep_queue":
+		for column in game.columns:
+			if column.size() < 2 or column[0].color == column[1].color:
+				continue
+			var first := game.camera.unproject_position(column[0].global_position)
+			var second := game.camera.unproject_position(column[1].global_position)
+			var row := second.y - first.y
+			focus = Rect2(first - Vector2(row * 0.5, row * 0.8), Vector2(row, row * 2))
+			break
 	elif step == Step.INTRO and intro_key == "guide_belt":
 		focus = game.belt_badge.get_global_rect().grow(6)
 	elif step == Step.INTRO and intro_key == "guide_timer":
@@ -160,7 +189,7 @@ func _process(delta: float) -> void:
 		hand.position = game.camera.unproject_position(target.global_position + Vector3(0.3, 0, 1))
 	elif step != Step.BOOST:
 		hand.hide()
-	if step in [Step.RESERVE, Step.AMMO] or not marks.is_empty():
+	if step == Step.RESERVE or is_instance_valid(charging) or not marks.is_empty():
 		pulse += delta
 		queue_redraw()
 	if game.board_cleared and step != Step.NONE:
@@ -170,11 +199,8 @@ func _process(delta: float) -> void:
 	if remaining > 0:
 		remaining -= delta
 		if remaining <= 0:
-			if step == Step.AMMO:
-				say(Step.QUEUE, "Открой следующий ряд", "Нажимай на панд в первом ряду, чтобы открыть следующих.", "", 4)
-			else:
-				clear()
-	elif step == Step.NONE and Game.level_index < 5 and not game.picking and game.on_belt_count() == 0:
+			clear()
+	elif step == Step.NONE and Game.level_index < BASIC_LEVELS and not game.picking and game.on_belt_count() == 0:
 		idle += delta
 		if idle >= 7:
 			idle = 0
@@ -184,20 +210,33 @@ func start() -> void:
 	basics = Game.level_index == 0
 	launch_seen = Progress.read("guide_launch") != 0
 	reserve_seen = Progress.read("guide_reserve") != 0
-	if basics and not launch_seen:
-		say(Step.GOAL, "Освободи поле!", "Разбей все блоки картинки. Каждая панда разбивает только блоки своего цвета.", "Начать")
-	elif Game.level_index == 4:
-		intro("belt", "Места на ленте", "Например, 3/5 значит, что едут три панды и осталось два места. Прибереги одно для запаса.")
-	elif game.time_label and not Progress.read("guide_timer"):
-		intro("timer", "Успей до нуля", "Разбей все блоки до конца отсчёта. Время пойдёт после нажатия.")
-	elif game.level.difficulty > 0:
-		intro("hard", "Сложный уровень", "Проверь цвета по краям и оставь место для связок. Сначала используй запас.")
+	var lesson: String = Campaign.LESSONS.get(game.level.index + 1, "")
+	if not has_lesson(game.level.index):
+		return
+	match lesson:
+		"launch":
+			say(Step.GOAL, "Очисти поле!", "Панда разбивает блоки своего цвета по краям картинки. Убери их все!", "Начать")
+		"charges":
+			var panda: Shooter = game.columns[0].front()
+			intro(lesson, "Сколько зарядов?", "Число над пандой — её заряды. За каждый разбитый блок уходит один заряд.")
+			charging = panda
+			place()
+		"reserve":
+			# Колонки при повторе меняются местами. Ищем ход с остатком зарядов.
+			for column in game.columns:
+				var panda: Shooter = column.front()
+				var sim := Level.new()
+				sim.size = game.level.size
+				sim.cells = game.level.cells.duplicate()
+				var hits := sim.simulate_lap(panda.color, panda.ammo)
+				if hits > 0 and hits < panda.ammo:
+					say(Step.LAUNCH, "Куда вернётся панда?", "Отправь эту панду. После круга у неё останутся заряды.", "", 9)
+					point(panda)
+					return
+		_:
+			if MESSAGES.has(lesson):
+				intro(lesson, MESSAGES[lesson][0], MESSAGES[lesson][1])
 
-	if step == Step.NONE and not replaying and lost_level == Game.level_index and losses >= 2:
-		for id in game.booster_bar.buttons:
-			if Progress.boosters(id) > 0:
-				say(Step.TIP, "Попробуй бустер", BoosterBar.hint(id), "", 4, id)
-				break
 
 static func record_result(won: bool) -> void:
 	if replaying:
@@ -220,6 +259,9 @@ func advance() -> void:
 		Step.RESERVE:
 			Progress.write("guide_reserve", 1)
 			var panda := target
+			if not game.level.lane_fronts.any(func(cell): return cell.x >= 0 and game.level.get_cell(cell.x, cell.y) == panda.color):
+				say(Step.TIP, "Открой её цвет", "Сначала убери соседние блоки. Когда цвет появится с края, нажми на панду в запасе.", "", 6)
+				return
 			say(Step.RETRY, "Ещё один круг", "Нажми на панду в запасе, чтобы вернуть её на ленту.", "", 6)
 			point(panda)
 		Step.INTRO:
@@ -259,24 +301,25 @@ func suggest() -> void:
 func shooter_sent(s: Shooter) -> void:
 	if skipped:
 		return
-	if step in [Step.AMMO, Step.QUEUE]:
+	if step == Step.QUEUE:
 		return
 	var returning := step == Step.RETRY and s == target
 	clear()
 	if basics and not launch_seen:
 		launch_seen = true
 		Progress.write("guide_launch", 1)
-		say(Step.AMMO, "Смотри на число", "Число над пандой — заряды. На каждый блок уходит один.", "", 3.5)
-		charging = s
+		say(Step.QUEUE, "Открой следующий ряд", "Выбирай панд из первого ряда. За каждой ждёт следующая.", "", 4)
 	elif returning:
 		say(Step.TIP, "Отлично!", "Место освободилось. Теперь попробуй закончить картинку самостоятельно.", "", 3)
 
 func belt_full() -> void:
-	if not skipped and not full_seen and Game.level_index < 5 and step != Step.AMMO:
+	if not skipped and not full_seen and Game.level_index < 5:
 		full_seen = true
 		say(Step.TIP, "Лента заполнена", "Все места заняты. Подожди, пока одна из панд закончит круг.", "", 3)
 
 func landed_in_slot(s: Shooter) -> void:
+	if Campaign.LESSONS.get(game.level.index + 1) != "reserve":
+		return
 	if skipped or Game.level_index >= 5 or owns_pause or game.finished or game.board_cleared:
 		return
 	var missed := s.ammo == s.lap_ammo

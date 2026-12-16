@@ -35,12 +35,13 @@ var stage: Control
 var stage_rays: Control
 var prize: Control     # монета или сердце
 var amount: Label
+var gem_reward: HBoxContainer
 var button: Button
 var crack := 0.0       # насколько разошлись половинки сердца, 0..1
 var sparkle_wait := 0.6
 
 
-static func win(title: String, subtitle: String, reward: int, on_claim: Callable) -> ResultScreen:
+static func win(title: String, subtitle: String, reward: int, gems: int, on_claim: Callable) -> ResultScreen:
 	var screen := ResultScreen.new()
 	screen.won = true
 	screen.build(title, subtitle)
@@ -52,6 +53,10 @@ static func win(title: String, subtitle: String, reward: int, on_claim: Callable
 	screen.amount = screen.outlined(str(reward), 64, 14)
 	screen.add_stage(box, coin, Color(0.75, 0.9, 1.0))
 	screen.stage.add_child(screen.amount)
+	if gems > 0:
+		screen.gem_reward = UI.crystal_amount(gems, 64, 106)
+		screen.stage.add_child(screen.gem_reward)
+		screen.gem_reward.reset_size()
 	screen.add_button(box, "Забрать", UI.GREEN, on_claim)
 	screen.add_ribbon()
 	return screen
@@ -167,6 +172,9 @@ func add_stage(box: VBoxContainer, item: Control, ray_color: Color) -> void:
 func place_prize() -> void:
 	var center := stage.size / 2.0
 	stage_rays.position = center
+	if gem_reward:
+		gem_reward.position = center + Vector2(108, 0) - gem_reward.size / 2.0
+		center.x -= 108
 	prize.position = center - prize.size / 2.0
 	if amount:
 		amount.position = center + Vector2(4, 8)
@@ -283,11 +291,17 @@ func _ready() -> void:
 	if amount:
 		amount.pivot_offset = amount.size / 2.0
 		amount.scale = Vector2.ZERO
+	if gem_reward:
+		gem_reward.pivot_offset = gem_reward.size / 2.0
+		gem_reward.scale = Vector2.ZERO
 	button.pivot_offset = button.size / 2.0
 	t = create_tween()
 	t.tween_interval(0.25)
 	t.tween_property(prize, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if amount:
+		if gem_reward:
+			t.tween_property(gem_reward, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			t.parallel()
 		t.tween_property(amount, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	else:
 		# Сердце трескается: половинки расходятся, а само сердце вздрагивает.
