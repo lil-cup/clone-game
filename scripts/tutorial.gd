@@ -225,9 +225,7 @@ func start() -> void:
 			# Колонки при повторе меняются местами. Ищем ход с остатком зарядов.
 			for column in game.columns:
 				var panda: Shooter = column.front()
-				var sim := Level.new()
-				sim.size = game.level.size
-				sim.cells = game.level.cells.duplicate()
+				var sim := game.level.copy_board()
 				var hits := sim.simulate_lap(panda.color, panda.ammo)
 				if hits > 0 and hits < panda.ammo:
 					say(Step.LAUNCH, "Куда вернётся панда?", "Отправь эту панду. После круга у неё останутся заряды.", "", 9)

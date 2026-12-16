@@ -9,6 +9,8 @@ extends Node3D
 const BLOCK_SIZE := Vector3(0.9, 0.6, 0.9)
 const BLOCK_RADIUS := 0.14
 
+var cover_cells: Dictionary[Vector2i, int] = {}
+var cover_mesh: MultiMesh
 var level: Level
 var blocks := {}  # клетка -> [MultiMesh, номер блока в нём]
 
@@ -50,6 +52,34 @@ func build_level(new_level: Level, field: float) -> void:
 		instance.set_meta("base_color", Level.COLORS[color])
 		instance.material_override = block_material(Level.COLORS[color])
 		add_child(instance)
+	build_covers()
+
+
+# Один общий слой с белыми отметками защиты. На обычных картах ничего не создаём.
+func build_covers() -> void:
+	cover_cells.clear()
+	cover_mesh = null
+	if level.covers.is_empty():
+		return
+	cover_mesh = MultiMesh.new()
+	cover_mesh.transform_format = MultiMesh.TRANSFORM_3D
+	cover_mesh.mesh = RoundedBox.make(Vector3(0.58, 0.1, 0.18), 0.045, 1)
+	cover_mesh.instance_count = level.covers.size()
+	for cell in level.covers:
+		var index := cover_cells.size()
+		cover_cells[cell] = index
+		cover_mesh.set_instance_transform(index, Transform3D(Basis(), cell_center(cell) + Vector3.UP * 0.34))
+	var layer := MultiMeshInstance3D.new()
+	layer.multimesh = cover_mesh
+	layer.set_meta("base_color", Level.COLORS.W)
+	layer.material_override = block_material(Level.COLORS.W)
+	add_child(layer)
+
+
+func remove_cover(cell: Vector2i) -> void:
+	if cover_cells.has(cell):
+		cover_mesh.set_instance_transform(cover_cells[cell], Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
+		cover_cells.erase(cell)
 
 
 # Свет сверху слева. Границы цветовых пятен подчёркиваем один раз при сборке поля.

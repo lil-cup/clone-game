@@ -16,15 +16,13 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 	empty_launches = 0
 	reason = "clear"
 	var occupied := 0
-	var level := Level.new()
-	level.size = source.size
-	level.cells = source.cells.duplicate()
+	var level := source.copy_board()
 	level.cache_lane_fronts()
 	var columns := start_columns.map(func(c): return c.duplicate())
 	var slots: Array = []
 	var stalled := {}
-	var remaining := level.blocks_left()
-	while remaining > 0:
+	var targets := level.blocks_left()
+	while level.destroyed < targets:
 		var choices := moves(columns, slots, stalled)
 		if choices.is_empty():
 			reason = "stalled"
@@ -53,7 +51,6 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 		empty_launches += int(ammo == before)
 		if ammo < before:
 			stalled.clear()
-			remaining -= before - ammo
 		elif action.slot >= 0:
 			stalled[group_key(group)] = true
 		if ammo > 0:
@@ -123,10 +120,7 @@ func move_score(level: Level, columns: Array, action: Dictionary, strategy: int,
 				if not next.hide and not next.has("pair"):
 					opens += int(edge.has(next.color))
 		return rate_visible(action.group, edge, action.slot >= 0, occupied, opens)
-	var preview := Level.new()
-	preview.size = level.size
-	preview.cells = level.cells.duplicate()
-	preview.lane_fronts = level.lane_fronts.duplicate()
+	var preview := level.copy_board()
 	var group: Array = action.group.duplicate(true)
 	var before := total_ammo(group)
 	fire_group(preview, group)
@@ -166,8 +160,7 @@ func fire_group(level: Level, group: Array) -> void:
 		if s.ammo == 0:
 			continue
 		var cell := level.first_block(event.x, event.y)
-		if cell.x >= 0 and level.get_cell(cell.x, cell.y) == s.color:
-			level.remove(cell)
+		if level.hit(cell, s.color) != Level.Hit.MISS:
 			s.ammo -= 1
 
 

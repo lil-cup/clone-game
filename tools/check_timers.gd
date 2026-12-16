@@ -56,9 +56,7 @@ func choose(game: Game) -> void:
 		team.append_array(s.linked)
 		if team.size() + game.on_belt_count() > 3 or not team.all(func(m): return game.can_go(m, team)):
 			continue
-		var copy := Level.new()
-		copy.size = game.level.size
-		copy.cells = game.level.cells.duplicate()
+		var copy := game.level.copy_board()
 		var group := team.map(func(m): return {"color":m.color, "ammo":m.ammo})
 		var before := sim.total_ammo(group)
 		sim.fire_group(copy, group)

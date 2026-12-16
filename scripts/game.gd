@@ -86,6 +86,7 @@ class ShotEffect extends MeshInstance3D:
 	var origin: Vector3
 	var target: Vector3
 	var cell: Vector2i
+	var impact: Level.Hit
 	var color: Color
 
 const BULLET_TIME := 0.12
@@ -99,6 +100,7 @@ var hit_sound_cooldown := 0.0
 var mobile_web := OS.has_feature("web_android") or OS.has_feature("web_ios")
 var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
+var cover_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
 var fail_sound: AudioStreamPlayer
@@ -452,14 +454,15 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 	if s.ammo <= 0:
 		return false  # пустой из пары просто едет за напарником
 	var cell := level.first_block(lane.x, lane.y)
-	if cell.x < 0 or level.get_cell(cell.x, cell.y) != s.color:
+	var impact := level.hit(cell, s.color)
+	if impact == Level.Hit.MISS:
 		return false
 
-	level.remove(cell)
-	blocks_remaining -= 1
+	if impact == Level.Hit.BLOCK:
+		blocks_remaining -= 1
 	s.ammo -= 1
 	s.update_label()
-	fire_projectile(s, cell)
+	fire_projectile(s, cell, impact)
 
 	if blocks_remaining == 0:
 		board_cleared = true
@@ -536,9 +539,10 @@ func finish_lap(s: Shooter) -> void:
 			tutorial.landed_in_slot(s))
 
 
-func fire_projectile(s: Shooter, cell: Vector2i) -> void:
+func fire_projectile(s: Shooter, cell: Vector2i, impact: Level.Hit) -> void:
 	var bullet := take_effect(bullet_pool, bullet_mesh)
 	bullet.cell = cell
+	bullet.impact = impact
 	bullet.color = Level.COLORS[s.color]
 	bullet.origin = s.muzzle_position()
 	bullet.target = grid.cell_to_world(cell)
@@ -572,18 +576,26 @@ func update_shot_effects(delta: float) -> void:
 			piece.position.y = piece.origin.y + 1.5 * progress
 
 	var hit := false
+	var cover_hit := false
 	for i in range(flying_bullets.size() - 1, -1, -1):
 		var bullet := flying_bullets[i]
 		bullet.age += delta
 		if bullet.age >= BULLET_TIME:
-			grid.remove_block(bullet.cell)
-			pop_effect(bullet.target, bullet.color)
+			if bullet.impact == Level.Hit.COVER:
+				grid.remove_cover(bullet.cell)
+				cover_hit = true
+			else:
+				grid.remove_block(bullet.cell)
+				pop_effect(bullet.target, bullet.color)
 			release_effect(flying_bullets, bullet_pool, i)
 			hit = true
 		else:
 			bullet.position = bullet.origin.lerp(bullet.target, bullet.age / BULLET_TIME)
 	if hit and hit_sound_cooldown == 0.0:
-		pop_sound.play()
+		if cover_hit:
+			cover_sound.play()
+		else:
+			pop_sound.play()
 		hit_sound_cooldown = HIT_SOUND_INTERVAL
 
 
@@ -807,6 +819,9 @@ func make_sounds() -> void:
 			preload("res://sounds/pop_3.wav"), preload("res://sounds/pop_4.wav")]:
 		pops.add_stream(-1, sound)
 	pops.random_pitch = 1.06
+	cover_sound = make_player(preload("res://sounds/pop_2.wav"), 2)
+	cover_sound.pitch_scale = 0.72
+	cover_sound.volume_db = -13.0
 	pop_sound = make_player(pops, 8)
 	pop_sound.volume_db = -12.0
 	win_sound = make_player(preload("res://sounds/win.wav"), 1)

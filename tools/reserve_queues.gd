@@ -107,9 +107,7 @@ func mark_hidden(columns: Array[Array], plan: Dictionary, rng: RandomNumberGener
 
 # Size each charge against accessible cells to reduce early returns.
 func by_edge(board: Level, cap: int, rng: RandomNumberGenerator) -> Array[Dictionary]:
-	var sim := Level.new()
-	sim.size = board.size
-	sim.cells = board.cells.duplicate()
+	var sim := board.copy_board()
 	sim.cache_lane_fronts()
 	var result: Array[Dictionary] = []
 	while true:

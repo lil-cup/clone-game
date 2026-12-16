@@ -27,6 +27,10 @@ const Campaign = preload("res://scripts/campaign.gd")
 
 var index := 0
 var size := 0
+enum Hit { MISS, COVER, BLOCK }
+
+var covers: Dictionary[Vector2i, bool] = {}
+var destroyed := 0
 var lane_fronts: Array[Vector2i] = []
 var cells: Array[String] = []  # "" = пусто, иначе буква цвета
 var shaded_blocks := true
@@ -73,6 +77,8 @@ func fill_map(rows: Array) -> void:
 	size = maxi(width, rows.size())
 	var left := floori((size - width) * 0.5)
 	var top := floori((size - rows.size()) * 0.5)
+	covers.clear()
+	destroyed = 0
 	lane_fronts.clear()
 	cells.resize(size * size)
 	cells.fill("")
@@ -87,7 +93,37 @@ func get_cell(col: int, row: int) -> String:
 	return cells[row * size + col]
 
 
+# Независимое поле для прогноза хода. Счётчик разрушений начинается с нуля.
+func copy_board() -> Level:
+	var board := Level.new()
+	board.size = size
+	board.cells = cells.duplicate()
+	board.lane_fronts = lane_fronts.duplicate()
+	board.covers = covers.duplicate()
+	return board
+
+
+func add_cover(cell: Vector2i) -> bool:
+	if not Rect2i(0, 0, size, size).has_point(cell) or covers.has(cell):
+		return false
+	if get_cell(cell.x, cell.y) == "":
+		return false
+	covers[cell] = true
+	return true
+
+
+# Решение принимается при выстреле. Анимация позже воспроизводит результат.
+func hit(cell: Vector2i, color: String) -> Hit:
+	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color:
+		return Hit.MISS
+	if not covers.is_empty() and covers.erase(cell):
+		return Hit.COVER
+	remove(cell)
+	return Hit.BLOCK
+
+
 func remove(cell: Vector2i) -> void:
+	destroyed += 1
 	cells[cell.y * size + cell.x] = ""
 	if lane_fronts.is_empty():
 		return
@@ -151,7 +187,7 @@ func first_block(side: int, lane: int) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-# Один круг стрелка по ленте. Возвращает сколько блоков он выбил.
+# Один круг стрелка по ленте. Возвращает сколько зарядов он потратил.
 func simulate_lap(color: String, ammo: int) -> int:
 	var shots := 0
 	for side in 4:
@@ -159,14 +195,13 @@ func simulate_lap(color: String, ammo: int) -> int:
 			if shots == ammo:
 				return shots
 			var cell := first_block(side, lane)
-			if cell.x >= 0 and get_cell(cell.x, cell.y) == color:
-				remove(cell)
+			if hit(cell, color) != Hit.MISS:
 				shots += 1
 	return shots
 
 
 # Несколько кругов одного стрелка подряд (между кругами он ждёт в слоте), пока не кончатся
-# патроны или круг не пройдёт впустую. Возвращает, сколько блоков он выбил за все круги.
+# патроны или круг не пройдёт впустую. Возвращает, сколько зарядов он потратил за все круги.
 func simulate_laps(color: String, ammo: int) -> int:
 	var shots := 0
 	while shots < ammo:
@@ -178,11 +213,9 @@ func simulate_laps(color: String, ammo: int) -> int:
 
 
 # Подбирает стрелков так, чтобы, запуская их по очереди, уровень проходился полностью.
-# Сумма патронов каждого цвета точно равна числу блоков этого цвета.
+# Заряды учитывают и сами блоки, и защиту того же цвета.
 func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
-	var sim := Level.new()
-	sim.size = size
-	sim.cells = cells.duplicate()
+	var sim := copy_board()
 	var result: Array[Dictionary] = []
 	var caps: Array = settings.caps
 
@@ -193,9 +226,7 @@ func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
 		for color in color_order:
 			if not sim.cells.has(color):
 				continue
-			var test := Level.new()
-			test.size = size
-			test.cells = sim.cells.duplicate()
+			var test := sim.copy_board()
 			var n := test.simulate_laps(color, cap)
 			if n > 0:
 				gains[color] = n
@@ -218,11 +249,11 @@ func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
 func tail_safe_ammo(sim: Level, color: String, ammo: int) -> int:
 	var min_ammo: int = settings.min_ammo
 	var rest := sim.cells.count(color) - ammo
+	for cell in sim.covers:
+		rest += int(sim.get_cell(cell.x, cell.y) == color)
 	if rest == 0 or rest >= min_ammo:
 		return ammo
-	var test := Level.new()
-	test.size = size
-	test.cells = sim.cells.duplicate()
+	var test := sim.copy_board()
 	if test.simulate_laps(color, ammo + rest) == ammo + rest:
 		return ammo + rest
 	var less := ammo - (min_ammo - rest)
