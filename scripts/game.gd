@@ -289,15 +289,19 @@ func pick_in_columns(point: Vector3) -> Shooter:
 	return null
 
 
-func send_to_belt(s: Shooter) -> void:
+func launch_order(s: Shooter) -> Array[Shooter]:
 	var group: Array[Shooter] = [s]
 	group.append_array(s.linked)
-	if group.size() == 3:
-		# Средняя пушка остаётся средней, даже если нажали на неё.
+	if group.size() >= 3:
 		group.remove_at(0)
 		group.insert(s.link_order, s)
-		if s.link_order == 2:
+		if Shooter.reverse_link(group.size(), s.link_order):
 			group.reverse()
+	return group
+
+
+func send_to_belt(s: Shooter) -> void:
+	var group := launch_order(s)
 	if not group.all(func(member): return can_go(member, group)):
 		for member in group:
 			member.wiggle()
@@ -305,8 +309,7 @@ func send_to_belt(s: Shooter) -> void:
 	if on_belt_count() + group.size() > belt_limit:
 		flash(belt_badge)
 		return
-	for one in group:
-		launch(one)
+	launch_group(group)
 	if tutorial:
 		tutorial.shooter_sent(s)
 		if on_belt_count() >= belt_limit:
@@ -326,23 +329,27 @@ func can_go(s: Shooter, group: Array[Shooter]) -> bool:
 	return false
 
 
-func launch(s: Shooter) -> void:
-	s.lap_ammo = s.ammo
-	if s.state == Shooter.State.IN_COLUMN:
-		s.show()
-		# Бустером можно взять и скрытого из глубины колонки — он сразу открывается.
-		s.set_hidden(false, false)
-		s.set_dimmed(false)
-		columns[s.column].erase(s)
-		s.column = -1
+func launch_group(group: Array[Shooter]) -> void:
+	var from_columns := group[0].state == Shooter.State.IN_COLUMN
+	for s in group:
+		s.lap_ammo = s.ammo
+		if s.state == Shooter.State.IN_COLUMN:
+			s.show()
+			# Бустером можно взять и скрытого из глубины колонки — он сразу открывается.
+			s.set_hidden(false, false)
+			s.set_dimmed(false)
+			columns[s.column].erase(s)
+			s.column = -1
+		else:
+			slots[s.slot] = null
+			s.slot = -1
+		s.state = Shooter.State.WAITING
+		s.hop()
+		pending.append(s)
+	if from_columns:
 		layout_columns(true)
 	else:
-		slots[s.slot] = null
-		s.slot = -1
 		compact_slots()
-	s.state = Shooter.State.WAITING
-	s.hop()
-	pending.append(s)
 	launch_sound.play()
 	layout_pending()
 
@@ -689,6 +696,12 @@ func update_links() -> void:
 		l.end = to
 		l.radius = radius
 		var top := (from + to) / 2.0 + Vector3.UP * (0.45 * size)
+		if a.state == Shooter.State.ON_BELT and b.state == Shooter.State.ON_BELT:
+			# Середина дуги следует за поворотом, включая переход через ноль.
+			var half := conveyor.length * 0.5
+			var offset := wrapf(b.distance - a.distance, -half, half)
+			var mid := conveyor.rider_position(a.distance + offset * 0.5)
+			top += 2.0 * mid - a.position - b.position
 		var prev := from
 		for i in LINK_SEGMENTS:
 			var t := (i + 1.0) / LINK_SEGMENTS
@@ -1310,13 +1323,13 @@ func stop_picking() -> void:
 
 
 func pick_any(s: Shooter) -> void:
-	if on_belt_count() >= belt_limit:
+	var group := launch_order(s)
+	if on_belt_count() + group.size() > belt_limit:
 		flash(belt_badge)
 		return
 	stop_picking()
 	booster_bar.spend("pick")
-	unlink(s)
-	launch(s)
+	launch_group(group)
 
 
 func flash(label: CanvasItem) -> void:

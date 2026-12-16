@@ -87,15 +87,15 @@ func moves(columns: Array, slots: Array, stalled: Dictionary) -> Array[Dictionar
 				group.append(member)
 				lanes.append(other)
 		if group.size() == s.get("group_size", 2):
-			if group.size() == 3:
-				order_triple(group, s)
+			if group.size() >= 3:
+				order_link(group, s)
 			options.append({"group": group, "columns": lanes, "slot": -1})
 	for i in slots.size():
 		var group: Array = slots[i]
 		for first in group.size():
 			var ordered := group.duplicate()
-			if ordered.size() == 3:
-				order_triple(ordered, group[first])
+			if ordered.size() >= 3:
+				order_link(ordered, group[first])
 			else:
 				ordered.push_front(ordered.pop_at(first))
 			if not stalled.has(group_key(ordered)):
@@ -104,9 +104,9 @@ func moves(columns: Array, slots: Array, stalled: Dictionary) -> Array[Dictionar
 
 
 
-func order_triple(group: Array, selected: Dictionary) -> void:
+func order_link(group: Array, selected: Dictionary) -> void:
 	group.sort_custom(func(a, b): return a.link_order < b.link_order)
-	if selected.link_order == 2:
+	if Shooter.reverse_link(group.size(), selected.link_order):
 		group.reverse()
 
 

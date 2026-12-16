@@ -170,3 +170,8 @@ static func shadow_blob() -> PlaneMesh:
 func set_dimmed(dimmed: bool) -> void:
 	label.modulate.a = 0.45 if dimmed else 1.0
 	label.outline_modulate.a = 0.45 if dimmed else 1.0
+
+
+# Начинаем с ближайшего края. При равенстве сохраняем порядок колонок.
+static func reverse_link(size: int, selected: int) -> bool:
+	return selected * 2 >= size
