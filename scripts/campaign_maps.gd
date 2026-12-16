@@ -58,6 +58,11 @@ func open(number: int) -> Level:
 	for cell in data.get("generators", {}):
 		if not level.add_generator(cell, data.generators[cell]):
 			return null
+	for cell in data.get("hidden_blocks", []):
+		if not level.add_hidden(cell):
+			return null
+	if data.has("snake") and not level.add_snake(data.snake):
+		return null
 	# На крупных картинах увеличиваем заряды, чтобы не удлинять очередь вдвое.
 	if level.blocks_left() >= 1000:
 		level.settings.caps = [32, 40, 48]
@@ -103,6 +108,10 @@ static func valid(data: Variant) -> bool:
 	var rows: Variant = data.get("map")
 	if not rows is Array or rows.is_empty() or not rows[0] is String:
 		return false
+	for field in ["hidden_blocks", "snake"]:
+		var path: Variant = data.get(field, [])
+		if not path is Array or not path.all(func(cell): return cell is Vector2i):
+			return false
 	for field in ["durability", "keys", "gates", "generators"]:
 		var entries: Variant = data.get(field, {})
 		if not entries is Dictionary:

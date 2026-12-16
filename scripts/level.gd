@@ -27,7 +27,12 @@ const Campaign = preload("res://scripts/campaign.gd")
 
 var index := 0
 var size := 0
-enum Hit { MISS, COVER, BLOCK, GATE, REFILL }
+enum Hit { MISS, COVER, BLOCK, GATE, REFILL, SNAKE }
+
+var hidden_blocks: Dictionary[Vector2i, bool] = {}
+var revealed: Array[Vector2i] = []
+# Путь от гнезда до головы. Сегменты уже входят в число целей мозаики.
+var snake: Array[Vector2i] = []
 
 var gates: Dictionary[Rect2i, int] = {}
 var generators: Dictionary[Vector2i, int] = {}
@@ -81,6 +86,9 @@ func fill_map(rows: Array) -> void:
 	size = maxi(width, rows.size())
 	var left := floori((size - width) * 0.5)
 	var top := floori((size - rows.size()) * 0.5)
+	hidden_blocks.clear()
+	revealed.clear()
+	snake.clear()
 	gates.clear()
 	generators.clear()
 	covers.clear()
@@ -108,6 +116,8 @@ func copy_board() -> Level:
 	board.lane_fronts = lane_fronts.duplicate()
 	board.covers = covers.duplicate()
 	board.keys = keys.duplicate()
+	board.hidden_blocks = hidden_blocks.duplicate()
+	board.snake = snake.duplicate()
 	board.gates = gates.duplicate()
 	board.generators = generators.duplicate()
 	return board
@@ -121,7 +131,7 @@ func gate_at(cell: Vector2i) -> Rect2i:
 
 
 func occupied_by_device(cell: Vector2i) -> bool:
-	return generators.has(cell) or gate_at(cell).has_area()
+	return generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) or snake.has(cell)
 
 
 func free_block(cell: Vector2i) -> bool:
@@ -148,6 +158,35 @@ func add_generator(cell: Vector2i, stock: int) -> bool:
 	if stock < 1 or stock > 99 or not free_block(cell):
 		return false
 	generators[cell] = stock
+	return true
+
+
+func add_hidden(cell: Vector2i) -> bool:
+	if not free_block(cell):
+		return false
+	# Маска допустима только внутри рисунка, до первого прямого выстрела.
+	if cell == first_block(0, cell.x) or cell == first_block(1, size - 1 - cell.y) \
+			or cell == first_block(2, size - 1 - cell.x) or cell == first_block(3, cell.y):
+		return false
+	hidden_blocks[cell] = true
+	return true
+
+
+func add_snake(path: Array) -> bool:
+	if not snake.is_empty() or path.size() < 2:
+		return false
+	var seen := {}
+	var color := ""
+	var previous := Vector2i.ZERO
+	for cell in path:
+		if not cell is Vector2i or seen.has(cell) or not free_block(cell):
+			return false
+		if not seen.is_empty() and (previous.distance_squared_to(cell) != 1 or get_cell(cell.x, cell.y) != color):
+			return false
+		seen[cell] = true
+		previous = cell
+		color = get_cell(cell.x, cell.y)
+	snake.assign(path)
 	return true
 
 
@@ -188,8 +227,13 @@ func add_cover(cell: Vector2i, layers := 1) -> bool:
 
 # Решение принимается при выстреле. Анимация позже воспроизводит результат.
 func hit(cell: Vector2i, color: String) -> Hit:
-	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color:
+	if not revealed.is_empty():
+		revealed.clear()
+	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color or hidden_blocks.has(cell):
 		return Hit.MISS
+	if not snake.is_empty() and snake.has(cell):
+		remove(snake.pop_back())
+		return Hit.SNAKE
 	if not gates.is_empty():
 		var span := gate_at(cell)
 		if span.has_area():
@@ -218,12 +262,23 @@ func remove(cell: Vector2i) -> void:
 		keys.erase(cell)
 	destroyed += 1
 	cells[cell.y * size + cell.x] = ""
-	if lane_fronts.is_empty():
-		return
-	refresh_lane(0, cell.x, cell, Vector2i.UP)
-	refresh_lane(1, size - 1 - cell.y, cell, Vector2i.LEFT)
-	refresh_lane(2, size - 1 - cell.x, cell, Vector2i.DOWN)
-	refresh_lane(3, cell.y, cell, Vector2i.RIGHT)
+	if not lane_fronts.is_empty():
+		refresh_lane(0, cell.x, cell, Vector2i.UP)
+		refresh_lane(1, size - 1 - cell.y, cell, Vector2i.LEFT)
+		refresh_lane(2, size - 1 - cell.x, cell, Vector2i.DOWN)
+		refresh_lane(3, cell.y, cell, Vector2i.RIGHT)
+	if not hidden_blocks.is_empty():
+		# При отступлении меняются линии головы, а не места попадания.
+		reveal_front(0, cell.x)
+		reveal_front(1, size - 1 - cell.y)
+		reveal_front(2, size - 1 - cell.x)
+		reveal_front(3, cell.y)
+
+
+func reveal_front(side: int, lane: int) -> void:
+	var cell := first_block(side, lane)
+	if hidden_blocks.erase(cell):
+		revealed.append(cell)
 
 
 # Симулятор раскладок использует исходный поиск; кэш включается для игрового поля.

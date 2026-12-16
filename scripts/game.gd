@@ -86,6 +86,7 @@ class ShotEffect extends MeshInstance3D:
 	var origin: Vector3
 	var target: Vector3
 	var cell: Vector2i
+	var reveals: Array[Vector2i] = []
 	var impact: Level.Hit
 	var color: Color
 
@@ -463,7 +464,7 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 	if impact == Level.Hit.MISS:
 		return false
 
-	if impact in [Level.Hit.BLOCK, Level.Hit.REFILL]:
+	if impact in [Level.Hit.BLOCK, Level.Hit.REFILL, Level.Hit.SNAKE]:
 		blocks_remaining -= 1
 	s.ammo -= 1
 	s.update_label()
@@ -548,6 +549,7 @@ func fire_projectile(s: Shooter, cell: Vector2i, impact: Level.Hit) -> void:
 	var bullet := take_effect(bullet_pool, bullet_mesh)
 	bullet.cell = cell
 	bullet.impact = impact
+	bullet.reveals.assign(level.revealed)
 	bullet.color = Level.COLORS[s.color]
 	bullet.origin = s.muzzle_position()
 	bullet.target = grid.cell_to_world(cell)
@@ -598,7 +600,12 @@ func update_shot_effects(delta: float) -> void:
 		var bullet := flying_bullets[i]
 		bullet.age += delta
 		if bullet.age >= BULLET_TIME:
-			if bullet.impact == Level.Hit.GATE:
+			for opened in bullet.reveals:
+				grid.reveal_block(opened)
+			if bullet.impact == Level.Hit.SNAKE:
+				grid.retreat_snake()
+				pop_effect(bullet.target, bullet.color)
+			elif bullet.impact == Level.Hit.GATE:
 				grid.tick_device(bullet.cell)
 				cover_hit = true
 			elif bullet.impact == Level.Hit.REFILL:

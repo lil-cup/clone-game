@@ -13,6 +13,15 @@ const ObstacleIcon = preload("res://scripts/obstacle_icon.gd")
 var key_icons: Dictionary[Vector2i, Sprite3D] = {}
 var cover_cells: Dictionary[Vector2i, Array] = {}
 var counters: Dictionary[Vector2i, Label3D] = {}
+var masks: Dictionary[Vector2i, int] = {}
+var mask_layer: MultiMesh
+var question_layer: MultiMesh
+var snake_path: Array[Vector2i] = []
+var joints: MultiMesh
+var snake_head: MeshInstance3D
+var face: Sprite3D
+var nest: MeshInstance3D
+var retreat: Tween
 var cover_mesh: MultiMesh
 var level: Level
 var blocks := {}  # клетка -> [MultiMesh, номер блока в нём]
@@ -55,6 +64,8 @@ func build_level(new_level: Level, field: float) -> void:
 		instance.set_meta("base_color", Level.COLORS[color])
 		instance.material_override = block_material(Level.COLORS[color])
 		add_child(instance)
+	build_masks(mesh)
+	build_snake()
 	build_covers()
 	counters.clear()
 	for span in level.gates:
@@ -211,3 +222,121 @@ func tick_device(cell: Vector2i) -> void:
 		for x in range(span.position.x, span.end.x):
 			counters.erase(Vector2i(x, y))
 	label.get_parent().queue_free()
+
+
+func obstacle_layer(mesh: Mesh, count: int, color: Color) -> MultiMesh:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = mesh
+	batch.instance_count = count
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = batch
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return batch
+
+
+# Два общих слоя для всех масок. Под ними настоящие блоки сжаты до нуля,
+# поэтому переключение освещения не выдаёт их цвет.
+const QUESTION := ["01110", "10001", "00001", "00010", "00100", "00000", "00100"]
+
+
+func build_masks(mesh: Mesh) -> void:
+	masks.clear()
+	mask_layer = null
+	question_layer = null
+	if level.hidden_blocks.is_empty():
+		return
+	var glyph := SurfaceTool.new()
+	glyph.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in QUESTION.size():
+		for col in QUESTION[row].length():
+			if QUESTION[row][col] == "1":
+				var dot := BoxMesh.new()
+				dot.size = Vector3(0.113, 0.045, 0.11)
+				glyph.append_from(dot, 0, Transform3D(Basis(), Vector3((col - 2) * 0.11, 0.32, (row - 3) * 0.105)))
+	mask_layer = obstacle_layer(mesh, level.hidden_blocks.size(), Level.COLORS.P)
+	question_layer = obstacle_layer(glyph.commit(), level.hidden_blocks.size(), Level.COLORS.W)
+	for cell in level.hidden_blocks:
+		var index := masks.size()
+		masks[cell] = index
+		var place := Transform3D(Basis(), cell_center(cell))
+		mask_layer.set_instance_transform(index, place)
+		question_layer.set_instance_transform(index, place)
+		blocks[cell][0].set_instance_transform(blocks[cell][1], place.scaled_local(Vector3.ZERO))
+
+
+func reveal_block(cell: Vector2i) -> void:
+	if not masks.has(cell):
+		return
+	var index := masks[cell]
+	masks.erase(cell)
+	var place := Transform3D(Basis(), cell_center(cell))
+	mask_layer.set_instance_transform(index, place.scaled_local(Vector3.ZERO))
+	question_layer.set_instance_transform(index, place.scaled_local(Vector3.ZERO))
+	if blocks.has(cell):
+		blocks[cell][0].set_instance_transform(blocks[cell][1], place)
+
+
+func build_snake() -> void:
+	if retreat:
+		retreat.kill()
+	snake_path = level.snake.duplicate()
+	if snake_path.is_empty():
+		return
+	var start := snake_path[0]
+	var tint: Color = Level.COLORS[level.get_cell(start.x, start.y)]
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.47
+	ring.outer_radius = 0.66
+	ring.rings = 24
+	ring.ring_segments = 8
+	nest = MeshInstance3D.new()
+	nest.mesh = ring
+	nest.position = cell_center(start) + Vector3.UP * 0.25
+	var rim := StandardMaterial3D.new()
+	rim.albedo_color = Level.COLORS.N
+	nest.material_override = rim
+	add_child(nest)
+	joints = obstacle_layer(RoundedBox.make(Vector3(0.48, 0.24, 0.68), 0.09, 2), snake_path.size() - 1, tint.lightened(0.36))
+	for i in range(1, snake_path.size()):
+		var a := cell_center(snake_path[i - 1])
+		var b := cell_center(snake_path[i])
+		var turn := Basis(Vector3.UP, PI / 2.0 if a.x == b.x else 0.0)
+		joints.set_instance_transform(i - 1, Transform3D(turn, (a + b) * 0.5 + Vector3.UP * 0.2))
+	# Голова проходит весь шаг вместе с мордочкой, даже если исходный блок уже убран.
+	snake_head = MeshInstance3D.new()
+	snake_head.mesh = RoundedBox.make(Vector3(0.99, 0.66, 0.99), 0.24, 3)
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = tint
+	snake_head.material_override = skin
+	snake_head.position = cell_center(snake_path.back())
+	add_child(snake_head)
+	face = Sprite3D.new()
+	face.texture = ObstacleIcon.draw_icon([
+		"...............", "...............", ".####.....####.", ".####.....####.",
+		".##.......##...", ".##.......##...", "...............", "...............",
+		"...............", "....#.....#....", ".....#####.....", "...............",
+	], Level.COLORS.W)
+	face.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	face.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	face.pixel_size = 0.055
+	face.no_depth_test = true
+	face.position = Vector3(0, 0.35, 0.18)
+	snake_head.add_child(face)
+
+
+func retreat_snake() -> void:
+	if retreat:
+		retreat.kill()
+	remove_block(snake_path.pop_back())
+	if snake_path.is_empty():
+		snake_head.queue_free()
+		nest.queue_free()
+		return
+	joints.visible_instance_count = snake_path.size() - 1
+	retreat = create_tween()
+	retreat.tween_property(snake_head, "position", cell_center(snake_path.back()), 0.09)
