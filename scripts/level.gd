@@ -29,6 +29,10 @@ var index := 0
 var size := 0
 enum Hit { MISS, COVER, BLOCK, GATE, REFILL, SNAKE }
 
+# Ключ стены — сторона ленты и номер линии по ходу движения.
+var walls: Dictionary[Vector2i, bool] = {}
+var egg_cells: Dictionary[Vector2i, Rect2i] = {}
+var egg_counts: Dictionary[Rect2i, int] = {}
 var hidden_blocks: Dictionary[Vector2i, bool] = {}
 var revealed: Array[Vector2i] = []
 # Путь от гнезда до головы. Сегменты уже входят в число целей мозаики.
@@ -86,6 +90,9 @@ func fill_map(rows: Array) -> void:
 	size = maxi(width, rows.size())
 	var left := floori((size - width) * 0.5)
 	var top := floori((size - rows.size()) * 0.5)
+	walls.clear()
+	egg_cells.clear()
+	egg_counts.clear()
 	hidden_blocks.clear()
 	revealed.clear()
 	snake.clear()
@@ -116,6 +123,9 @@ func copy_board() -> Level:
 	board.lane_fronts = lane_fronts.duplicate()
 	board.covers = covers.duplicate()
 	board.keys = keys.duplicate()
+	board.walls = walls.duplicate()
+	board.egg_cells = egg_cells.duplicate()
+	board.egg_counts = egg_counts.duplicate()
 	board.hidden_blocks = hidden_blocks.duplicate()
 	board.snake = snake.duplicate()
 	board.gates = gates.duplicate()
@@ -131,7 +141,8 @@ func gate_at(cell: Vector2i) -> Rect2i:
 
 
 func occupied_by_device(cell: Vector2i) -> bool:
-	return generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) or snake.has(cell)
+	return generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
+		or snake.has(cell) or egg_cells.has(cell)
 
 
 func free_block(cell: Vector2i) -> bool:
@@ -158,6 +169,51 @@ func add_generator(cell: Vector2i, stock: int) -> bool:
 	if stock < 1 or stock > 99 or not free_block(cell):
 		return false
 	generators[cell] = stock
+	return true
+
+
+func add_wall(start: Vector2i, length: int) -> bool:
+	if start.x < 0 or start.x >= 4 or start.y < 0 or length < 1 or length > size - start.y:
+		return false
+	for i in length:
+		if walls.has(start + Vector2i(0, i)):
+			return false
+	for i in length:
+		walls[start + Vector2i(0, i)] = true
+	if not lane_fronts.is_empty():
+		cache_lane_fronts()
+	return true
+
+
+func add_egg_box(box: Rect2i) -> bool:
+	if box.size not in [Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3)]:
+		return false
+	if not Rect2i(0, 0, size, size).encloses(box):
+		return false
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			if not free_block(Vector2i(x, y)):
+				return false
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			egg_cells[Vector2i(x, y)] = box
+	egg_counts[box] = box.get_area()
+	return true
+
+
+# До генерации очереди исключаем тупики геометрии. Замки и порядок панд
+# проверяются отдельно на готовой раскладке.
+func reachable_geometry() -> bool:
+	if walls.is_empty() and egg_counts.is_empty():
+		return true
+	var probe := copy_board()
+	probe.cache_lane_fronts()
+	while probe.blocks_left() > 0:
+		var shots := 0
+		for color in COLORS:
+			shots += probe.simulate_lap(color, size * 4)
+		if shots == 0:
+			return false
 	return true
 
 
@@ -262,6 +318,9 @@ func remove(cell: Vector2i) -> void:
 		keys.erase(cell)
 	destroyed += 1
 	cells[cell.y * size + cell.x] = ""
+	if egg_cells.has(cell):
+		break_egg(egg_cells[cell])
+		return
 	if not lane_fronts.is_empty():
 		refresh_lane(0, cell.x, cell, Vector2i.UP)
 		refresh_lane(1, size - 1 - cell.y, cell, Vector2i.LEFT)
@@ -273,6 +332,30 @@ func remove(cell: Vector2i) -> void:
 		reveal_front(1, size - 1 - cell.y)
 		reveal_front(2, size - 1 - cell.x)
 		reveal_front(3, cell.y)
+
+
+func break_egg(box: Rect2i) -> void:
+	egg_counts[box] -= 1
+	# Пока остались яйца, пустые гнёзда останавливают луч без расхода заряда.
+	if egg_counts[box] == 0:
+		egg_counts.erase(box)
+		for y in range(box.position.y, box.end.y):
+			for x in range(box.position.x, box.end.x):
+				egg_cells.erase(Vector2i(x, y))
+	# Снятие коробки может открыть несколько рядов сразу с обеих сторон.
+	for x in range(box.position.x, box.end.x):
+		rescan_front(0, x)
+		rescan_front(2, size - 1 - x)
+	for y in range(box.position.y, box.end.y):
+		rescan_front(1, size - 1 - y)
+		rescan_front(3, y)
+
+
+func rescan_front(side: int, lane: int) -> void:
+	if not lane_fronts.is_empty():
+		lane_fronts[side * size + lane] = scan_front(side, lane)
+	if not hidden_blocks.is_empty():
+		reveal_front(side, lane)
 
 
 func reveal_front(side: int, lane: int) -> void:
@@ -300,6 +383,8 @@ func refresh_lane(side: int, lane: int, removed: Vector2i, direction: Vector2i) 
 		if get_cell(candidate.x, candidate.y) != "":
 			lane_fronts[index] = candidate
 			return
+		if egg_cells.has(candidate):
+			break
 		candidate += direction
 	lane_fronts[index] = Vector2i(-1, -1)
 
@@ -316,6 +401,12 @@ func blocks_left() -> int:
 func first_block(side: int, lane: int) -> Vector2i:
 	if not lane_fronts.is_empty():
 		return lane_fronts[side * size + lane]
+	return scan_front(side, lane)
+
+
+func scan_front(side: int, lane: int) -> Vector2i:
+	if not walls.is_empty() and walls.has(Vector2i(side, lane)):
+		return Vector2i(-1, -1)
 	var cell: Vector2i
 	var dir: Vector2i
 	match side:
@@ -334,6 +425,8 @@ func first_block(side: int, lane: int) -> Vector2i:
 	for step in size:
 		if get_cell(cell.x, cell.y) != "":
 			return cell
+		if egg_cells.has(cell):
+			break
 		cell += dir
 	return Vector2i(-1, -1)
 

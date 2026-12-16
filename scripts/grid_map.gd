@@ -22,6 +22,13 @@ var snake_head: MeshInstance3D
 var face: Sprite3D
 var nest: MeshInstance3D
 var retreat: Tween
+var trays: Dictionary[Rect2i, int] = {}
+var pockets: Dictionary[Vector2i, Rect2i] = {}
+var socket_indices: Dictionary[Vector2i, int] = {}
+var eggs_left: Dictionary[Rect2i, int] = {}
+var tray_layer: MultiMesh
+var socket_layer: MultiMesh
+var wall_layer: MultiMesh
 var cover_mesh: MultiMesh
 var level: Level
 var blocks := {}  # клетка -> [MultiMesh, номер блока в нём]
@@ -42,7 +49,7 @@ func build_level(new_level: Level, field: float) -> void:
 	for row in level.size:
 		for col in level.size:
 			var color := level.get_cell(col, row)
-			if color != "":
+			if color != "" and not level.egg_cells.has(Vector2i(col, row)):
 				if not cells_by_color.has(color):
 					cells_by_color[color] = []
 				cells_by_color[color].append(Vector2i(col, row))
@@ -64,6 +71,8 @@ func build_level(new_level: Level, field: float) -> void:
 		instance.set_meta("base_color", Level.COLORS[color])
 		instance.material_override = block_material(Level.COLORS[color])
 		add_child(instance)
+	build_walls()
+	build_eggs()
 	build_masks(mesh)
 	build_snake()
 	build_covers()
@@ -168,6 +177,8 @@ func remove_block(cell: Vector2i) -> void:
 		return
 	var entry: Array = blocks[cell]
 	blocks.erase(cell)
+	if pockets.has(cell):
+		empty_pocket(cell)
 	var multimesh: MultiMesh = entry[0]
 	multimesh.set_instance_transform(entry[1], Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
 
@@ -224,15 +235,18 @@ func tick_device(cell: Vector2i) -> void:
 	label.get_parent().queue_free()
 
 
-func obstacle_layer(mesh: Mesh, count: int, color: Color) -> MultiMesh:
+func obstacle_layer(mesh: Mesh, count: int, color: Color, tinted := false) -> MultiMesh:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
+	batch.use_colors = tinted
 	batch.instance_count = count
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = batch
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
+	material.vertex_color_use_as_albedo = tinted
+	material.vertex_color_is_srgb = tinted
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
@@ -340,3 +354,84 @@ func retreat_snake() -> void:
 	joints.visible_instance_count = snake_path.size() - 1
 	retreat = create_tween()
 	retreat.tween_property(snake_head, "position", cell_center(snake_path.back()), 0.09)
+
+
+# Нумерация по ходу ленты. Поворот переносит нижний ряд на остальные стороны.
+func build_walls() -> void:
+	wall_layer = null
+	if level.walls.is_empty():
+		return
+	var count := level.walls.size()
+	wall_layer = obstacle_layer(RoundedBox.make(Vector3(0.98, 0.62, 0.62), 0.09, 2), count, Level.COLORS.N)
+	var stripes := obstacle_layer(RoundedBox.make(Vector3(0.28, 0.06, 0.52), 0.03, 1), count, Level.COLORS.Y)
+	var center := Vector3(level.size * 0.5, 0.45, level.size * 0.5)
+	var index := 0
+	for lane in level.walls:
+		var turn := Basis(Vector3.UP, lane.x * PI * 0.5)
+		var pos := center + turn * Vector3(lane.y + 0.5 - center.x, 0, center.z + 0.44)
+		wall_layer.set_instance_transform(index, Transform3D(turn, pos))
+		stripes.set_instance_transform(index, Transform3D(turn * Basis(Vector3.UP, -0.5), pos + Vector3.UP * 0.32))
+		index += 1
+
+
+# Отдельные слои для коробок, лунок и всех цветов яиц. Визуальный остаток
+# меняется при прилёте, даже если на поле уже рассчитан следующий выстрел.
+func build_eggs() -> void:
+	trays.clear()
+	socket_indices.clear()
+	pockets = level.egg_cells.duplicate()
+	eggs_left = level.egg_counts.duplicate()
+	tray_layer = null
+	socket_layer = null
+	if pockets.is_empty():
+		return
+	tray_layer = obstacle_layer(RoundedBox.make(Vector3(1, 0.26, 1), 0.10, 2), eggs_left.size(), Level.COLORS.O)
+	for box in eggs_left:
+		var center := cell_center(box.position) + Vector3(box.size.x - 1, -0.54, box.size.y - 1) * 0.5
+		var shape := Basis.from_scale(Vector3(box.size.x - 0.04, 1, box.size.y - 0.04))
+		tray_layer.set_instance_transform(trays.size(), Transform3D(shape, center))
+		trays[box] = trays.size()
+	var socket := CylinderMesh.new()
+	socket.top_radius = 0.46
+	socket.bottom_radius = 0.42
+	socket.height = 0.08
+	socket.radial_segments = 16
+	socket_layer = obstacle_layer(socket, pockets.size(), Level.COLORS.N)
+	var shell := SphereMesh.new()
+	shell.radial_segments = 20
+	shell.rings = 12
+	var arrays := shell.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in points.size():
+		var v := points[i]
+		points[i] = Vector3(v.x * (0.73 + 0.32 * v.z), v.y * 0.85, v.z * 0.91)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	var egg := ArrayMesh.new()
+	egg.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var eggs := obstacle_layer(egg, pockets.size(), Level.COLORS.W, true)
+	var index := 0
+	for cell in pockets:
+		var pos := cell_center(cell)
+		socket_indices[cell] = index
+		socket_layer.set_instance_transform(index, Transform3D(Basis(), pos - Vector3.UP * 0.12))
+		eggs.set_instance_transform(index, Transform3D(Basis(), pos + Vector3.UP * 0.12))
+		eggs.set_instance_color(index, Level.COLORS[level.get_cell(cell.x, cell.y)])
+		blocks[cell] = [eggs, index]
+		index += 1
+
+
+func empty_pocket(cell: Vector2i) -> void:
+	var box := pockets[cell]
+	eggs_left[box] -= 1
+	if eggs_left[box] > 0:
+		return
+	var gone := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
+	tray_layer.set_instance_transform(trays[box], gone)
+	trays.erase(box)
+	eggs_left.erase(box)
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			var pocket := Vector2i(x, y)
+			socket_layer.set_instance_transform(socket_indices[pocket], gone)
+			socket_indices.erase(pocket)
+			pockets.erase(pocket)

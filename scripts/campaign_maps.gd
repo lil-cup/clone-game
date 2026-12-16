@@ -58,10 +58,18 @@ func open(number: int) -> Level:
 	for cell in data.get("generators", {}):
 		if not level.add_generator(cell, data.generators[cell]):
 			return null
+	for start in data.get("walls", {}):
+		if not level.add_wall(start, data.walls[start]):
+			return null
+	for box in data.get("egg_boxes", []):
+		if not level.add_egg_box(box):
+			return null
 	for cell in data.get("hidden_blocks", []):
 		if not level.add_hidden(cell):
 			return null
 	if data.has("snake") and not level.add_snake(data.snake):
+		return null
+	if not level.reachable_geometry():
 		return null
 	# На крупных картинах увеличиваем заряды, чтобы не удлинять очередь вдвое.
 	if level.blocks_left() >= 1000:
@@ -108,16 +116,19 @@ static func valid(data: Variant) -> bool:
 	var rows: Variant = data.get("map")
 	if not rows is Array or rows.is_empty() or not rows[0] is String:
 		return false
+	var boxes: Variant = data.get("egg_boxes", [])
+	if not boxes is Array or not boxes.all(func(box): return box is Rect2i):
+		return false
 	for field in ["hidden_blocks", "snake"]:
 		var path: Variant = data.get(field, [])
 		if not path is Array or not path.all(func(cell): return cell is Vector2i):
 			return false
-	for field in ["durability", "keys", "gates", "generators"]:
+	for field in ["durability", "keys", "gates", "generators", "walls"]:
 		var entries: Variant = data.get(field, {})
 		if not entries is Dictionary:
 			return false
 		for cell in entries:
-			if field in ["gates", "generators"] and not entries[cell] is int:
+			if field in ["gates", "generators", "walls"] and not entries[cell] is int:
 				return false
 			if field == "gates":
 				if not cell is Rect2i:
