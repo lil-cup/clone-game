@@ -1,8 +1,8 @@
 extends "res://tools/reserve_queues.gd"
 
 
-func distribute(board: Level, plan: Dictionary, attempt: int) -> Array[Array]:
-	var cols := super.distribute(board,plan,attempt)
+func distribute(board: Level, plan: Dictionary, attempt: int, prefer_edge := false, charge := 0) -> Array[Array]:
+	var cols := super.distribute(board,plan,attempt,prefer_edge,charge)
 	if cols.is_empty() or plan.link == 0:
 		return cols
 	var rng := RandomNumberGenerator.new()

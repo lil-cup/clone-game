@@ -4,7 +4,7 @@ extends RefCounted
 const ACTIVE_COUNT := 80
 const RHYTHM := [
 	"EEEEEEEEEE", "EEEEEEMEEE", "EMEHEHEMVE", "EMVEMHMVEE",
-	"EMEHVEMEHE", "EMHVEEMEHM", "MEHVEMEHVE", "EMHEVEMEHM",
+	"MEHEMHEMEE", "HMEMEHMHEH", "MEMEEVEMEE", "EMVEVEVEME",
 ]
 const LESSONS := {
 	1: "launch", 2: "charges", 3: "reserve", 5: "extra_slot",
@@ -12,7 +12,7 @@ const LESSONS := {
 	40: "timer", 55: "triple", 70: "deep_queue",
 }
 # Увеличиваем границу только вместе с переносом проверенных пакетов.
-const REVISED_THROUGH := 40
+const REVISED_THROUGH := 80
 const NEW_LESSONS := {
 	1:"launch", 2:"charges", 3:"reserve", 5:"extra_slot", 8:"hidden", 14:"pair",
 	20:"pick", 27:"shuffle", 30:"durability", 40:"keys", 41:"timer", 50:"triple",
@@ -25,21 +25,12 @@ static func lesson_at(number: int, through := REVISED_THROUGH) -> String:
 	return (NEW_LESSONS if number <= through else LESSONS).get(number, "")
 
 
-# Между переносами пакетов первый доступный таймер ещё на старой карте.
-# Не меняем подпись очереди второго пакета ради временной подсказки.
-static func play_lesson(number: int, through := REVISED_THROUGH) -> String:
-	var key := lesson_at(number, through)
-	if key.is_empty() and not SECONDS.is_empty() and number == SECONDS.keys().min():
-		return "timer"
-	return key
-
-
 static func unlock_at(lesson: String, through := REVISED_THROUGH) -> int:
 	var planned: int = NEW_LESSONS.find_key(lesson)
 	return planned if planned <= through else LESSONS.find_key(lesson)
 
 
-const SECONDS := {60: 95, 80: 115}
+const SECONDS := {41: 140, 61: 115}
 const TIERS := {"E": 0, "M": 0, "H": 1, "V": 2}
 const CRYSTALS := {"E": 0, "M": 0, "H": 1, "V": 2}
 

@@ -47,7 +47,7 @@ func example(key: String) -> Level:
 	board.campaign_layouts = [{"columns":cols}]
 	board.revised_through = 200
 	# Отдельная сцена с действующим таймером для проверки паузы на каждом уроке.
-	board.index = 59
+	board.index = 40
 	return board
 
 
@@ -123,14 +123,14 @@ func run() -> void:
 			root.size = viewport
 			for i in 7:
 				await process_frame
-			assert(paused and game.time_left == 95 and guide.focus.has_area(), key)
+			assert(paused and game.time_left == 140 and guide.focus.has_area(), key)
 			assert(not guide.bubble.get_rect().intersects(guide.focus), str([key,viewport,guide.bubble.get_rect(),guide.focus]))
 			assert(guide.bubble.position.y > game.header.get_global_rect().end.y, key)
 			assert(guide.bubble.get_rect().end.y < game.booster_bar.global_position.y, key)
 		guide.advance()
 		for i in 6:
 			await process_frame
-		assert(paused and guide.step == Tutorial.Step.PRACTICE and game.time_left == 95, key)
+		assert(paused and guide.step == Tutorial.Step.PRACTICE and game.time_left == 140, key)
 		assert(not guide.focus.intersects(guide.bubble.get_rect()) and guide.hit_area.visible)
 		for down in [true, false]:
 			var event := InputEventMouseButton.new()
@@ -141,7 +141,7 @@ func run() -> void:
 		assert(not paused and game.on_belt_count() > 0 and Progress.read("guide_" + key) == 1, key)
 		await process_frame
 		await process_frame
-		assert(game.time_left < 95)
+		assert(game.time_left < 140)
 		print("PASS ", key)
 	var menu_profile := Progress.test_config
 	Progress.write("guide_skip", 1)

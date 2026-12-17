@@ -50,7 +50,7 @@ func build(board: Level, plan: Dictionary) -> Array:
 	return []
 
 
-func distribute(board: Level, plan: Dictionary, attempt: int) -> Array[Array]:
+func distribute(board: Level, plan: Dictionary, attempt: int, prefer_edge := false, charge := 0) -> Array[Array]:
 	var n: int = plan.level
 	var rng := RandomNumberGenerator.new()
 	rng.seed = n*10000 + attempt
@@ -60,9 +60,10 @@ func distribute(board: Level, plan: Dictionary, attempt: int) -> Array[Array]:
 		low = 7*board.column_count
 	var blocks := board.blocks_left()
 	var target := clampi(roundi(blocks/23.0), low+2, high-4)
-	var gentle := n in EDGE
+	var gentle := n in EDGE or prefer_edge
 	if gentle or n in CHARGE:
-		target = clampi(roundi(float(blocks)/CHARGE.get(n,20)),low,high-2)
+		var amount: int = charge if charge > 0 else CHARGE.get(n,20)
+		target = clampi(roundi(float(blocks)/amount),low,high-2)
 	var cap := maxi(11,roundi(float(blocks)/target)+rng.randi_range(-2,2))
 	board.settings = {"min_ammo":Level.MIN_AMMO,"caps":[maxi(10,cap-3),cap,cap+3],
 		"spread":lerpf(0.85,0.42,plan.index/100.0)}

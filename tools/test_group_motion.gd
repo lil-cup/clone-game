@@ -119,7 +119,22 @@ func finale_without_boosters() -> bool:
 	return true
 
 
+func vanish_during_landing() -> void:
+	await load_case(3)
+	var rider := Shooter.new()
+	game.add_child(rider)
+	rider.setup("R", 0)
+	game.finish_lap(rider)
+	var landing := rider.landing
+	assert(landing.is_valid() and rider.slot == 0)
+	game.vanish(rider)
+	assert(not landing.is_valid() and game.slots.count(null) == 5)
+	await create_timer(Game.MOVE_TIME + 0.1).timeout
+	assert(not is_instance_valid(rider))
+
+
 func run() -> void:
+	await vanish_during_landing()
 	for size in [5,4,3,2]:
 		if not await lap(size):
 			quit(1)

@@ -214,7 +214,7 @@ func cell_center(cell: Vector2i) -> Vector3:
 func build_counter(span: Rect2i, count: int, refill: bool) -> void:
 	var center := cell_center(span.position) + Vector3(span.size.x - 1, 0, span.size.y - 1) * 0.5
 	var rail := MeshInstance3D.new()
-	var width := 0.76 if refill else 0.56
+	var width := 1.15 if refill else 0.68
 	rail.mesh = RoundedBox.make(Vector3(span.size.x - 1 + width, 0.18, span.size.y - 1 + width), 0.08, 2)
 	rail.position = center + Vector3.UP * 0.38
 	var mat := StandardMaterial3D.new()
@@ -226,8 +226,9 @@ func build_counter(span: Rect2i, count: int, refill: bool) -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.font_size = 72
-	label.pixel_size = (0.008 if refill else 0.011) * clampf(level.size / 14.0, 1.0, 1.6)
-	label.outline_size = 12
+	# Сохраняем читаемость счётчика при уменьшении клеток на плотных картах.
+	label.pixel_size = (0.018 if refill else 0.021) * clampf(level.size / 25.0, 0.8, 1.6)
+	label.outline_size = 18
 	label.position.y = 0.12
 	label.modulate = Level.COLORS.T if refill else Level.COLORS.W
 	label.text = ("+" if refill else "") + str(count)

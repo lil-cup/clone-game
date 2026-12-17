@@ -29,7 +29,7 @@ func run() -> void:
 		assert(current_scene.booster_bar.buttons.has("slot") == (index >= 4))
 		assert(game.booster_bar.buttons.has("pick") == (index >= 19))
 		assert(game.booster_bar.buttons.has("shuffle") == (index >= 26))
-		assert((game.time_label != null) == (index in [59, 79]))
+		assert((game.time_label != null) == (index in [40, 60]))
 		assert(game.level.difficulty == Level.difficulty_of(index))
 		current_scene.show_result(true)
 		var result := game.result_panel.get_parent().get_child(-1) as ResultScreen
@@ -38,7 +38,7 @@ func run() -> void:
 		assert((result.gem_reward != null) == (gems > 0))
 		if gems:
 			assert(result.gem_reward.get_child(1).text == str(gems))
-		if index in [23, 28, 79]:
+		if index in [23, 28, 60]:
 			await create_timer(1.0).timeout
 			assert(result.gem_reward.get_rect().end.x <= result.stage.size.x)
 			assert(not result.amount.get_rect().intersects(result.gem_reward.get_rect()))
@@ -49,9 +49,9 @@ func run() -> void:
 		await process_frame
 		assert(Progress.completed() == index + 1)
 		var next_number := index + 2
-		if next_number in [60, 80]:
-			assert(current_scene.badge.get_child(0).text == "На время · " + {60:"1:35", 80:"1:55"}[next_number])
-		if next_number in [17, 22, 28, 32, 35, 37]:
+		if next_number in [41, 61]:
+			assert(current_scene.badge.get_child(0).text == "На время · " + {41:"2:20", 61:"1:55"}[next_number])
+		if next_number in [17, 22, 28, 32, 35, 37, 45, 48, 52, 54, 57, 63, 68, 72, 79]:
 			assert(current_scene.badge != null)
 			assert(current_scene.badge.get_child(0).text == "Средний")
 			assert(current_scene.buttons[0].color != Color("2f80ff"))
@@ -61,7 +61,7 @@ func run() -> void:
 		if index + 1 < Level.count():
 			current_scene.start(index + 1)
 			await scene_changed
-	assert(Progress.coins() == 3200 and Progress.crystals() == 29)
+	assert(Progress.coins() == 3200 and Progress.crystals() == 25)
 	root.get_node("Soundtrack").stop()
 	await create_timer(2.5).timeout
 	print("PASS переходы по всей кампании")

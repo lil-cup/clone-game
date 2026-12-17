@@ -14,11 +14,12 @@ func run() -> void:
 	var packs := Maps.new()
 	var plan := Plan.generate()
 	var checked := 0
-	for n in range(1, 41):
+	for n in range(1, 81):
 		var stage: Dictionary = plan[n - 1]
 		var board := packs.open_playable(n)
 		assert(board != null and board.column_count == stage.columns, str(n))
-		assert(Level.Campaign.describe(n).difficulty == stage.tier and Level.time_limit_for(n-1) == 0)
+		assert((Level.time_limit_for(n-1) > 0) == (stage.tier == "T"))
+		assert(Level.Campaign.describe(n).difficulty == ("M" if stage.tier == "T" else stage.tier))
 		var art := Gallery.card(n)
 		var ref := Level.new()
 		ref.fill_map(art.map)
@@ -41,13 +42,17 @@ func run() -> void:
 			assert(link == stage.link)
 			for cell in board.covers:
 				totals[board.get_cell(cell.x, cell.y)] -= board.covers[cell]
+			for span in board.gates:
+				totals[board.get_cell(span.position.x, span.position.y)] -= board.gates[span]
+			for cell in board.generators:
+				totals[board.get_cell(cell.x, cell.y)] -= board.generators[cell]
 			for color in Level.COLORS:
 				assert(board.cells.count(color) == totals.get(color,0), str([n, color]))
 			checked += 1
 		assert(seen.size() == stage.layouts)
-	assert(checked == 151)
-	print("PASS 151 layouts, art, links, ammo")
-	for n in [30, 40]:
+	assert(checked == 311)
+	print("PASS 311 layouts, art, links, ammo")
+	for n in [30, 40, 55, 70]:
 		for i in 4:
 			Progress.test_config = ConfigFile.new()
 			Progress.write("campaign_layout_%d" % (n-1), i)
@@ -69,19 +74,20 @@ func run() -> void:
 			assert(game.time_label == null and game.booster_bar.next_gift() == "")
 			guide.advance()
 			assert(guide.target != null and guide.step == Tutorial.Step.PRACTICE, str([n,i]))
-			var initial := game.level.covers.duplicate()
+			var field := {30:"covers", 40:"keys", 55:"gates", 70:"generators"}
+			var initial: Dictionary = game.level.get(field[n]).duplicate()
+			assert(not initial.is_empty())
 			if n == 30:
 				assert(initial.keys().any(func(cell):
 					return game.level.get_cell(cell.x, cell.y) == guide.target.color and focus.has_point(game.camera.unproject_position(game.grid.cell_to_world(cell)))))
 			guide.hit_area.pressed.emit()
 			assert(not paused)
-			for frame in 600:
+			for frame in 1200:
 				await process_frame
-				if game.level.covers != initial or (n == 40 and game.grid.key_icons.is_empty()):
+				if game.level.get(field[n]) != initial and game.grid.key_icons.is_empty():
 					break
-			if n == 30:
-				assert(game.level.covers != initial)
-			else:
+			assert(game.level.get(field[n]) != initial)
+			if n == 40:
 				assert(game.level.keys.is_empty() and game.grid.key_icons.is_empty())
 				for col in game.columns:
 					for s in col: assert(s.lock_id.is_empty())

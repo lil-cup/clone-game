@@ -16,8 +16,9 @@ func run() -> void:
 	assert(fps in [30, 60])
 	var failures := 0
 	var samples := PackedInt64Array()
-	for n in [20, 25, 65, 40, 60, 80]:
+	for n in Level.Campaign.SECONDS:
 		for variant in 4:
+			Progress.write("campaign_layout_%d" % (n - 1), variant)
 			Game.level_index = n - 1
 			change_scene_to_file("res://scenes/game.tscn")
 			await scene_changed

@@ -60,7 +60,7 @@ var campaign_layouts: Array = []
 
 
 func lesson_id() -> String:
-	return Campaign.play_lesson(index + 1, revised_through)
+	return Campaign.lesson_at(index + 1, revised_through)
 
 
 static func count() -> int:

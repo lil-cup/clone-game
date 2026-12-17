@@ -3,12 +3,6 @@ extends SceneTree
 const Packs = preload("res://scripts/campaign_maps.gd")
 const Builder = preload("res://tools/campaign_queues.gd")
 
-# Номера попыток, прошедших проверку в игровой сцене на ×1 (check_timers.gd).
-const CHECKED := {
-	65: [3, 4, 5, 17],
-	60: [0, 1, 2, 4], 80: [4, 16, 41, 28],
-}
-
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 1 or not args[0].is_valid_int():
@@ -20,7 +14,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var builder := Builder.new()
-	var revised := preload("res://tools/first_queues.gd").new() if first == 1 else null
+	var revised := preload("res://tools/first_queues.gd").new() if first in [1, 41] else null
 	var packs := Packs.new()
 	var data := {}
 	var source := Packs.read_pack(first)
@@ -34,13 +28,9 @@ func _initialize() -> void:
 			quit(1)
 			return
 		var level := packs.open(number)
-		# На обычных картах с длинными очередями ослабляем давление на резерв.
-		if level and number == 65:
-			level.settings.links = [0, 0]
-			level.settings.hidden = [0.0, 0.06]
 		var layouts := []
 		if level:
-			layouts = revised.prepare(level) if revised else builder.build(level, CHECKED.get(number, []))
+			layouts = revised.prepare(level) if revised else builder.build(level)
 		if layouts.is_empty():
 			push_error("Не удалось подготовить уровень %d" % number)
 			quit(1)

@@ -14,11 +14,11 @@ func _initialize() -> void:
 	for n in range(1, Level.count() + 1):
 		var level := packs.open_playable(n)
 		assert(level != null, str(n))
-		assert((Level.time_limit_for(n-1) > 0) == (n in [60, 80]))
+		assert((Level.time_limit_for(n-1) > 0) == (n in [41, 61]))
 		for entry in level.campaign_layouts:
 			var cols := level.attempt_columns()
 			assert(builder.solved(level, cols, entry.proof), str(n))
-			if n == 55:
+			if n == 50:
 				assert(cols.filter(func(c): return c[0].get("group_size", 1) == 3).size() == 3)
 			var hidden := 0
 			var linked := 0
@@ -31,13 +31,13 @@ func _initialize() -> void:
 						assert(not item.has("pair"))
 			if n == 40:
 				assert(level.valid_locks(cols) and level.keys.size() == 1)
-			if n == 60:
-				assert(level.blocks_left() in range(500, 651) and linked == 2 and hidden in [1, 2, 3])
-			if n == 70:
+			if n == 41:
+				assert(linked == 0 and hidden == 0)
+			if n == 65:
 				assert(cols.all(func(c): return c.size() >= 7))
 				assert(cols.any(func(c): return not c[1].hide and c[0].color != c[1].color and not c[0].has("pair") and not c[1].has("pair")))
-			if n == 80:
-				assert(level.blocks_left() in range(650, 851) and linked == 5 and hidden > 0)
+			if n == 61:
+				assert(linked == 0 and hidden in [1, 2, 3])
 			total += 1
 	assert(total == 311)
 	print("PASS 80 карт, 311 раскладка")

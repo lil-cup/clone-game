@@ -529,6 +529,9 @@ func vanish(s: Shooter) -> void:
 		# Напарница может отстреляться, пока эта пушка ещё въезжает.
 		entering[s].kill()
 		entering.erase(s)
+	# Последний выстрел связки может застать напарницу на пути в запас.
+	if s.landing and s.landing.is_valid():
+		s.landing.kill()
 	if s.slot >= 0:
 		slots[s.slot] = null
 		s.slot = -1
@@ -562,7 +565,8 @@ func finish_lap(s: Shooter) -> void:
 	# Сначала спускаемся вдоль левого края, затем поворачиваем к свободному слоту.
 	var start := s.position
 	var bend := Vector3(start.x, 0, bottom_edge() + 3.0)
-	var t := create_tween()
+	var t := s.create_tween()
+	s.landing = t
 	t.tween_method(func(progress: float):
 		if s.slot >= 0:
 			s.position = start.bezier_interpolate(bend, bend, slot_position(s.slot), progress),

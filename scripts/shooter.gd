@@ -11,6 +11,7 @@ var distance := 0.0           # сколько проехал по ленте з
 var last_lane := Vector2i(-1, -1)
 var column := -1
 var slot := -1
+var landing: Tween
 
 var link_order := 0
 var linked: Array[Shooter] = []  # остальные пушки связки

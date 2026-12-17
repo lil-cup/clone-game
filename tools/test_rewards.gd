@@ -10,9 +10,9 @@ func _initialize() -> void:
 		var before := Progress.crystals()
 		var expected := 0
 		match index + 1:
-			24, 26, 36, 44, 49, 53, 59, 60, 63, 68, 73, 79, 80:
+			24, 26, 36, 41, 43, 46, 51, 56, 58, 60, 61:
 				expected = 1
-			29, 33, 38, 45, 54, 64, 69, 75:
+			29, 33, 38, 66, 73, 75, 77:
 				expected = 2
 		Progress.complete(index)
 		assert(Progress.coins() == 137 + 40 * (index + 1))
@@ -22,7 +22,7 @@ func _initialize() -> void:
 		assert(Progress.test_config.parse(saved) == OK)
 		Progress.complete(index)
 		assert(Progress.test_config.encode_to_text() == saved)
-	assert(Progress.crystals() == 36)
+	assert(Progress.crystals() == 32)
 	assert(Progress.take_coins_to_show() == 3200)
 	assert(Progress.take_coins_to_show() == 0)
 	Progress.complete(80)
@@ -30,6 +30,6 @@ func _initialize() -> void:
 	Progress.reset()
 	for index in 80:
 		Progress.complete(index)
-	assert(Progress.completed() == 80 and Progress.coins() == 3337 and Progress.crystals() == 36)
+	assert(Progress.completed() == 80 and Progress.coins() == 3337 and Progress.crystals() == 32)
 	print("PASS награды, сохранение, повтор и сброс")
 	quit()
