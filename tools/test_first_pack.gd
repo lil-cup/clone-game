@@ -22,7 +22,7 @@ func run() -> void:
 		assert(board != null and board.column_count == stage.columns, str(n))
 		assert((Level.time_limit_for(n-1) > 0) == (stage.tier == "T"))
 		assert(Level.Campaign.describe(n).difficulty == ("M" if stage.tier == "T" else stage.tier))
-		var art: Dictionary = Gallery.card(n) if n <= 80 else Maps.read_pack(81 if n <= 120 else 121)[n]
+		var art: Dictionary = Gallery.card(n) if n <= 80 else Maps.read_pack(n - (n - 1) % Maps.PACK_SIZE)[n]
 		assert(not titles.has(art.name) and not designs.has(str(art.map)), str(n))
 		titles[art.name] = true
 		designs[str(art.map)] = true
@@ -39,6 +39,9 @@ func run() -> void:
 		for entry in board.campaign_layouts:
 			var cols: Array = entry.columns
 			assert(cols.size() == stage.columns and Links.valid(cols) and board.valid_locks(cols))
+			assert(Level.valid_pipes(cols))
+			var has_pipe := cols.any(func(c): return c.back().get("pipe", false))
+			assert(has_pipe == (n in [171, 176, 180, 185, 190, 194, 197]))
 			var order := str(cols.map(func(col): return col.map(func(item): return item.color)))
 			assert(not seen.has(order), str(n))
 			seen[order] = true
@@ -66,9 +69,9 @@ func run() -> void:
 				assert(board.cells.count(color) == totals.get(color,0), str([n, color]))
 			checked += 1
 		assert(seen.size() == stage.layouts)
-	assert(checked == 551)
-	print("PASS 551 layouts, art, links, ammo")
-	for n in [30, 40, 55, 70, 85, 100, 110, 120, 140]:
+	assert(checked == 791)
+	print("PASS 791 layouts, art, links, ammo")
+	for n in [30, 40, 55, 70, 85, 100, 110, 120, 140, 160, 171, 200]:
 		for i in 4:
 			Progress.test_config = ConfigFile.new()
 			Progress.write("campaign_layout_%d" % (n-1), i)
@@ -90,9 +93,12 @@ func run() -> void:
 			assert(game.time_label == null and game.booster_bar.next_gift() == "")
 			guide.advance()
 			assert(guide.target != null and guide.step == Tutorial.Step.PRACTICE, str([n,i]))
-			var field := {30:"covers", 40:"keys", 55:"gates", 70:"generators", 85:"hidden_blocks", 100:"snake", 140:"egg_counts"}
-			if n in [110, 120]:
-				assert(game.launch_order(guide.target).size() == (4 if n == 110 else 1))
+			var field := {30:"covers", 40:"keys", 55:"gates", 70:"generators", 85:"hidden_blocks", 100:"snake", 140:"egg_counts", 200:"ice"}
+			if n in [110, 120, 160, 171]:
+				assert(game.launch_order(guide.target).size() == {110:4, 120:1, 160:5, 171:1}[n])
+				var stock := game.pipe_stock
+				if n == 171:
+					assert(game.pipes.has(guide.target.column))
 				var blocks := game.level.blocks_left()
 				guide.hit_area.pressed.emit()
 				assert(not paused)
@@ -101,6 +107,8 @@ func run() -> void:
 					if game.level.blocks_left() < blocks:
 						break
 				assert(game.level.blocks_left() < blocks)
+				if n == 171:
+					assert(game.pipe_stock < stock)
 				print("PASS lesson ", n, "/", i + 1)
 				continue
 			var initial: Variant = game.level.get(field[n]).duplicate()
@@ -112,9 +120,13 @@ func run() -> void:
 			assert(not paused)
 			for frame in 1200:
 				await process_frame
+				if n == 200 and game.level.ice.has(initial.keys()[0]):
+					continue
 				if game.level.get(field[n]) != initial and game.grid.key_icons.is_empty():
 					break
 			assert(game.level.get(field[n]) != initial)
+			if n == 200:
+				assert(not game.level.ice.has(initial.keys()[0]))
 			if n == 40:
 				assert(game.level.keys.is_empty() and game.grid.key_icons.is_empty())
 				for col in game.columns:

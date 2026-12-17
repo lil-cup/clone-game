@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Запуск с --fixed-fps 60 или --fixed-fps 30 с аргументом -- 30. Проверяем игру без бустеров, до трёх панд на ленте.
+# Запуск с --fixed-fps 60 или --fixed-fps 30 с аргументом -- 30. Проверяем игру без бустеров, до трёх панд или одна крупная связка.
 # Интервал между попытками хода полсекунды. Это не прогноз результатов игроков.
 var sim := preload("res://tools/queue_simulation.gd").new()
 
@@ -25,7 +25,7 @@ func run() -> void:
 			var game := current_scene as Game
 			assert(not paused and not game.speed_boost_active)
 			var frame := 0
-			while not game.finished and not game.board_cleared and frame < 150 * fps:
+			while not game.finished and not game.board_cleared and frame < 240 * fps:
 				if frame % (fps / 2) == 0:
 					choose(game)
 				var start := Time.get_ticks_usec()
@@ -55,7 +55,7 @@ func choose(game: Game) -> void:
 	for s: Shooter in options:
 		var team: Array[Shooter] = [s]
 		team.append_array(s.linked)
-		if team.size() + game.on_belt_count() > 3 or not team.all(func(m): return game.can_go(m, team)):
+		if team.size() + game.on_belt_count() > mini(game.belt_limit, maxi(3,team.size())) or not team.all(func(m): return game.can_go(m, team)):
 			continue
 		var copy := game.level.copy_board()
 		var group := team.map(func(m): return {"color":m.color, "ammo":m.ammo})

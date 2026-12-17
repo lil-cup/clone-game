@@ -104,5 +104,7 @@ static func action(game: Game, key: String) -> Shooter:
 			"egg_boxes":
 				if preview.egg_counts != board.egg_counts: return panda
 			"ice":
-				if preview.ice != board.ice: return panda
+				if not board.ice.is_empty():
+					var cell: Vector2i = board.ice.keys()[0]
+					if preview.ice.get(cell, 0) < board.ice[cell]: return panda
 	return null

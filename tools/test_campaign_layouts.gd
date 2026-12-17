@@ -4,7 +4,7 @@ func _initialize() -> void:
 	Progress.test_config = ConfigFile.new()
 	Progress.write("completed", 67)
 	Progress.write("coins", 150)
-	assert(Level.count() == 140)
+	assert(Level.count() == 200)
 	assert(Progress.completed() == 0 and Progress.coins() == 150)
 	Progress.complete(0)
 	assert(Progress.completed() == 1 and Progress.read("completed") == 67)
@@ -18,8 +18,8 @@ func _initialize() -> void:
 		for entry in level.campaign_layouts:
 			var cols := level.attempt_columns()
 			assert(builder.solved(level, cols, entry.proof), str(n))
-			if n in [50, 110]:
-				var size := 3 if n == 50 else 4
+			if n in [50, 110, 160]:
+				var size: int = {50: 3, 110: 4, 160: 5}[n]
 				assert(cols.filter(func(c): return c[0].get("group_size", 1) == size).size() == size)
 			var hidden := 0
 			var linked := 0
@@ -40,6 +40,6 @@ func _initialize() -> void:
 			if n == 61:
 				assert(linked == 0 and hidden in [1, 2, 3])
 			total += 1
-	assert(total == 551)
-	print("PASS 140 карт, 551 раскладка")
+	assert(total == 791)
+	print("PASS 200 карт, 791 раскладка")
 	quit()
