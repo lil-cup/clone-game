@@ -65,7 +65,7 @@ func attempt(n: int, variant: int, allow_pick: bool) -> void:
 	print("scene,", n, ",", variant+1, ",", int(allow_pick), ",", int(used), ",", outcome, ",", frame, ",", launches, ",", peak, ",", game.level.blocks_left())
 
 
-func choose(game: Game, occupied: int, allow_pick: bool) -> void:
+func choose(game: Game, occupied: int, allow_pick: bool, full_belt := false) -> void:
 	var options := game.slots.filter(func(s): return s != null)
 	for col in game.columns:
 		if not col.is_empty():
@@ -76,7 +76,7 @@ func choose(game: Game, occupied: int, allow_pick: bool) -> void:
 	var riding := game.on_belt_count()
 	# Четвёрки и пятёрки могут выйти целиком на пустую ленту.
 	# В конце панды остаются на ленте. Оставшиеся в запасе должны иметь доступ к ней.
-	var capacity := game.belt_limit if game.endgame() else mini(3, game.belt_limit)
+	var capacity := game.belt_limit if full_belt or game.endgame() else mini(3, game.belt_limit)
 	for s: Shooter in options:
 		var team: Array[Shooter] = [s]
 		team.append_array(s.linked)
@@ -108,7 +108,7 @@ func find_pick(game: Game, occupied: int, best: float) -> Shooter:
 		if col.size() < 2:
 			continue
 		var s: Shooter = col[1]
-		if s.visible and not s.hidden and s.linked.is_empty():
+		if s.visible and not s.hidden and s.linked.is_empty() and s.lock_id.is_empty():
 			var score := rate(game, [s], occupied, true)
 			if score > best and score > 0:
 				selected = s

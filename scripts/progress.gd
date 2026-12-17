@@ -112,10 +112,14 @@ static func use_booster(id: String) -> void:
 
 # Купить один бустер за монеты. false — монет не хватает.
 static func buy_booster(id: String) -> bool:
-	if coins() < BOOSTER_PRICE:
+	var cfg := load_config()
+	var balance := int(cfg.get_value("progress", "coins", 0))
+	if balance < BOOSTER_PRICE:
 		return false
-	write("coins", coins() - BOOSTER_PRICE)
-	write(booster_key("boosters", id), boosters(id) + 1)
+	var key := booster_key("boosters", id)
+	cfg.set_value("progress", "coins", balance - BOOSTER_PRICE)
+	cfg.set_value("progress", key, int(cfg.get_value("progress", key, 0)) + 1)
+	save_config(cfg)
 	return true
 
 

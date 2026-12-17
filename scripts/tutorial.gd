@@ -412,7 +412,7 @@ func booster_used(id: String) -> void:
 		return
 	var message := "Теперь на ленте %d мест!" % game.belt_limit
 	if id == "pick":
-		message = "Нажми на любую панду в очереди, даже в самом дальнем ряду."
+		message = "Выбери панду без замка. Если она в связке, поедет вся группа."
 	elif id == "shuffle":
 		message = "Панды поменялись местами. Посмотри, кто теперь впереди!"
 	say(Step.TIP, "Твой ход", message, "", 4, id)

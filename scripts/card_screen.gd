@@ -189,6 +189,8 @@ func cancel() -> void:
 
 
 func close_with(action: Callable) -> void:
+	if button.disabled:
+		return
 	button.disabled = true
 	mouse_filter = MOUSE_FILTER_IGNORE
 	var t := create_tween()

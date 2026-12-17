@@ -1386,13 +1386,58 @@ func add_belt_slot() -> void:
 # Бустер «перемешать»: стрелки в колонках меняются местами, высота колонок та же.
 # Связанные пары остаются где стояли — иначе пара могла бы встать в одну колонку
 # друг за другом и уже никогда не уехать.
-func shuffle_columns() -> void:
-	var free: Array[Shooter] = []
+func can_shuffle_columns() -> bool:
+	var first: Shooter
 	for col in columns:
 		for s: Shooter in col:
-			if s.can_shuffle():
-				free.append(s)
+			if not s.can_shuffle():
+				continue
+			if first == null:
+				first = s
+			elif first.color != s.color or first.ammo != s.ammo:
+				return true
+	return false
+
+
+func shuffle_columns() -> bool:
+	var free: Array[Shooter] = []
+	var front := -1
+	for col in columns:
+		for s: Shooter in col:
+			if not s.can_shuffle():
+				continue
+			if front < 0 and s == col.front():
+				front = free.size()
+			free.append(s)
+	if free.size() < 2:
+		return false
+
+	# Если впереди только группы и замки, меняем порядок в глубине.
+	var position_index := maxi(front, 0)
+	var first := free[position_index]
 	free.shuffle()
+	var best := -1
+	var score := -1.0
+	var hits := {}
+	for i in free.size():
+		var candidate := free[i]
+		if candidate.color == first.color and candidate.ammo == first.ammo:
+			continue
+		# На свободное место впереди ставим панду, которая потратит
+		# наибольшую долю заряда за круг. При равенстве порядок случайный.
+		var fraction := 0.0
+		if front >= 0:
+			if not hits.has(candidate.color):
+				hits[candidate.color] = level.copy_board().simulate_lap(candidate.color, level.size * 4)
+			fraction = minf(1.0, float(hits[candidate.color]) / candidate.ammo)
+		if fraction > score:
+			score = fraction
+			best = i
+	if best < 0:
+		return false
+	var temp := free[position_index]
+	free[position_index] = free[best]
+	free[best] = temp
 	var k := 0
 	for c in columns.size():
 		for tier in columns[c].size():
@@ -1405,6 +1450,7 @@ func shuffle_columns() -> void:
 	layout_columns(true)
 	if tutorial:
 		tutorial.booster_used("shuffle")
+	return true
 
 
 # Бустер «любой стрелок»: следующее нажатие выбирает стрелка в любом месте колонки.

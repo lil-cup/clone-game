@@ -38,17 +38,17 @@ static func caption(id: String) -> String:
 		"slot":
 			return "+1 место на ленте"
 		"pick":
-			return "Выбери любую панду\nв очереди"
+			return "Выбери панду\nиз любого ряда"
 	return "Перемешивает панд\nв колонках"
 
 
 static func hint(id: String) -> String:
 	match id:
 		"slot":
-			return "Нажми, чтобы добавить\nодно место на ленту!"
+			return "Нажми, чтобы добавить место на ленте до конца уровня."
 		"pick":
-			return "Нажми, чтобы выбрать\nлюбую панду в очереди!"
-	return "Нажми, чтобы перемешать\nпанд в колонках!"
+			return "Нажми и выбери панду из любого ряда. Повторное нажатие отменит выбор."
+	return "Нажми, чтобы перемешать очередь. Связки и панды под замком останутся на месте."
 
 
 static func draw_icon(id: String, c: CanvasItem, center: Vector2, r: float) -> void:
@@ -191,7 +191,7 @@ func center_of(id: String) -> Vector2:
 
 func use(id: String) -> void:
 	var b := button_of(id)
-	if game.finished:
+	if game.finished or game.board_cleared or (id == "shuffle" and not game.can_shuffle_columns()):
 		shake(b)
 		return
 	if Progress.boosters(id) <= 0:
@@ -202,8 +202,10 @@ func use(id: String) -> void:
 			spend(id)
 			game.add_belt_slot()
 		"shuffle":
-			spend(id)
-			game.shuffle_columns()
+			if game.shuffle_columns():
+				spend(id)
+			else:
+				shake(b)
 		"pick":
 			# Второе нажатие — передумал выбирать. Бустер тратится, только когда стрелка выбрали.
 			if game.picking:
