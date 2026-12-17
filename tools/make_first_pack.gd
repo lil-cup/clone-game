@@ -13,8 +13,8 @@ func _initialize() -> void:
 		var extra := ""
 		# Координаты после центрирования. На сапфире защищаем доступные с края блоки.
 		var spots := {30:[Vector2i(0,20),Vector2i(3,23),Vector2i(18,35),Vector2i(32,8),Vector2i(20,9)],
-			32:[Vector2i(3,17),Vector2i(9,28)],34:[Vector2i(1,23),Vector2i(21,16)],
-			36:[Vector2i(0,31),Vector2i(31,29),Vector2i(31,19)],38:[Vector2i(1,31),Vector2i(29,25),Vector2i(29,20)]}
+			32:[Vector2i(3,17),Vector2i(9,28)],34:[Vector2i(1, 20),Vector2i(20, 14)],
+			36:[Vector2i(0,31),Vector2i(31,29),Vector2i(31,19)],38:[Vector2i(7, 21),Vector2i(22, 18),Vector2i(23, 17)]}
 		if spots.has(n):
 			var entries := []
 			for cell in spots[n]:
