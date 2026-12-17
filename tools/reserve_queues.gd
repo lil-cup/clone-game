@@ -54,8 +54,8 @@ func distribute(board: Level, plan: Dictionary, attempt: int, prefer_edge := fal
 	var n: int = plan.level
 	var rng := RandomNumberGenerator.new()
 	rng.seed = n*10000 + attempt
-	var low := 6 if n <= 20 else (15 if n <= 50 else 20)
-	var high := 34 if n <= 20 else (42 if n <= 50 else 55)
+	var low := 6 if n <= 20 else (15 if n <= 50 else (20 if n <= 100 else 25))
+	var high := 34 if n <= 20 else (42 if n <= 50 else (55 if n <= 100 else 70))
 	if n == 65:
 		low = 7*board.column_count
 	var blocks := board.blocks_left()

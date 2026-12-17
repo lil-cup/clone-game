@@ -14,13 +14,24 @@ func run() -> void:
 	var packs := Maps.new()
 	var plan := Plan.generate()
 	var checked := 0
-	for n in range(1, 81):
+	var titles := {}
+	var designs := {}
+	for n in range(1, Level.count() + 1):
 		var stage: Dictionary = plan[n - 1]
 		var board := packs.open_playable(n)
 		assert(board != null and board.column_count == stage.columns, str(n))
 		assert((Level.time_limit_for(n-1) > 0) == (stage.tier == "T"))
 		assert(Level.Campaign.describe(n).difficulty == ("M" if stage.tier == "T" else stage.tier))
-		var art := Gallery.card(n)
+		var art: Dictionary = Gallery.card(n) if n <= 80 else Maps.read_pack(81 if n <= 120 else 121)[n]
+		assert(not titles.has(art.name) and not designs.has(str(art.map)), str(n))
+		titles[art.name] = true
+		designs[str(art.map)] = true
+		if n > 80:
+			var metrics := Gallery.Art.measure(art.map)
+			assert(metrics.blocks >= (350 if n <= 100 else 450) and metrics.blocks <= (1250 if n <= 100 else 1500))
+			assert(metrics.counts.size() >= 5 and metrics.counts.size() <= (9 if n <= 100 else 11))
+			assert(metrics.visible.size() >= 2 and metrics.dominant*100 <= Gallery.Art.limit(n)*metrics.blocks, str(n))
+			print("art,",n,",",art.name,",",metrics.blocks,",",metrics.counts.size(),",",metrics.dominant,",",metrics.largest,",",metrics.visible.size())
 		var ref := Level.new()
 		ref.fill_map(art.map)
 		assert(board.cells == ref.cells and board.name == art.name)
@@ -40,6 +51,11 @@ func run() -> void:
 					totals[item.color] = totals.get(item.color,0) + item.ammo
 					link = maxi(link,item.get("group_size",0))
 			assert(link == stage.link)
+			if n > 80:
+				var count := 0
+				for col in cols:
+					count += col.size()
+				assert(count >= (20 if n <= 100 else 25) and count <= (55 if n <= 100 else 70))
 			for cell in board.covers:
 				totals[board.get_cell(cell.x, cell.y)] -= board.covers[cell]
 			for span in board.gates:
@@ -50,9 +66,9 @@ func run() -> void:
 				assert(board.cells.count(color) == totals.get(color,0), str([n, color]))
 			checked += 1
 		assert(seen.size() == stage.layouts)
-	assert(checked == 311)
-	print("PASS 311 layouts, art, links, ammo")
-	for n in [30, 40, 55, 70]:
+	assert(checked == 551)
+	print("PASS 551 layouts, art, links, ammo")
+	for n in [30, 40, 55, 70, 85, 100, 110, 120, 140]:
 		for i in 4:
 			Progress.test_config = ConfigFile.new()
 			Progress.write("campaign_layout_%d" % (n-1), i)
@@ -74,8 +90,20 @@ func run() -> void:
 			assert(game.time_label == null and game.booster_bar.next_gift() == "")
 			guide.advance()
 			assert(guide.target != null and guide.step == Tutorial.Step.PRACTICE, str([n,i]))
-			var field := {30:"covers", 40:"keys", 55:"gates", 70:"generators"}
-			var initial: Dictionary = game.level.get(field[n]).duplicate()
+			var field := {30:"covers", 40:"keys", 55:"gates", 70:"generators", 85:"hidden_blocks", 100:"snake", 140:"egg_counts"}
+			if n in [110, 120]:
+				assert(game.launch_order(guide.target).size() == (4 if n == 110 else 1))
+				var blocks := game.level.blocks_left()
+				guide.hit_area.pressed.emit()
+				assert(not paused)
+				for frame in 600:
+					await process_frame
+					if game.level.blocks_left() < blocks:
+						break
+				assert(game.level.blocks_left() < blocks)
+				print("PASS lesson ", n, "/", i + 1)
+				continue
+			var initial: Variant = game.level.get(field[n]).duplicate()
 			assert(not initial.is_empty())
 			if n == 30:
 				assert(initial.keys().any(func(cell):

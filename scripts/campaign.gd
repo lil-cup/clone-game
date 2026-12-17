@@ -1,10 +1,12 @@
 extends RefCounted
 
 # Номера для игрока начинаются с единицы. В каждой строке десять уровней.
-const ACTIVE_COUNT := 80
+const ACTIVE_COUNT := 140
 const RHYTHM := [
 	"EEEEEEEEEE", "EEEEEEMEEE", "EMEHEHEMVE", "EMVEMHMVEE",
 	"MEHEMHEMEE", "HMEMEHMHEH", "MEMEEVEMEE", "EMVEVEVEME",
+	"MEHMEHMHME", "EHEVEHMEEE", "MEMHEMMEVE", "HMHEEMVEME",
+	"HVEMHEHEME", "MHMEMVEHME",
 ]
 const LESSONS := {
 	1: "launch", 2: "charges", 3: "reserve", 5: "extra_slot",
@@ -12,7 +14,7 @@ const LESSONS := {
 	40: "timer", 55: "triple", 70: "deep_queue",
 }
 # Увеличиваем границу только вместе с переносом проверенных пакетов.
-const REVISED_THROUGH := 80
+const REVISED_THROUGH := 140
 const NEW_LESSONS := {
 	1:"launch", 2:"charges", 3:"reserve", 5:"extra_slot", 8:"hidden", 14:"pair",
 	20:"pick", 27:"shuffle", 30:"durability", 40:"keys", 41:"timer", 50:"triple",
@@ -30,7 +32,7 @@ static func unlock_at(lesson: String, through := REVISED_THROUGH) -> int:
 	return planned if planned <= through else LESSONS.find_key(lesson)
 
 
-const SECONDS := {41: 140, 61: 115}
+const SECONDS := {41: 140, 61: 115, 81: 120, 101: 120, 119: 100, 139: 130}
 const TIERS := {"E": 0, "M": 0, "H": 1, "V": 2}
 const CRYSTALS := {"E": 0, "M": 0, "H": 1, "V": 2}
 

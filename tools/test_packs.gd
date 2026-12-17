@@ -11,7 +11,7 @@ func read_pack(first: int) -> Dictionary:
 
 func _init() -> void:
 	var packs := Packs.new(read_pack)
-	assert(packs.open(0) == null and packs.open(81) == null and reads.is_empty())
+	assert(packs.open(0) == null and packs.open(141) == null and reads.is_empty())
 	var a := packs.open(1)
 	assert(a.size == 3 and a.blocks_left() == 2 and a.get_cell(0, 1) == "Y")
 	a.remove(Vector2i(0, 1))

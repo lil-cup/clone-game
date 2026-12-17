@@ -70,12 +70,14 @@ func choose(game: Game, occupied: int, allow_pick: bool) -> void:
 	edge = sim.visible_counts(game.level)
 	var selected: Shooter
 	var riding := game.on_belt_count()
+	# Четвёрки и пятёрки могут выйти целиком на пустую ленту.
 	# В конце панды остаются на ленте. Оставшиеся в запасе должны иметь доступ к ней.
 	var capacity := game.belt_limit if game.endgame() else mini(3, game.belt_limit)
 	for s: Shooter in options:
 		var team: Array[Shooter] = [s]
 		team.append_array(s.linked)
-		if riding + team.size() > capacity or not team.all(func(m): return game.can_go(m, team)):
+		var limit := mini(game.belt_limit, maxi(capacity, team.size()))
+		if riding + team.size() > limit or not team.all(func(m): return game.can_go(m, team)):
 			continue
 		var score := rate(game, team, occupied)
 		if score > best:

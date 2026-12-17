@@ -14,7 +14,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var builder := Builder.new()
-	var revised := preload("res://tools/first_queues.gd").new() if first in [1, 41] else null
+	var revised := preload("res://tools/first_queues.gd").new() if first in [1, 41, 81, 121] else null
 	var packs := Packs.new()
 	var data := {}
 	var source := Packs.read_pack(first)

@@ -30,9 +30,11 @@ static func frame(game: Game, key: String) -> Rect2:
 				return around(game, pipe.global_position + Vector3.UP, Game.BIG)
 		return area
 	if key == "walls" and game.grid.wall_layer:
-		var walls := game.grid.wall_layer
-		var point := walls.get_instance_transform(0).origin
-		return around(game, game.grid.to_global(point), game.grid.scale.x)
+		for lane in board.walls:
+			var point := game.grid.to_global(game.grid.wall_center(lane))
+			var part := around(game, point, game.grid.scale.x)
+			area = area.merge(part) if area.has_area() else part
+		return area
 	var cells := []
 	match key:
 		"durability":
@@ -50,7 +52,7 @@ static func frame(game: Game, key: String) -> Rect2:
 		"generators": cells = board.generators.keys().slice(0, 1)
 		"hidden_blocks": cells = board.hidden_blocks.keys().slice(0, 1)
 		"ice": cells = board.ice.keys().slice(0, 1)
-		"snake": cells = board.snake.slice(-2)
+		"snake": cells = board.snake
 		"egg_boxes", "gates":
 			var boxes := board.egg_counts if key == "egg_boxes" else board.gates
 			if not boxes.is_empty():

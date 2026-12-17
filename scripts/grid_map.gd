@@ -323,26 +323,28 @@ func build_snake() -> void:
 	var start := snake_path[0]
 	var tint: Color = Level.COLORS[level.get_cell(start.x, start.y)]
 	var ring := TorusMesh.new()
-	ring.inner_radius = 0.47
-	ring.outer_radius = 0.66
+	ring.inner_radius = 0.38
+	ring.outer_radius = 0.68
 	ring.rings = 24
 	ring.ring_segments = 8
 	nest = MeshInstance3D.new()
 	nest.mesh = ring
-	nest.position = cell_center(start) + Vector3.UP * 0.25
+	nest.position = cell_center(start) + Vector3.UP * 0.36
 	var rim := StandardMaterial3D.new()
 	rim.albedo_color = Level.COLORS.N
 	nest.material_override = rim
 	add_child(nest)
-	joints = obstacle_layer(RoundedBox.make(Vector3(0.48, 0.24, 0.68), 0.09, 2), snake_path.size() - 1, tint.lightened(0.36))
+	# Полосы поверх соседних блоков показывают изгибы даже на сплошном фоне.
+	var stripe: Color = Level.COLORS.N if tint.get_luminance() > 0.5 else Level.COLORS.W
+	joints = obstacle_layer(RoundedBox.make(Vector3(0.27, 0.14, 0.84), 0.06, 2), snake_path.size() - 1, stripe)
 	for i in range(1, snake_path.size()):
 		var a := cell_center(snake_path[i - 1])
 		var b := cell_center(snake_path[i])
 		var turn := Basis(Vector3.UP, PI / 2.0 if a.x == b.x else 0.0)
-		joints.set_instance_transform(i - 1, Transform3D(turn, (a + b) * 0.5 + Vector3.UP * 0.2))
+		joints.set_instance_transform(i - 1, Transform3D(turn, (a + b) * 0.5 + Vector3.UP * 0.35))
 	# Голова проходит весь шаг вместе с мордочкой, даже если исходный блок уже убран.
 	snake_head = MeshInstance3D.new()
-	snake_head.mesh = RoundedBox.make(Vector3(0.99, 0.66, 0.99), 0.24, 3)
+	snake_head.mesh = RoundedBox.make(Vector3(1.43, 0.95, 1.43), 0.43, 3)
 	var skin := StandardMaterial3D.new()
 	skin.albedo_color = tint
 	snake_head.material_override = skin
@@ -356,7 +358,7 @@ func build_snake() -> void:
 	], Level.COLORS.W)
 	face.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	face.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	face.pixel_size = 0.055
+	face.pixel_size = 0.084
 	face.no_depth_test = true
 	face.position = Vector3(0, 0.35, 0.18)
 	snake_head.add_child(face)
@@ -376,6 +378,12 @@ func retreat_snake() -> void:
 
 
 # Нумерация по ходу ленты. Поворот переносит нижний ряд на остальные стороны.
+func wall_center(lane: Vector2i) -> Vector3:
+	var center := Vector3(level.size * 0.5, 0.45, level.size * 0.5)
+	var turn := Basis(Vector3.UP, lane.x * PI * 0.5)
+	return center + turn * Vector3(lane.y + 0.5 - center.x, 0, center.z + 0.44)
+
+
 func build_walls() -> void:
 	wall_layer = null
 	if level.walls.is_empty():
@@ -383,11 +391,10 @@ func build_walls() -> void:
 	var count := level.walls.size()
 	wall_layer = obstacle_layer(RoundedBox.make(Vector3(0.98, 0.62, 0.62), 0.09, 2), count, Level.COLORS.N)
 	var stripes := obstacle_layer(RoundedBox.make(Vector3(0.28, 0.06, 0.52), 0.03, 1), count, Level.COLORS.Y)
-	var center := Vector3(level.size * 0.5, 0.45, level.size * 0.5)
 	var index := 0
 	for lane in level.walls:
 		var turn := Basis(Vector3.UP, lane.x * PI * 0.5)
-		var pos := center + turn * Vector3(lane.y + 0.5 - center.x, 0, center.z + 0.44)
+		var pos := wall_center(lane)
 		wall_layer.set_instance_transform(index, Transform3D(turn, pos))
 		stripes.set_instance_transform(index, Transform3D(turn * Basis(Vector3.UP, -0.5), pos + Vector3.UP * 0.32))
 		index += 1

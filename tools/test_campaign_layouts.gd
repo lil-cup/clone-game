@@ -4,7 +4,7 @@ func _initialize() -> void:
 	Progress.test_config = ConfigFile.new()
 	Progress.write("completed", 67)
 	Progress.write("coins", 150)
-	assert(Level.count() == 80)
+	assert(Level.count() == 140)
 	assert(Progress.completed() == 0 and Progress.coins() == 150)
 	Progress.complete(0)
 	assert(Progress.completed() == 1 and Progress.read("completed") == 67)
@@ -14,12 +14,13 @@ func _initialize() -> void:
 	for n in range(1, Level.count() + 1):
 		var level := packs.open_playable(n)
 		assert(level != null, str(n))
-		assert((Level.time_limit_for(n-1) > 0) == (n in [41, 61]))
+		assert((Level.time_limit_for(n-1) > 0) == (n in Level.Campaign.SECONDS))
 		for entry in level.campaign_layouts:
 			var cols := level.attempt_columns()
 			assert(builder.solved(level, cols, entry.proof), str(n))
-			if n == 50:
-				assert(cols.filter(func(c): return c[0].get("group_size", 1) == 3).size() == 3)
+			if n in [50, 110]:
+				var size := 3 if n == 50 else 4
+				assert(cols.filter(func(c): return c[0].get("group_size", 1) == size).size() == size)
 			var hidden := 0
 			var linked := 0
 			for col in cols:
@@ -39,6 +40,6 @@ func _initialize() -> void:
 			if n == 61:
 				assert(linked == 0 and hidden in [1, 2, 3])
 			total += 1
-	assert(total == 311)
-	print("PASS 80 карт, 311 раскладка")
+	assert(total == 551)
+	print("PASS 140 карт, 551 раскладка")
 	quit()
