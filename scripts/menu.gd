@@ -929,12 +929,20 @@ func show_lessons(page := 0) -> void:
 func show_settings() -> void:
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
 	show_settings_card("Настройки", "", [
+		["Статистика", Color("3188de"), show_stats],
 		["Фоны", Color("5381ed"), show_wallpapers],
 		["Повторить обучение", UI.GREEN, show_lessons],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
 	])
+
+
+func show_stats() -> void:
+	show_settings_card("Статистика", "", [["К настройкам", UI.PURPLE, show_settings]])
+	var stats := preload("res://scripts/stats.gd").new(completed, SHOP_FROM)
+	settings_buttons.add_child(stats)
+	settings_buttons.move_child(stats, 0)
 
 
 func show_test_settings() -> void:
