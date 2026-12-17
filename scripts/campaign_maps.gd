@@ -46,6 +46,12 @@ func open(number: int) -> Level:
 	level.settings = {"min_ammo": Level.MIN_AMMO}
 	level.settings.merge(Campaign.PROFILES[stage.difficulty], true)
 	level.fill_map(data.map)
+	for span in data.get("plates", {}):
+		if not level.add_plate(span, data.plates[span]):
+			return null
+	for span in data.get("vaults", {}):
+		if not level.add_vault(span, data.vaults[span]):
+			return null
 	for cell in data.get("durability", {}):
 		if not level.add_cover(cell, data.durability[cell] - 1):
 			return null
@@ -55,6 +61,12 @@ func open(number: int) -> Level:
 	for span in data.get("gates", {}):
 		if not level.add_gate(span, data.gates[span]):
 			return null
+	for span in data.get("dispensers", {}):
+		if not level.add_dispenser(span, data.dispensers[span]):
+			return null
+	for span in data.get("glacier", {}):
+		if not level.add_glacier(span, data.glacier[span]):
+			return null
 	for cell in data.get("generators", {}):
 		if not level.add_generator(cell, data.generators[cell]):
 			return null
@@ -62,7 +74,7 @@ func open(number: int) -> Level:
 		if not level.add_wall(start, data.walls[start]):
 			return null
 	for box in data.get("egg_boxes", []):
-		if not level.add_egg_box(box):
+		if not level.add_egg_box(box, data.get("shell_hits", 1)):
 			return null
 	for cell in data.get("hidden_blocks", []):
 		if not level.add_hidden(cell):
@@ -126,13 +138,19 @@ static func valid(data: Variant) -> bool:
 		var path: Variant = data.get(field, [])
 		if not path is Array or not path.all(func(cell): return cell is Vector2i):
 			return false
-	for field in ["durability", "keys", "gates", "generators", "walls", "ice"]:
+	if not data.get("shell_hits", 1) is int:
+		return false
+	for field in ["glacier", "dispensers", "plates", "vaults", "durability", "keys", "gates", "generators", "walls", "ice"]:
 		var entries: Variant = data.get(field, {})
 		if not entries is Dictionary:
 			return false
 		for cell in entries:
 			if field in ["gates", "generators", "walls", "ice"] and not entries[cell] is int:
 				return false
+			if field in ["plates", "vaults", "dispensers", "glacier"]:
+				if not cell is Rect2i or typeof(entries[cell]) != (TYPE_STRING if field == "vaults" else TYPE_INT):
+					return false
+				continue
 			if field == "gates":
 				if not cell is Rect2i:
 					return false

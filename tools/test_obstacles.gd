@@ -27,20 +27,32 @@ func run() -> void:
 	assert(armored.add_cover(Vector2i.ZERO, 2))
 	var view := Board.new()
 	view.build_level(armored, 1.0)
-	var armor := view.cover_mesh
-	# В headless у Godot нет графического буфера MultiMesh.
-	var rendered := DisplayServer.get_name() != "headless"
-	assert(not rendered or armor.get_instance_color(1).to_html(false) == Level.COLORS.Y.to_html(false))
+	var counter := view.cover_cells[Vector2i.ZERO]
+	assert(counter.text == "3")
 	for i in 3:
 		armored.hit(Vector2i.ZERO, "R")
 	view.remove_cover(Vector2i.ZERO)
-	assert(view.cover_cells[Vector2i.ZERO].size() == 1)
-	assert(not rendered or armor.get_instance_color(1).to_html(false) == Level.COLORS.W.to_html(false))
-	assert(not rendered or armor.get_instance_color(3).to_html(false) == Level.COLORS.R.to_html(false))
+	assert(counter.text == "2")
 	view.remove_cover(Vector2i.ZERO)
+	assert(counter.text == "1")
+	view.remove_block(Vector2i.ZERO)
 	assert(view.cover_cells.is_empty())
-	for i in 4:
-		assert(not rendered or armor.get_instance_transform(i).basis.x.is_zero_approx())
+	armored.fill_map(["RRR", "RRR", "RRR"])
+	assert(armored.add_plate(Rect2i(0, 0, 3, 3), 1))
+	armored.cache_lane_fronts()
+	view.build_level(armored, 1.0)
+	assert(view.big_blocks.size() == 1 and view.blocks.is_empty())
+	counter = view.cover_cells[Vector2i.ZERO]
+	for i in 9:
+		var cell := Vector2i(i % 3, 0)
+		assert(counter.text == str(10 - i))
+		assert(armored.hit(cell, "R") == Level.Hit.COVER)
+		view.remove_cover(cell)
+		assert(armored.blocks_left() == 9)
+	assert(counter.text == "1" and armored.hit(Vector2i(1, 0), "R") == Level.Hit.BLOCK)
+	view.remove_block(Vector2i(1, 0))
+	assert(view.big_blocks.is_empty() and view.cover_cells.is_empty())
+	assert(armored.destroyed == 9 and armored.first_block(2, 0).x < 0)
 	view.free()
 	var sim := Simulation.new()
 	var columns: Array[Array] = [[{"color":"R","ammo":1,"hide":false}]]
@@ -79,7 +91,7 @@ func run() -> void:
 		await process_frame
 		if game.board_cleared:
 			break
-		if game.grid.cover_cells.is_empty():
+		if game.grid.cover_cells.has(Vector2i(6, 6)) and game.grid.cover_cells[Vector2i(6, 6)].text == "1":
 			assert(game.blocks_remaining == 1 and game.grid.blocks.size() == 1)
 			exposed = true
 	assert(exposed and game.board_cleared)

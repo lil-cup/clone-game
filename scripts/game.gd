@@ -90,6 +90,7 @@ class ShotEffect extends MeshInstance3D:
 	var target: Vector3
 	var cell: Vector2i
 	var reveals: Array[Vector2i] = []
+	var freed: Array[Vector2i] = []
 	var melts: Array[Vector2i] = []
 	var impact: Level.Hit
 	var color: Color
@@ -493,12 +494,12 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 	if s.ammo <= 0:
 		return false  # пустой из пары просто едет за напарником
 	var cell := level.first_block(lane.x, lane.y)
+	var before := level.destroyed
 	var impact := level.hit(cell, s.color)
 	if impact == Level.Hit.MISS:
 		return false
 
-	if impact in [Level.Hit.BLOCK, Level.Hit.REFILL, Level.Hit.SNAKE]:
-		blocks_remaining -= 1
+	blocks_remaining -= level.destroyed - before
 	s.ammo -= 1
 	s.update_label()
 	fire_projectile(s, cell, impact)
@@ -588,6 +589,7 @@ func fire_projectile(s: Shooter, cell: Vector2i, impact: Level.Hit) -> void:
 	bullet.impact = impact
 	bullet.reveals.assign(level.revealed)
 	bullet.melts.assign(level.melted)
+	bullet.freed.assign(level.freed)
 	bullet.color = Level.COLORS[s.color]
 	bullet.origin = s.muzzle_position()
 	bullet.target = grid.cell_to_world(cell)
@@ -601,12 +603,21 @@ func collect_key(cell: Vector2i) -> void:
 	var icon: Sprite3D = grid.key_icons[cell]
 	grid.key_icons.erase(cell)
 	var id: String = icon.get_meta("key_id")
-	icon.queue_free()
+	var start := icon.global_position
+	var target := start
 	unlock_sound.play()
 	for col in columns:
 		for panda: Shooter in col:
 			if panda.lock_id == id:
+				target = panda.lock_icon.global_position
 				panda.unlock()
+	# Замок больше не мешает ходу. Движение ключа не задерживает ввод.
+	var bend := start.lerp(target, 0.5) + Vector3.UP * 3.0
+	var flight := icon.create_tween()
+	flight.tween_method(func(t: float):
+		icon.global_position = start.bezier_interpolate(bend, bend, target, t), 0.0, 1.0, 0.28)
+	flight.tween_property(icon, "scale", Vector3.ZERO, 0.09)
+	flight.tween_callback(icon.queue_free)
 
 
 func pop_effect(pos: Vector3, color: Color) -> void:
@@ -655,8 +666,8 @@ func update_shot_effects(delta: float) -> void:
 				grid.remove_cover(bullet.cell)
 				cover_hit = true
 			else:
-				if grid.key_icons.has(bullet.cell):
-					collect_key(bullet.cell)
+				for origin in bullet.freed:
+					collect_key(origin)
 				grid.remove_block(bullet.cell)
 				pop_effect(bullet.target, bullet.color)
 			release_effect(flying_bullets, bullet_pool, i)
@@ -858,9 +869,9 @@ func layout_columns(animated: bool) -> void:
 			if not s.visible:
 				s.position = target
 				continue
-			s.set_dimmed(tier > 0)
 			# Связанных не прячем: игрок должен видеть, кого тянет за собой пара.
 			s.set_hidden(s.hideable and tier > 0 and s.linked.is_empty(), animated)
+			s.set_dimmed(tier > 0)
 			if animated and not s.position.is_equal_approx(target):
 				move(s, target)
 			else:

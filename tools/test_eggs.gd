@@ -22,6 +22,19 @@ func run() -> void:
 	var data := {"name":"Яйца", "map":rows, "columns":3, "egg_boxes":[box],
 		"walls":{Vector2i(0, 1):4, Vector2i(3, 3):3}}
 	var packs := Maps.new(func(_n): return {70:data})
+	var shells := Level.new()
+	shells.fill_map(["RR", "BB"])
+	assert(shells.add_egg_box(Rect2i(0,0,2,2), 2))
+	var tray := Board.new()
+	root.add_child(tray)
+	tray.build_level(shells, 2.0)
+	assert(shells.hit(Vector2i.ZERO, "R") == Level.Hit.COVER)
+	tray.remove_cover(Vector2i.ZERO)
+	assert(tray.cracks.has(Vector2i.ZERO) and shells.blocks_left() == 4)
+	assert(shells.hit(Vector2i.ZERO, "R") == Level.Hit.BLOCK)
+	tray.remove_block(Vector2i.ZERO)
+	assert(tray.cracks.is_empty() and shells.blocks_left() == 3)
+	tray.queue_free()
 	var board: Level = packs.open(70)
 	assert(board != null and board.blocks_left() == 7)
 	for walls in [{Vector2i(4, 0):1}, {Vector2i(2, 11):2}, {Vector2i.ZERO:0},

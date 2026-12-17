@@ -223,9 +223,18 @@ GODOT_CONFIG.fileSizes[packURL] = GODOT_CONFIG.fileSizes[pack];
 
 window.pandaAudio = (() => {
 	// Касание заставки может прийти до загрузки движка. Передаём ему тот же контекст.
-	let context;
+	let context, retry, delayed;
+	function recover() {
+		clearTimeout(retry);
+		clearTimeout(delayed);
+		if (document.hidden || !context || context.state === 'running') return;
+		resume();
+		// После звонка iOS может вернуть аудиосессию позже события focus.
+		retry = setTimeout(resume, 350);
+		delayed = setTimeout(resume, 1600);
+	}
 	function resume() {
-		if (context && context.state !== 'running' && context.state !== 'closed') {
+		if (!document.hidden && context && context.state !== 'running' && context.state !== 'closed') {
 			context.resume().catch(() => {}); // браузер может потребовать следующий жест
 		}
 	}
@@ -233,6 +242,7 @@ window.pandaAudio = (() => {
 		if (!context || context.state === 'closed') {
 			const Audio = window.AudioContext || window.webkitAudioContext;
 			context = new Audio(options);
+			context.addEventListener?.('statechange', recover);
 		}
 		resume();
 		return context;
@@ -249,9 +259,11 @@ window.pandaAudio = (() => {
 		window.addEventListener(type, unlock, { capture: true, passive: true });
 	}
 	document.addEventListener('visibilitychange', () => {
-		if (!document.hidden) resume();
+		recover();
 	});
-	window.addEventListener('pageshow', resume);
+	window.addEventListener('pageshow', recover);
+	window.addEventListener('focus', recover);
+	document.addEventListener('resume', recover);
 	function promptIfBlocked(button) {
 		if (context?.state !== 'suspended' && context?.state !== 'interrupted') return false;
 		button.hidden = false;
@@ -271,16 +283,20 @@ window.gameUpdates = (() => {
 	let inMenu = false;
 	let checking = false;
 	let reloading = false;
-	let readyBuild = null;
+	let readyBuild = null, expectedBuild = null;
 
 	function applyReadyUpdate() {
-		if (!inMenu || document.hidden || reloading || !readyBuild || readyBuild === PAGE_BUILD) return;
+		if (!inMenu || document.hidden || reloading || !readyBuild || readyBuild !== expectedBuild || readyBuild === PAGE_BUILD) return;
+		try {
+			const key = 'panda-update:' + PAGE_BUILD + ':' + readyBuild;
+			if (Date.now() - Number(sessionStorage.getItem(key)) < 30000) return;
+			sessionStorage.setItem(key, String(Date.now()));
+		} catch (_) { /* хранилище недоступно */ }
 		reloading = true;
 		window.location.reload();
 	}
 
 	function askController() {
-		readyBuild = null;
 		sw.controller?.postMessage('version');
 	}
 
@@ -288,20 +304,34 @@ window.gameUpdates = (() => {
 		if (checking || document.hidden || reloading) return;
 		checking = true;
 		const abort = new AbortController();
-		const timeout = setTimeout(() => abort.abort(), 10000);
+		let timeout;
+		const deadline = new Promise((_, reject) => {
+			timeout = setTimeout(() => {
+				abort.abort();
+				reject(new Error('Таймаут проверки PWA'));
+			}, 15000);
+		});
+		const bounded = operation => Promise.race([operation, deadline]);
 		try {
 			askController();
-			const response = await fetch('version.json?t=' + Date.now(), {
+			const response = await bounded(fetch('version.json?t=' + Date.now(), {
 				cache: 'no-store', signal: abort.signal,
-			});
+			}));
 			if (!response.ok) return;
-			const {build} = await response.json();
-			if (!/^[a-f0-9]{24}$/.test(build) || reloading || readyBuild === build) return;
+			const {build} = await bounded(response.json());
+			if (!/^[a-f0-9]{24}$/.test(build) || reloading) return;
+			expectedBuild = build;
+			if (readyBuild === build) {
+				applyReadyUpdate();
+				return;
+			}
 			// Новый URL обходит кеш CDN. Установку подтверждает только активный контроллер.
 			const url = GODOT_CONFIG.serviceWorker + '?v=' + build;
-			const registration = await sw.register(url, {updateViaCache: 'none'});
+			const registration = await bounded(sw.register(url, {updateViaCache: 'none'}));
+			askController();
 			if (registration?.active && !registration.installing && readyBuild !== build) {
-				await registration.update();
+				await bounded(registration.update());
+				askController();
 			}
 		} catch (error) {
 			console.warn('Проверка обновлений PWA отложена', error);
@@ -317,7 +347,11 @@ window.gameUpdates = (() => {
 			readyBuild = event.data.build;
 			applyReadyUpdate();
 		});
-		sw.addEventListener('controllerchange', askController);
+		sw.addEventListener('controllerchange', () => {
+			readyBuild = null;
+			askController();
+		});
+		window.addEventListener('focus', check);
 		document.addEventListener('visibilitychange', () => {
 			if (!document.hidden) {
 				applyReadyUpdate();

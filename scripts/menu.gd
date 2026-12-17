@@ -1032,7 +1032,9 @@ func start(i: int) -> void:
 	if i >= Progress.FREE_LEVELS and Progress.lives() <= 0:
 		offer_life("Нет жизней", start.bind(i))
 		return
+	set_update_menu(false)
 	Game.level_index = i
 	Soundtrack.play(get_tree(), Soundtrack.LEVEL)
 	if get_tree().change_scene_to_packed(GAME_SCENE) != OK:
+		set_update_menu(true)
 		Soundtrack.play(get_tree(), Soundtrack.MENU)

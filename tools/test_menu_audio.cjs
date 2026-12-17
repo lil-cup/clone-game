@@ -17,12 +17,13 @@ function boot(allowed) {
 		}
 	}
 	const window = { AudioContext, addEventListener: (key, fn) => events[key] = fn };
-	vm.runInNewContext(code, {window,document:{hidden:false,addEventListener:window.addEventListener}});
+	vm.runInNewContext(code, {window,setTimeout,clearTimeout,document:{hidden:false,addEventListener:window.addEventListener}});
 	return {
 		ready: button => window.pandaAudio.promptIfBlocked(button),
 		open: () => window.pandaAudio.open({}),
 		fake() { events.click({isTrusted:false}); },
 		tap() { allowed = true; events.touchend({isTrusted:true}); },
+		focus: () => events.focus(),
 		count: () => count,
 	};
 }
@@ -51,5 +52,9 @@ button.onclick({isTrusted:true});
 assert.equal(button.hidden, true);
 assert.equal(audio.state,'running');
 menu.tap();
+assert.equal(menu.count(),1);
+audio.state='interrupted';
+menu.focus();
+assert.equal(audio.state,'running');
 assert.equal(menu.count(),1);
 console.log('PASS menu audio: autoplay, loading gesture, menu gesture, single context');

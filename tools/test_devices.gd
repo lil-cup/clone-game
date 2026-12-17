@@ -9,6 +9,16 @@ func _initialize() -> void:
 
 
 func run() -> void:
+	var shared := Level.new()
+	shared.fill_map(["GG", "GG"])
+	var span := Rect2i(0, 0, 2, 2)
+	assert(shared.add_dispenser(span, 2))
+	assert(shared.hit(Vector2i.ONE, "R") == Level.Hit.MISS)
+	assert(shared.hit(Vector2i.ONE, "G") == Level.Hit.REFILL)
+	assert(shared.generators[Vector2i.ZERO] == 1 and shared.blocks_left() == 5)
+	assert(shared.hit(Vector2i(0, 1), "G") == Level.Hit.REFILL)
+	assert(shared.generators.is_empty() and shared.blocks_left() == 4)
+	assert(shared.hit(Vector2i.ONE, "G") == Level.Hit.BLOCK)
 	Progress.test_config = ConfigFile.new()
 	Progress.write("guide_skip", 1)
 	for kind in BoosterBar.KINDS:
@@ -32,6 +42,7 @@ func run() -> void:
 	var copy := board.copy_board()
 	assert(copy.hit(gate.position, "Y") == Level.Hit.MISS)
 	assert(copy.hit(gate.position, "R") == Level.Hit.GATE)
+	assert(not copy.gate_at(gate.position).has_area())
 	assert(copy.hit(gate.position + Vector2i.RIGHT, "R") == Level.Hit.GATE)
 	assert(copy.gates.is_empty() and copy.blocks_left() == 5)
 	for i in 2:
@@ -55,7 +66,7 @@ func run() -> void:
 	await scene_changed
 	var game: Game = current_scene
 	assert(game.grid.counters.size() == 3)
-	assert(game.grid.counters[source].text == "+2")
+	assert(game.grid.counters[source].text == "2")
 	assert(game.grid.counters[gate.position] == game.grid.counters[gate.position + Vector2i.RIGHT])
 	var panda: Shooter = game.columns[0][0]
 	game.send_to_belt(panda)

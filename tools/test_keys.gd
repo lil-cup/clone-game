@@ -8,6 +8,15 @@ func _initialize() -> void:
 
 
 func run() -> void:
+	var vault := Level.new()
+	vault.fill_map(["RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR"])
+	assert(vault.add_vault(Rect2i(2, 2, 2, 2), "Y"))
+	assert(vault.blocks_left() == 32)
+	var trial := vault.copy_board()
+	trial.cache_lane_fronts()
+	assert(trial.hit(Vector2i(0, 2), "R") == Level.Hit.BLOCK and trial.is_locked("Y"))
+	assert(trial.hit(Vector2i(1, 2), "R") == Level.Hit.BLOCK and not trial.is_locked("Y"))
+	assert(trial.freed == [Vector2i(2, 2)] and vault.is_locked("Y"))
 	var board := Level.new()
 	var rows := []
 	for y in 12:
@@ -65,7 +74,7 @@ func run() -> void:
 	game.grid.toggle_shading()
 	var locked: Shooter = game.columns[0][0]
 	var last: Shooter = game.columns[2][0]
-	assert(game.grid.cover_cells[cell].size() == 2 and not locked.label.visible)
+	assert(game.grid.cover_cells[cell].text == "3" and not locked.label.visible)
 	assert(locked.lock_id == "Y" and game.grid.key_icons.has(cell))
 	game.send_to_belt(locked)
 	assert(game.pending.is_empty())

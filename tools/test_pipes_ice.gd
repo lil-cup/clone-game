@@ -13,6 +13,17 @@ func run() -> void:
 	Progress.write("guide_skip", 1)
 	for kind in BoosterBar.KINDS:
 		Progress.take_booster_gift(kind.id)
+	var sheet := Level.new()
+	sheet.fill_map(["RRRR", "RBBR", "RBBR", "RRRR"])
+	assert(sheet.add_glacier(Rect2i(1,1,2,2), 2))
+	var frozen := Vector2i(2, 2)
+	assert(sheet.hit(frozen, "B") == Level.Hit.MISS)
+	var twin := sheet.copy_board()
+	assert(twin.hit(Vector2i.ZERO, "R") == Level.Hit.BLOCK)
+	assert(twin.hit(frozen, "B") == Level.Hit.MISS)
+	assert(twin.hit(Vector2i(1,0), "R") == Level.Hit.BLOCK)
+	assert(twin.hit(frozen, "B") == Level.Hit.BLOCK)
+	assert(sheet.ice[Vector2i.ONE] == 2)
 	var small := Level.new()
 	small.fill_map(["RY.", "RBG", ".R."])
 	var center := Vector2i.ONE

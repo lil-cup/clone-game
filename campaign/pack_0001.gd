@@ -772,7 +772,7 @@ const MAPS := {
 		".....VVVVVBVVVVV.....",
 		".........VVV.........",
 	]},
-	30: {"name": "Сапфир", "columns": 3, "durability": {Vector2i(0, 20): 2, Vector2i(3, 23): 2, Vector2i(18, 35): 2, Vector2i(32, 8): 2, Vector2i(20, 9): 2}, "map": [
+	30: {"name": "Сапфир", "columns": 3, "plates": {Rect2i(0, 18, 3, 3): 1, Rect2i(3, 21, 3, 3): 1, Rect2i(18, 33, 3, 3): 1, Rect2i(30, 6, 3, 3): 1, Rect2i(18, 9, 3, 3): 1}, "map": [
 		"......WWWWWW..................YYY...",
 		"......WWWWWW..................YYY...",
 		"......WWWWWW..................YYY...",
@@ -840,7 +840,7 @@ const MAPS := {
 		".............................",
 		".............................",
 	]},
-	32: {"name": "Пицца", "columns": 4, "durability": {Vector2i(3, 17): 2, Vector2i(9, 28): 2}, "map": [
+	32: {"name": "Пицца", "columns": 4, "plates": {Rect2i(3, 17, 3, 1): 1, Rect2i(9, 28, 3, 1): 1}, "map": [
 		"..............................",
 		"..............................",
 		"..............................",
@@ -900,7 +900,7 @@ const MAPS := {
 		"......................",
 		"......................",
 	]},
-	34: {"name": "Торт", "columns": 4, "durability": {Vector2i(1, 20): 2, Vector2i(20, 14): 2}, "map": [
+	34: {"name": "Торт", "columns": 4, "plates": {Rect2i(0, 20, 3, 1): 1, Rect2i(19, 14, 1, 3): 1}, "map": [
 		".......................",
 		".......................",
 		"..........NNN..........",
@@ -948,7 +948,7 @@ const MAPS := {
 		"......VVVVWVVVV......",
 		".........VVV.........",
 	]},
-	36: {"name": "Ночной мост", "columns": 4, "durability": {Vector2i(0, 31): 3, Vector2i(31, 29): 3, Vector2i(31, 19): 3}, "map": [
+	36: {"name": "Ночной мост", "columns": 4, "plates": {Rect2i(0, 30, 2, 2): 2, Rect2i(30, 28, 2, 2): 2, Rect2i(30, 18, 2, 2): 2}, "map": [
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVYYVVVVVVVVVVVVVVYYYYYYVVVVVV",
@@ -1013,7 +1013,7 @@ const MAPS := {
 		"VVVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVVVVVVVVVVV",
 	]},
-	38: {"name": "Черепашка", "columns": 4, "durability": {Vector2i(7, 21): 3, Vector2i(22, 18): 3, Vector2i(23, 17): 3}, "map": [
+	38: {"name": "Черепашка", "columns": 4, "plates": {Rect2i(7, 21, 3, 1): 2, Rect2i(20, 18, 3, 1): 2, Rect2i(23, 15, 1, 3): 2}, "map": [
 		"........................",
 		"........NNNNNNNN........",
 		".......NNGGGGGGNN.......",
@@ -1068,7 +1068,7 @@ const MAPS := {
 		"TTBBBBBBBBBBBBBBBBBBBBB",
 		"BBBBBBBBBBBBBBBBBBBBBBB",
 	]},
-	40: {"name": "Молния", "columns": 5, "keys": {Vector2i(1, 16): "Y"}, "map": [
+	40: {"name": "Молния", "columns": 5, "vaults": {Rect2i(6, 20, 2, 2): "Y"}, "map": [
 		"............B............",
 		"........BBBBBBBBB........",
 		".....BBBBBBBWBBBBBBB.....",

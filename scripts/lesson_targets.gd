@@ -59,7 +59,14 @@ static func frame(game: Game, key: String) -> Rect2:
 				var box: Rect2i = boxes.keys()[0]
 				cells = [box.position, box.end - Vector2i.ONE]
 	for cell in cells:
+		var span: Rect2i = board.plates.get(cell, board.vaults.get(cell, Rect2i(cell, Vector2i.ONE)))
+		if board.outlets.has(cell):
+			span = board.outlets[cell]
+		if board.glacier.has_area() and board.ice.has(cell):
+			span = board.glacier
 		var patch := around(game, game.grid.cell_to_world(cell), game.grid.scale.x * 0.78)
+		if span.get_area() > 1:
+			patch = patch.merge(around(game, game.grid.cell_to_world(span.end - Vector2i.ONE), game.grid.scale.x * 0.78))
 		area = area.merge(patch) if area.has_area() else patch
 	return area
 
@@ -102,7 +109,7 @@ static func action(game: Game, key: String) -> Shooter:
 				if preview.snake != board.snake: return panda
 			"walls": return panda
 			"egg_boxes":
-				if preview.egg_counts != board.egg_counts: return panda
+				if preview.covers != board.covers or preview.egg_counts != board.egg_counts: return panda
 			"ice":
 				if not board.ice.is_empty():
 					var cell: Vector2i = board.ice.keys()[0]

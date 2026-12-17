@@ -55,7 +55,7 @@ const MAPS := {
 		".....VDDDDDDDDDDDDDDV.....",
 		".....VVVVVVVVVVVVVVVV.....",
 	]},
-	43: {"name": "Солнечный лев", "columns": 4, "durability": {Vector2i(0, 19): 2, Vector2i(0, 13): 3}, "map": [
+	43: {"name": "Солнечный лев", "columns": 4, "plates": {Rect2i(0, 18, 3, 3): 1, Rect2i(0, 13, 3, 3): 2}, "map": [
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVBBBBB",
 		"VVVVVVVVVVVVVVVVVVVVVVVBBBBBBBB",
 		"VVVVVVVVVVVVVVVVVVVVVVVBBBBBBBB",
@@ -117,7 +117,7 @@ const MAPS := {
 		"BBBBBBBBBBRRRRRBBBBBBBBBB",
 		"BBBBBBBBBBRRRRRBBBBBBBBBB",
 	]},
-	45: {"name": "Фотоаппарат", "columns": 4, "keys": {Vector2i(0, 18): "Y"}, "map": [
+	45: {"name": "Фотоаппарат", "columns": 4, "vaults": {Rect2i(1, 17, 2, 2): "Y"}, "map": [
 		".......NNNNNNNNNNNNNNN........",
 		".......NNNNNNNNNNNNNNN........",
 		"..NNNNNWWWWWWWWWWWWWWWNNNNN...",
@@ -149,7 +149,7 @@ const MAPS := {
 		"..............................",
 		"..............................",
 	]},
-	46: {"name": "Яблочко", "columns": 5, "durability": {Vector2i(0, 17): 2, Vector2i(0, 23): 3}, "map": [
+	46: {"name": "Яблочко", "columns": 5, "plates": {Rect2i(0, 16, 3, 3): 1, Rect2i(0, 22, 3, 3): 2}, "map": [
 		"SSSSSSSSSSSSNNNNSSSSHHSSSSSSS",
 		"SSSSSSSSSSSSNNNNHHHHHHHHHHSSS",
 		"SSSSSSSSSSSSNNNNHHHHHHHHHHSSS",
@@ -205,7 +205,7 @@ const MAPS := {
 		"....VVVVOVVVVOVVVV.....",
 		".......VVV..VVV........",
 	]},
-	48: {"name": "Ромашка", "columns": 3, "durability": {Vector2i(2, 16): 2, Vector2i(2, 20): 3}, "map": [
+	48: {"name": "Ромашка", "columns": 3, "plates": {Rect2i(2, 16, 3, 1): 1, Rect2i(2, 20, 3, 1): 2}, "map": [
 		".........NNNN..........",
 		"........NNWWNN.........",
 		"...NNNNNNWWWWNNNNNN....",
@@ -230,7 +230,7 @@ const MAPS := {
 		"........VHHHHV.........",
 		"........VVVVVV.........",
 	]},
-	49: {"name": "Красный биплан", "columns": 4, "keys": {Vector2i(0, 14): "Y"}, "map": [
+	49: {"name": "Красный биплан", "columns": 4, "vaults": {Rect2i(1, 13, 2, 2): "Y"}, "map": [
 		"BBBBBBBBBBBBBBBBBBBBBBBB",
 		"BBBWWWBBBBBBBBBBBBBBBBBB",
 		"BBBWWWBBBBBBBBBBBBBBBBBB",
@@ -286,7 +286,7 @@ const MAPS := {
 		"HHHHHHHHHHHHHHHHHHHHHHHHH",
 		"HHHHHHHHHHHHHHHHHHHHHHHHH",
 	]},
-	51: {"name": "Каникулы", "columns": 3, "durability": {Vector2i(0, 19): 2, Vector2i(0, 13): 3}, "map": [
+	51: {"name": "Каникулы", "columns": 3, "plates": {Rect2i(0, 16, 3, 3): 1, Rect2i(0, 12, 1, 3): 2}, "map": [
 		"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTTTTTTTTTYTTTTTTTTTTTTTTTT",
@@ -355,7 +355,7 @@ const MAPS := {
 		"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
 		"BBBBBBBBBBBBBBBBBBBBBBBBWWWWWWWBBBB",
 	]},
-	53: {"name": "Карандаш", "columns": 3, "keys": {Vector2i(6, 22): "Y"}, "map": [
+	53: {"name": "Карандаш", "columns": 3, "vaults": {Rect2i(5, 27, 2, 2): "Y"}, "map": [
 		"...........................NNNNNN...",
 		"...........................NNNNNN...",
 		"...........................NNNNNN...",
@@ -393,7 +393,7 @@ const MAPS := {
 		"NNNNNNNNN...........................",
 		"NNNNNNNNN...........................",
 	]},
-	54: {"name": "Ночной гость", "columns": 4, "durability": {Vector2i(3, 17): 2, Vector2i(2, 13): 3}, "map": [
+	54: {"name": "Ночной гость", "columns": 4, "plates": {Rect2i(3, 15, 3, 3): 1, Rect2i(2, 11, 1, 3): 2}, "map": [
 		"..NNN...................",
 		".NNWNN....NNNN..........",
 		".NWWWN..NNNVVNNN........",
@@ -419,7 +419,7 @@ const MAPS := {
 		"........TTTTTTTT..TTWTT.",
 		"..........TTTT.....TTT..",
 	]},
-	55: {"name": "Три друга", "columns": 5, "gates": {Rect2i(1, 16, 4, 1): 3}, "map": [
+	55: {"name": "Три друга", "columns": 5, "gates": {Rect2i(1, 16, 1, 9): 5}, "map": [
 		"TTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTRTTTTTTTTTYTTTTTT",
@@ -446,7 +446,7 @@ const MAPS := {
 		"BBBBBBBBBBVGVVVVVVVVVVV",
 		"BBBBBBBBVVVVVVVVVVVVVVV",
 	]},
-	56: {"name": "Онигири", "columns": 4, "durability": {Vector2i(0, 19): 2, Vector2i(0, 25): 3}, "map": [
+	56: {"name": "Онигири", "columns": 4, "plates": {Rect2i(0, 18, 3, 3): 1, Rect2i(0, 24, 3, 3): 2}, "map": [
 		"...YY......NNNNNNNNNN......YY...",
 		"...YY......NNNNNNNNNN......YY...",
 		"...YY......NNNNNNNNNN......YY...",
@@ -509,7 +509,7 @@ const MAPS := {
 		".........HHHHHHHHH.........",
 		".............H.............",
 	]},
-	58: {"name": "Клубника", "columns": 4, "gates": {Rect2i(3, 19, 1, 4): 5}, "map": [
+	58: {"name": "Клубника", "columns": 4, "gates": {Rect2i(3, 19, 1, 5): 4}, "map": [
 		"...........GGHHHGGGGG...........",
 		"...........GGHHHGGGGG...........",
 		"...........GGHHHGGGGG...........",
@@ -569,7 +569,7 @@ const MAPS := {
 		"....VYYYYYYYYYYYYYV.....",
 		"....VVVVVVVVVVVVVVV.....",
 	]},
-	60: {"name": "Песочные часы", "columns": 3, "durability": {Vector2i(0, 19): 2, Vector2i(0, 13): 3}, "map": [
+	60: {"name": "Песочные часы", "columns": 3, "plates": {Rect2i(0, 18, 3, 3): 1, Rect2i(0, 12, 3, 3): 11}, "map": [
 		"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
@@ -661,7 +661,7 @@ const MAPS := {
 		"..........VOOOOOV..........",
 		"..........VVVVVVV..........",
 	]},
-	63: {"name": "Утиная лагуна", "columns": 4, "keys": {Vector2i(0, 22): "Y"}, "map": [
+	63: {"name": "Утиная лагуна", "columns": 4, "vaults": {Rect2i(2, 21, 2, 2): "Y"}, "map": [
 		"TTTTTTHHHTTTTTTTTTTTTTTBYYYYYYYBBBBB",
 		"TTTHHHHHHTTTTTTTTTTTTBBYYYYYYYYYBBBB",
 		"TTTTHHHHHHTTTTTTTTTBBHYYYYYYYYYYYBBB",
@@ -697,7 +697,7 @@ const MAPS := {
 		"DDDDDDDDDDDDTTTTTTTTTTTDDDDDDDDDDDDD",
 		"DDDDDDDDDDDDTTTTTTTTTTTTTTTTTTTDDDDD",
 	]},
-	64: {"name": "Цветок ночи", "columns": 4, "gates": {Rect2i(1, 17, 1, 4): 5}, "map": [
+	64: {"name": "Цветок ночи", "columns": 4, "gates": {Rect2i(1, 14, 1, 14): 7}, "map": [
 		"NNNNNNNNNNNNNNNNNNNNNNNNN",
 		"NNNNNNNNNNNNPNNNNNNNNNNNN",
 		"NNNWNNNNPPPPPPPPPNNNNNNNN",
@@ -760,7 +760,7 @@ const MAPS := {
 		"HHHHHHHHHHHHHHHHHHHHHHHHHHH",
 		"HHHHHHHHHHHHHHHHHHHHHHHHHHH",
 	]},
-	66: {"name": "Медуза", "columns": 4, "durability": {Vector2i(0, 19): 2, Vector2i(0, 21): 3}, "map": [
+	66: {"name": "Медуза", "columns": 4, "plates": {Rect2i(0, 18, 1, 3): 1, Rect2i(0, 21, 3, 1): 2}, "map": [
 		"...NNNN..NNNNNNN.......",
 		"...NTTNNNNPPPPPNN......",
 		"...NTTNNPPPSSPPPN......",
@@ -812,7 +812,7 @@ const MAPS := {
 		".......MMMMMWMMMMM.......",
 		"............M............",
 	]},
-	68: {"name": "Телевизор", "columns": 4, "gates": {Rect2i(5, 11, 4, 1): 5}, "map": [
+	68: {"name": "Телевизор", "columns": 4, "gates": {Rect2i(5, 3, 15, 1): 8}, "map": [
 		".....NNNNN..NNNNN......",
 		".....NNNNN..NNNNN......",
 		".....NNNNN..NNNNN......",
@@ -837,7 +837,7 @@ const MAPS := {
 		"....VVVVV....VVVVV.....",
 		"....VVVVV....VVVVV.....",
 	]},
-	69: {"name": "Полярная ночь", "columns": 4, "durability": {Vector2i(0, 19): 2, Vector2i(0, 25): 3}, "map": [
+	69: {"name": "Полярная ночь", "columns": 4, "plates": {Rect2i(0, 18, 1, 3): 1, Rect2i(0, 24, 3, 3): 2}, "map": [
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVBVVVVVVVVVVVVVVV",
 		"VVVWVVVVVVVBBBBBBBBBVVVVVVVVVVV",
@@ -871,7 +871,7 @@ const MAPS := {
 		"VVVPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
 		"VPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
 	]},
-	70: {"name": "Сад", "columns": 3, "generators": {Vector2i(1, 17): 3}, "map": [
+	70: {"name": "Сад", "columns": 3, "dispensers": {Rect2i(1, 17, 3, 3): 11}, "map": [
 		"TTTTTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTTTTTTTTTTTTTTTTTTTTB",
 		"TTTTTTTTTTTTTRTTTTTTTTTBBB",
@@ -901,7 +901,7 @@ const MAPS := {
 		"HHHHHHHHHHHHHHHHHHHHHHHHHH",
 		"HHHHHHHHHHHHHHHHHHHHHHHHHH",
 	]},
-	71: {"name": "Киви", "columns": 5, "keys": {Vector2i(1, 16): "Y"}, "map": [
+	71: {"name": "Киви", "columns": 5, "vaults": {Rect2i(3, 15, 2, 2): "Y"}, "map": [
 		".............H.............",
 		"........HHHGGGGGHHH........",
 		"......HHGGGGGDGGGGGHH......",
@@ -930,7 +930,7 @@ const MAPS := {
 		"........HHHGGGGGHHH........",
 		".............H.............",
 	]},
-	72: {"name": "Корзинка", "columns": 5, "generators": {Vector2i(0, 16): 6}, "map": [
+	72: {"name": "Корзинка", "columns": 5, "dispensers": {Rect2i(3, 16, 3, 3): 11}, "map": [
 		".....NNNN........NNNN.....",
 		"..NNNNWWNNN....NNNWWNNNN..",
 		".NNSWWWWWSNNNNNNSWWWWWSNN.",
@@ -958,7 +958,7 @@ const MAPS := {
 		"..VVVVVVVVVVVVVVVVVVVVVV..",
 		"..........................",
 	]},
-	73: {"name": "Фонарь", "columns": 3, "durability": {Vector2i(1, 20): 2, Vector2i(1, 26): 3}, "map": [
+	73: {"name": "Фонарь", "columns": 3, "plates": {Rect2i(1, 19, 3, 3): 1, Rect2i(1, 25, 3, 3): 2}, "map": [
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVTTVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVTTVVVVVVVVVVVVVV",
@@ -1020,7 +1020,7 @@ const MAPS := {
 		"PPPPPPPPPPPPPPPPPPPPPPP",
 		"PPPPPPPPPPPPPPPPPPPPPPP",
 	]},
-	75: {"name": "Калейдоскоп", "columns": 3, "gates": {Rect2i(2, 22, 1, 4): 5}, "map": [
+	75: {"name": "Калейдоскоп", "columns": 3, "gates": {Rect2i(2, 21, 1, 15): 8}, "map": [
 		"PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
 		"PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
 		"PPPPPPPPPPPVVVVVVVVVVPPPPPPPPPPP",
@@ -1084,7 +1084,7 @@ const MAPS := {
 		"VVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVVVVVVVVVV",
 	]},
-	77: {"name": "Талисман", "columns": 4, "generators": {Vector2i(0, 20): 6}, "map": [
+	77: {"name": "Талисман", "columns": 4, "dispensers": {Rect2i(0, 24, 3, 3): 11}, "map": [
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVVPVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVVPVVVVVVVVVVVVVVVV",
@@ -1148,7 +1148,7 @@ const MAPS := {
 		"BBBBBBBBBBBBBBBBBBBBBBBBBB",
 		"BBBBBBBBBBBBBBBBBBBBBBBBBB",
 	]},
-	79: {"name": "Закат в горах", "columns": 4, "generators": {Vector2i(0, 18): 6}, "map": [
+	79: {"name": "Закат в горах", "columns": 4, "dispensers": {Rect2i(0, 18, 3, 3): 11}, "map": [
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
 		"VVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
@@ -1180,7 +1180,7 @@ const MAPS := {
 		"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
 		"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
 	]},
-	80: {"name": "Геймпад", "columns": 5, "gates": {Rect2i(0, 22, 1, 4): 5}, "map": [
+	80: {"name": "Геймпад", "columns": 5, "gates": {Rect2i(0, 15, 1, 15): 8}, "map": [
 		"............VVVVVVVVVVVV............",
 		"............VVVVVVVVVVVV............",
 		"............VVVVVVVVVVVV............",

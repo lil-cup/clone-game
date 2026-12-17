@@ -41,11 +41,19 @@ var revealed: Array[Vector2i] = []
 # Путь от гнезда до головы. Сегменты уже входят в число целей мозаики.
 var snake: Array[Vector2i] = []
 
+var gate_hits: Dictionary[Rect2i, int] = {}
+var outlets: Dictionary[Vector2i, Rect2i] = {}
+var glacier := Rect2i()
 var gates: Dictionary[Rect2i, int] = {}
 var generators: Dictionary[Vector2i, int] = {}
 
 var covers: Dictionary[Vector2i, int] = {}
 var keys: Dictionary[Vector2i, String] = {}
+# Одна цель на прямоугольник. В covers остаются только дополнительные заряды.
+var plates: Dictionary[Vector2i, Rect2i] = {}
+var dents: Dictionary[Vector2i, int] = {}
+var vaults: Dictionary[Vector2i, Rect2i] = {}
+var freed: Array[Vector2i] = []
 var destroyed := 0
 var lane_fronts: Array[Vector2i] = []
 var cells: Array[String] = []  # "" = пусто, иначе буква цвета
@@ -105,8 +113,15 @@ func fill_map(rows: Array) -> void:
 	hidden_blocks.clear()
 	revealed.clear()
 	snake.clear()
+	gate_hits.clear()
+	outlets.clear()
+	glacier = Rect2i()
 	gates.clear()
 	generators.clear()
+	plates.clear()
+	dents.clear()
+	vaults.clear()
+	freed.clear()
 	covers.clear()
 	keys.clear()
 	destroyed = 0
@@ -132,27 +147,40 @@ func copy_board() -> Level:
 	board.lane_fronts = lane_fronts.duplicate()
 	board.covers = covers.duplicate()
 	board.keys = keys.duplicate()
+	board.plates = plates.duplicate()
+	board.dents = dents.duplicate()
+	board.vaults = vaults.duplicate()
 	board.walls = walls.duplicate()
 	board.egg_cells = egg_cells.duplicate()
 	board.egg_counts = egg_counts.duplicate()
 	board.ice = ice.duplicate()
 	board.hidden_blocks = hidden_blocks.duplicate()
 	board.snake = snake.duplicate()
+	board.gate_hits = gate_hits.duplicate()
+	board.outlets = outlets.duplicate()
+	board.glacier = glacier
 	board.gates = gates.duplicate()
 	board.generators = generators.duplicate()
 	return board
 
 
+# Привод у дальнего конца полосы. Освобождённые линии сразу доступны.
+static func gate_open_lanes(span: Rect2i, left: int, total: int) -> int:
+	return floori(float(span.get_area()) * (total - left) / total)
+
+
 func gate_at(cell: Vector2i) -> Rect2i:
 	for span in gates:
 		if span.has_point(cell):
-			return span
+			var offset := cell - span.position
+			if offset.x + offset.y >= gate_open_lanes(span, gates[span], gate_hits[span]):
+				return span
 	return Rect2i()
 
 
 func occupied_by_device(cell: Vector2i) -> bool:
-	return generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
-		or snake.has(cell) or egg_cells.has(cell) or ice.has(cell)
+	return plates.has(cell) or outlets.has(cell) or generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
+		or snake.has(cell) or egg_cells.has(cell) or ice.has(cell) or glacier.has_point(cell)
 
 
 func free_block(cell: Vector2i) -> bool:
@@ -171,7 +199,24 @@ func add_gate(span: Rect2i, hits: int) -> bool:
 		for x in range(span.position.x, span.end.x):
 			if not free_block(Vector2i(x, y)) or get_cell(x, y) != color:
 				return false
+	gate_hits[span] = hits
 	gates[span] = hits
+	return true
+
+
+func add_dispenser(span: Rect2i, stock: int) -> bool:
+	if span.size not in [Vector2i(2, 2), Vector2i(3, 3)] or not free_block(span.position):
+		return false
+	var color := get_cell(span.position.x, span.position.y)
+	for y in range(span.position.y, span.end.y):
+		for x in range(span.position.x, span.end.x):
+			if not free_block(Vector2i(x, y)) or get_cell(x, y) != color:
+				return false
+	if not add_generator(span.position, stock):
+		return false
+	for y in range(span.position.y, span.end.y):
+		for x in range(span.position.x, span.end.x):
+			outlets[Vector2i(x, y)] = span
 	return true
 
 
@@ -195,7 +240,9 @@ func add_wall(start: Vector2i, length: int) -> bool:
 	return true
 
 
-func add_egg_box(box: Rect2i) -> bool:
+func add_egg_box(box: Rect2i, hits := 1) -> bool:
+	if hits not in [1, 2, 3]:
+		return false
 	if box.size not in [Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3)]:
 		return false
 	if not Rect2i(0, 0, size, size).encloses(box):
@@ -207,6 +254,8 @@ func add_egg_box(box: Rect2i) -> bool:
 	for y in range(box.position.y, box.end.y):
 		for x in range(box.position.x, box.end.x):
 			egg_cells[Vector2i(x, y)] = box
+			if hits > 1:
+				covers[Vector2i(x, y)] = hits - 1
 	egg_counts[box] = box.get_area()
 	return true
 
@@ -230,8 +279,23 @@ func reachable_geometry() -> bool:
 const NEIGHBORS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 
 
+# Единый ледник получает один удар за разрушенную снаружи клетку.
+func add_glacier(area: Rect2i, hits: int) -> bool:
+	if not area.has_area() or not Rect2i(0, 0, size, size).encloses(area) or not ice.is_empty():
+		return false
+	if hits < 1 or hits > blocks_left() - area.get_area():
+		return false
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			if not free_block(Vector2i(x, y)):
+				return false
+	glacier = area
+	ice[area.position] = hits
+	return true
+
+
 func add_ice(cell: Vector2i, layers: int) -> bool:
-	if layers < 1 or layers > 4 or not free_block(cell):
+	if glacier.has_area() or layers < 1 or layers > 4 or not free_block(cell):
 		return false
 	var available := 0
 	for direction: Vector2i in NEIGHBORS:
@@ -247,6 +311,14 @@ func add_ice(cell: Vector2i, layers: int) -> bool:
 # Учитываем только окончательно освобождённые клетки. Снятие защиты
 # и восполнение генератора не дают повторно растопить лёд с одной стороны.
 func melt_neighbors(cell: Vector2i) -> void:
+	if glacier.has_area():
+		var origin := glacier.position
+		melted.append(origin)
+		ice[origin] -= 1
+		if ice[origin] == 0:
+			ice.erase(origin)
+			glacier = Rect2i()
+		return
 	for direction: Vector2i in NEIGHBORS:
 		var neighbor := cell + direction
 		if ice.has(neighbor):
@@ -283,6 +355,58 @@ func add_snake(path: Array) -> bool:
 		color = get_cell(cell.x, cell.y)
 	snake.assign(path)
 	return true
+
+
+func add_plate(span: Rect2i, bonus: int) -> bool:
+	if not span.has_area() or span.get_area() < 2 or not Rect2i(0, 0, size, size).encloses(span):
+		return false
+	var color := get_cell(span.position.x, span.position.y)
+	for y in range(span.position.y, span.end.y):
+		for x in range(span.position.x, span.end.x):
+			if not free_block(Vector2i(x, y)) or get_cell(x, y) != color:
+				return false
+	if bonus < 1 or span.get_area() + bonus > 20:
+		return false
+	covers[span.position] = bonus
+	for y in range(span.position.y, span.end.y):
+		for x in range(span.position.x, span.end.x):
+			plates[Vector2i(x, y)] = span
+	return true
+
+
+func add_vault(span: Rect2i, id: String) -> bool:
+	if span.size != Vector2i(2, 2) or not COLORS.has(id) or is_locked(id):
+		return false
+	for y in range(span.position.y - 1, span.end.y + 1):
+		for x in range(span.position.x - 1, span.end.x + 1):
+			if not free_block(Vector2i(x, y)):
+				return false
+	for y in range(span.position.y, span.end.y):
+		for x in range(span.position.x, span.end.x):
+			cells[y * size + x] = ""
+	keys[span.position] = id
+	vaults[span.position] = span
+	return true
+
+
+# Достаточно открыть одну из двух линий к любой стороне ключа.
+func check_keys(cell: Vector2i) -> void:
+	for origin in vaults.keys():
+		var span := vaults[origin]
+		var step := Vector2i.ZERO
+		if cell.x >= origin.x and cell.x < span.end.x:
+			step.y = -1 if cell.y < origin.y else 1
+		elif cell.y >= origin.y and cell.y < span.end.y:
+			step.x = -1 if cell.x < origin.x else 1
+		else:
+			continue
+		var point := cell.clamp(origin, span.end - Vector2i.ONE) + step
+		while Rect2i(0, 0, size, size).has_point(point) and get_cell(point.x, point.y) == "":
+			point += step
+		if not Rect2i(0, 0, size, size).has_point(point):
+			freed.append(origin)
+			keys.erase(origin)
+			vaults.erase(origin)
 
 
 func add_key(cell: Vector2i, id: String) -> bool:
@@ -342,11 +466,12 @@ func add_cover(cell: Vector2i, layers := 1) -> bool:
 
 # Решение принимается при выстреле. Анимация позже воспроизводит результат.
 func hit(cell: Vector2i, color: String) -> Hit:
+	freed.clear()
 	if not melted.is_empty():
 		melted.clear()
 	if not revealed.is_empty():
 		revealed.clear()
-	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color or hidden_blocks.has(cell) or ice.has(cell):
+	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color or hidden_blocks.has(cell) or ice.has(cell) or glacier.has_point(cell):
 		return Hit.MISS
 	if not snake.is_empty() and snake.has(cell):
 		remove(snake.pop_back())
@@ -358,13 +483,33 @@ func hit(cell: Vector2i, color: String) -> Hit:
 			if gates[span] == 0:
 				gates.erase(span)
 			return Hit.GATE
-	if generators.has(cell):
+	var source := cell
+	if outlets.has(cell):
+		source = outlets[cell].position
+	if generators.has(source):
 		# Замена того же цвета сохраняет фронты всех четырёх направлений.
-		generators[cell] -= 1
-		if generators[cell] == 0:
-			generators.erase(cell)
+		generators[source] -= 1
+		if generators[source] == 0:
+			generators.erase(source)
 		destroyed += 1
 		return Hit.REFILL
+	if plates.has(cell):
+		var span := plates[cell]
+		var anchor := span.position
+		if covers.has(anchor):
+			covers[anchor] -= 1
+			if covers[anchor] == 0:
+				covers.erase(anchor)
+			return Hit.COVER
+		dents[anchor] = dents.get(anchor, 0) + 1
+		if dents[anchor] < span.get_area():
+			return Hit.COVER
+		dents.erase(anchor)
+		for y in range(anchor.y, span.end.y):
+			for x in range(anchor.x, span.end.x):
+				plates.erase(Vector2i(x, y))
+				remove(Vector2i(x, y))
+		return Hit.BLOCK
 	if covers.has(cell):
 		covers[cell] -= 1
 		if covers[cell] == 0:
@@ -376,9 +521,12 @@ func hit(cell: Vector2i, color: String) -> Hit:
 
 func remove(cell: Vector2i) -> void:
 	if not keys.is_empty():
-		keys.erase(cell)
+		if keys.erase(cell):
+			freed.append(cell)
 	destroyed += 1
 	cells[cell.y * size + cell.x] = ""
+	if not vaults.is_empty():
+		check_keys(cell)
 	if not ice.is_empty():
 		melt_neighbors(cell)
 	if egg_cells.has(cell):
@@ -557,7 +705,7 @@ func tail_safe_ammo(sim: Level, color: String, ammo: int) -> int:
 	var min_ammo: int = settings.min_ammo
 	var rest := sim.cells.count(color) - ammo
 	for span in sim.gates:
-		if sim.get_cell(span.position.x, span.position.y) == color:
+		if sim.get_cell(span.end.x - 1, span.end.y - 1) == color:
 			rest += sim.gates[span]
 	for cell in sim.generators:
 		if sim.get_cell(cell.x, cell.y) == color:
@@ -565,6 +713,9 @@ func tail_safe_ammo(sim: Level, color: String, ammo: int) -> int:
 	for cell in sim.covers:
 		if sim.get_cell(cell.x, cell.y) == color:
 			rest += sim.covers[cell]
+	for cell in sim.dents:
+		if sim.get_cell(cell.x, cell.y) == color:
+			rest -= sim.dents[cell]
 	if rest == 0 or rest >= min_ammo:
 		return ammo
 	var test := sim.copy_board()

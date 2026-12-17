@@ -65,6 +65,11 @@ async function testClient() {
 	document.hidden=false;
 	events.visibilitychange();
 	await tick();
+	assert.equal(reloads,1); // старый контроллер не должен откатывать страницу
+	latest=id;
+	await events.focus();
+	events.visibilitychange();
+	await tick();
 	assert.equal(reloads,2);
 	boot(next);
 	window.gameUpdates.setMenu(true);

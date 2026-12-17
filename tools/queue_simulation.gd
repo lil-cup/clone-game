@@ -190,7 +190,7 @@ func visible_counts(board: Level) -> Dictionary:
 	for side in 4:
 		for lane in board.size:
 			var cell := board.first_block(side, lane)
-			if cell.x < 0 or seen.has(cell) or board.ice.has(cell):
+			if cell.x < 0 or seen.has(cell) or board.ice.has(cell) or board.glacier.has_point(cell):
 				continue
 			seen[cell] = true
 			var color := board.get_cell(cell.x, cell.y)

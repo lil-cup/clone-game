@@ -34,12 +34,16 @@ func run() -> void:
 			print("art,",n,",",art.name,",",metrics.blocks,",",metrics.counts.size(),",",metrics.dominant,",",metrics.largest,",",metrics.visible.size())
 		var ref := Level.new()
 		ref.fill_map(art.map)
+		for origin in board.vaults:
+			assert(ref.add_vault(board.vaults[origin], board.keys[origin]))
 		assert(board.cells == ref.cells and board.name == art.name)
 		var seen := {}
 		for entry in board.campaign_layouts:
 			var cols: Array = entry.columns
 			assert(cols.size() == stage.columns and Links.valid(cols) and board.valid_locks(cols))
 			assert(Level.valid_pipes(cols))
+			if n in [176, 190, 194, 197]:
+				assert(cols.filter(func(c): return c.back().get("pipe", false)).size() == 3)
 			var has_pipe := cols.any(func(c): return c.back().get("pipe", false))
 			assert(has_pipe == (n in [171, 176, 180, 185, 190, 194, 197]))
 			var order := str(cols.map(func(col): return col.map(func(item): return item.color)))
@@ -93,7 +97,7 @@ func run() -> void:
 			assert(game.time_label == null and game.booster_bar.next_gift() == "")
 			guide.advance()
 			assert(guide.target != null and guide.step == Tutorial.Step.PRACTICE, str([n,i]))
-			var field := {30:"covers", 40:"keys", 55:"gates", 70:"generators", 85:"hidden_blocks", 100:"snake", 140:"egg_counts", 200:"ice"}
+			var field := {30:"covers", 40:"keys", 55:"gates", 70:"generators", 85:"hidden_blocks", 100:"snake", 140:"covers", 200:"ice"}
 			if n in [110, 120, 160, 171]:
 				assert(game.launch_order(guide.target).size() == {110:4, 120:1, 160:5, 171:1}[n])
 				var stock := game.pipe_stock
@@ -120,13 +124,11 @@ func run() -> void:
 			assert(not paused)
 			for frame in 1200:
 				await process_frame
-				if n == 200 and game.level.ice.has(initial.keys()[0]):
-					continue
 				if game.level.get(field[n]) != initial and game.grid.key_icons.is_empty():
 					break
 			assert(game.level.get(field[n]) != initial)
 			if n == 200:
-				assert(not game.level.ice.has(initial.keys()[0]))
+				assert(game.level.ice.get(initial.keys()[0], 0) < initial.values()[0])
 			if n == 40:
 				assert(game.level.keys.is_empty() and game.grid.key_icons.is_empty())
 				for col in game.columns:

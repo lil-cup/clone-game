@@ -24,7 +24,7 @@ var body: MeshInstance3D
 var label: Label3D
 var visual: Node3D  # всё, что видно; прыгает отдельно от позиции стрелка
 
-const MYSTERY := Level.COLORS["P"]  # цвет скрытого стрелка
+const MYSTERY := Color("233650")  # цвет скрытого стрелка
 
 const NUMBERS_FONT := preload("res://fonts/nunito_numbers.tres")
 
@@ -84,14 +84,16 @@ func setup(new_color: String, new_ammo: int) -> void:
 
 func lock_with(id: String) -> void:
 	lock_id = id
-	lock_icon = ObstacleIcon.make(id, true, 0.96)
-	lock_icon.position = label.position
+	lock_icon = ObstacleIcon.make(id, true, 1.85)
+	lock_icon.position = label.position + Vector3.FORWARD * 0.64
+	body.hide()
 	visual.add_child(lock_icon)
 	label.hide()
 
 
 func unlock() -> void:
 	lock_id = ""
+	body.show()
 	lock_icon.queue_free()
 	label.show()
 	hop()
@@ -152,7 +154,8 @@ func paint() -> void:
 	body.material_override = material_for(c)
 	# Тонкая обводка тёмным оттенком цвета стрелка — мягче, чем чёрная.
 	var alpha := label.outline_modulate.a
-	label.outline_modulate = Color(c.darkened(0.55), alpha)
+	label.outline_modulate = Color(Color("271c42") if hidden else c.darkened(0.55), alpha)
+	label.font_size = 92 if hidden else 72
 	update_label()
 
 
@@ -190,8 +193,8 @@ static func shadow_blob() -> PlaneMesh:
 
 
 func set_dimmed(dimmed: bool) -> void:
-	label.modulate.a = 0.45 if dimmed else 1.0
-	label.outline_modulate.a = 0.45 if dimmed else 1.0
+	label.modulate.a = 0.45 if dimmed and not hidden else 1.0
+	label.outline_modulate.a = 0.45 if dimmed and not hidden else 1.0
 
 
 # Начинаем с ближайшего края. При равенстве сохраняем порядок колонок.
