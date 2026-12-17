@@ -34,6 +34,7 @@ func run() -> void:
 				frame += 1
 			if not game.board_cleared:
 				failures += 1
+			print("timer,", n, ",", variant + 1, ",", fps, ",", frame, ",", game.level.blocks_left(), ",", int(game.board_cleared))
 			print(n, "/", variant, " осталось блоков ", game.level.blocks_left(), " секунд игры ", snappedf(float(frame) / fps, 0.1))
 	samples.sort()
 	print("Кадры без отрисовки, мкс, p50 p95 p99 ", samples[samples.size()/2], " ", samples[int(samples.size()*0.95)], " ", samples[int(samples.size()*0.99)])

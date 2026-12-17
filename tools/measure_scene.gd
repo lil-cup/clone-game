@@ -18,12 +18,16 @@ func run() -> void:
 	var start := 1 if args.is_empty() else int(args[0])
 	var end := Level.count() if args.size() < 2 else int(args[1])
 	var campaign := preload("res://scripts/campaign.gd")
+	# Аргументы solo timers запускают только испытания на время без помощи.
 	for n in range(start, end + 1):
+		if args.has("timers") and not campaign.SECONDS.has(n):
+			continue
 		for variant in campaign.describe(n).variants:
 			await attempt(n, variant, false)
 			if n >= campaign.LESSONS.find_key(PICK) and not args.has("solo"):
 				await attempt(n, variant, true)
-	root.get_node("Soundtrack").stop()
+	if root.has_node("Soundtrack"):
+		root.get_node("Soundtrack").stop()
 	unload_current_scene()
 	for i in 12:
 		OS.delay_msec(15)

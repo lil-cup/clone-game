@@ -34,7 +34,7 @@ static func unlock_at(lesson: String, through := REVISED_THROUGH) -> int:
 	return planned if planned <= through else LESSONS.find_key(lesson)
 
 
-const SECONDS := {41: 140, 61: 115, 81: 120, 101: 120, 119: 100, 139: 130, 159: 110, 179: 105, 199: 150}
+const SECONDS := {41: 150, 61: 115, 81: 120, 101: 120, 119: 100, 139: 130, 159: 110, 179: 108, 199: 150}
 const TIERS := {"E": 0, "M": 0, "H": 1, "V": 2}
 const CRYSTALS := {"E": 0, "M": 0, "H": 1, "V": 2}
 

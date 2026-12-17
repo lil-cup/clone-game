@@ -50,7 +50,7 @@ func run() -> void:
 		assert(Progress.completed() == index + 1)
 		var next_number := index + 2
 		if next_number in [41, 61, 81, 101, 119, 139, 159, 179, 199]:
-			assert(current_scene.badge.get_child(0).text == "На время · " + {41:"2:20", 61:"1:55", 81:"2:00", 101:"2:00", 119:"1:40", 139:"2:10", 159:"1:50", 179:"1:45", 199:"2:30"}[next_number])
+			assert(current_scene.badge.get_child(0).text == "На время · " + {41:"2:30", 61:"1:55", 81:"2:00", 101:"2:00", 119:"1:40", 139:"2:10", 159:"1:50", 179:"1:48", 199:"2:30"}[next_number])
 		if next_number in [17, 22, 28, 32, 35, 37, 45, 48, 52, 54, 57, 63, 68, 72, 79, 84, 87, 89, 97, 103, 106, 107, 112, 116, 124, 129, 131, 133, 135, 146, 155, 157, 168, 170, 172, 175, 182, 191]:
 			assert(current_scene.badge != null)
 			assert(current_scene.badge.get_child(0).text == "Средний")

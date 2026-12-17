@@ -14,7 +14,7 @@ func run() -> void:
 		var game := current_scene as Game
 		var before := game.time_left
 		if number in [41, 61]:
-			assert(game.time_label.text == {41: "2:20", 61: "1:55"}[number])
+			assert(game.time_label.text == {41: "2:30", 61: "1:55"}[number])
 		if number == 40:
 			assert(before == 0 and game.level.keys.size() == 1)
 		for i in 6:
@@ -49,7 +49,7 @@ func run() -> void:
 			game.send_to_belt(middle)
 			assert(game.on_belt_count() == 3 and game.pending[1] == middle)
 		if number in [41, 61]:
-			assert(before <= (140 if number == 41 else 115) and game.time_left < before)
+			assert(before <= (150 if number == 41 else 115) and game.time_left < before)
 			# Проверяем масштаб после пересчёта размеров при смене цифр.
 			game.set_process(false)
 			var center := game.time_label.get_global_rect().get_center()

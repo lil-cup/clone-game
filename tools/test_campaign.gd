@@ -24,7 +24,7 @@ func _init() -> void:
 		lessons == [1, 2, 3, 5, 8, 14, 20, 27, 30, 40, 41, 50, 55, 65, 70, 85, 100, 110, 120, 140, 160, 171, 200],
 		Campaign.describe(17).difficulty == "M", Campaign.describe(24).crystals == 1,
 		Campaign.describe(29).crystals == 2, Campaign.describe(40).difficulty == "E",
-		Campaign.describe(60).difficulty == "H", Campaign.SECONDS == {41: 140, 61: 115, 81: 120, 101: 120, 119: 100, 139: 130, 159: 110, 179: 105, 199: 150},
+		Campaign.describe(60).difficulty == "H", Campaign.SECONDS == {41: 150, 61: 115, 81: 120, 101: 120, 119: 100, 139: 130, 159: 110, 179: 108, 199: 150},
 	]
 	if checks.has(false):
 		push_error(str(checks))
