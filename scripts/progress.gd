@@ -11,6 +11,8 @@ const REVISION_KEY := "revision"
 
 # Сколько монет даём за пройденный уровень.
 const LEVEL_REWARD := 40
+const DAILY_REWARDS_FROM := 10
+const DAILY_COINS := [40, 40, 40, 40, 60, 60, 120]
 
 # Жизни: проигрыш или выход из уровня стоит одной, без жизней играть нельзя.
 const MAX_LIVES := 5
@@ -60,6 +62,37 @@ static func take_layout_variant(index: int, count: int) -> int:
 	return variant
 
 
+# Дата устройства. Пропущенные дни не сдвигают цикл, откат даты
+# не позволяет получить награду повторно.
+static func daily_date() -> int:
+	var date := Time.get_date_dict_from_system()
+	return date.year * 10000 + date.month * 100 + date.day
+
+
+static func daily_status(cfg: ConfigFile) -> Dictionary:
+	var today := daily_date()
+	var last := int(cfg.get_value("progress", "daily_date", 0))
+	var count := int(cfg.get_value("progress", "daily_count", 0))
+	var available := int(cfg.get_value("progress", "campaign_completed", 0)) + 1 >= DAILY_REWARDS_FROM and today > last
+	var collected := count % DAILY_COINS.size()
+	if count > 0 and not available and collected == 0:
+		collected = DAILY_COINS.size()
+	return {"today": today, "available": available, "collected": collected}
+
+
+static func claim_daily() -> int:
+	var cfg := load_config()
+	var status := daily_status(cfg)
+	if not status.available:
+		return 0
+	var amount: int = DAILY_COINS[status.collected]
+	cfg.set_value("progress", "daily_date", status.today)
+	cfg.set_value("progress", "daily_count", int(cfg.get_value("progress", "daily_count", 0)) + 1)
+	cfg.set_value("progress", "coins", int(cfg.get_value("progress", "coins", 0)) + amount)
+	save_config(cfg)
+	return amount
+
+
 static func crystals() -> int:
 	return read("crystals")
 
@@ -94,10 +127,13 @@ static func coins() -> int:
 
 # Сколько недавно полученных монет ещё не показано на главном экране (и забывает о них).
 static func take_coins_to_show() -> int:
-	var amount := read("coins_to_show")
+	var cfg := load_config()
+	var amount := int(cfg.get_value("progress", "coins_to_show", 0))
 	if amount > 0:
-		write("coins_to_show", 0)
-	return amount
+		cfg.set_value("progress", "coins_to_show", 0)
+		save_config(cfg)
+	# Пока игрок остаётся в уровнях, часть награды уже могла уйти на бустеры.
+	return mini(amount, int(cfg.get_value("progress", "coins", 0)))
 
 
 # Бустеры (id из BoosterBar.KINDS): сколько есть и выдан ли уже первый в подарок.
@@ -146,51 +182,56 @@ static func booster_key(key: String, id: String) -> String:
 # Храним не сколько жизней есть, а сколько потеряно: у нового игрока по умолчанию 0 потерь = полные жизни.
 # lives_since — когда началось восстановление следующей жизни.
 static func lives() -> int:
-	refill()
-	return MAX_LIVES - read("lives_lost")
+	var cfg := refill()
+	return MAX_LIVES - int(cfg.get_value("progress", "lives_lost", 0))
 
 
 static func lose_life(level_index: int) -> void:
 	if level_index < FREE_LEVELS:
 		return
-	refill()
-	var lost := read("lives_lost")
+	var cfg := refill()
+	var lost := int(cfg.get_value("progress", "lives_lost", 0))
 	if lost == 0:
-		write("lives_since", now())
-	write("lives_lost", mini(lost + 1, MAX_LIVES))
+		cfg.set_value("progress", "lives_since", now())
+	cfg.set_value("progress", "lives_lost", mini(lost + 1, MAX_LIVES))
+	save_config(cfg)
 
 
 # Купить одну жизнь за монеты. false — жизни и так полные или монет не хватает.
 # Таймер следующей жизни не сбрасывается: купленная жизнь не отнимает накопленное время.
 static func buy_life() -> bool:
-	refill()
-	var lost := read("lives_lost")
-	if lost == 0 or coins() < LIFE_PRICE:
+	var cfg := refill()
+	var lost := int(cfg.get_value("progress", "lives_lost", 0))
+	var balance := int(cfg.get_value("progress", "coins", 0))
+	if lost <= 0 or balance < LIFE_PRICE:
 		return false
-	write("coins", coins() - LIFE_PRICE)
-	write("lives_lost", lost - 1)
+	cfg.set_value("progress", "coins", balance - LIFE_PRICE)
+	cfg.set_value("progress", "lives_lost", lost - 1)
+	save_config(cfg)
 	return true
 
 
 # Через сколько секунд появится следующая жизнь (0 — жизни полные).
 static func next_life_in() -> int:
-	refill()
-	if read("lives_lost") == 0:
+	var cfg := refill()
+	if cfg.get_value("progress", "lives_lost", 0) == 0:
 		return 0
-	return maxi(LIFE_SECONDS - (now() - read("lives_since")), 0)
+	return clampi(LIFE_SECONDS - (now() - int(cfg.get_value("progress", "lives_since", 0))), 0, LIFE_SECONDS)
 
 
 # Начисляет жизни, накопившиеся с прошлого раза (в том числе пока игра была закрыта).
-static func refill() -> void:
-	var lost := read("lives_lost")
+static func refill() -> ConfigFile:
+	var cfg := load_config()
+	var lost := int(cfg.get_value("progress", "lives_lost", 0))
 	if lost == 0:
-		return
-	var since := read("lives_since")
+		return cfg
+	var since := int(cfg.get_value("progress", "lives_since", 0))
 	var gained := (now() - since) / LIFE_SECONDS
-	if gained <= 0:
-		return
-	write("lives_lost", maxi(lost - gained, 0))
-	write("lives_since", since + gained * LIFE_SECONDS)
+	if gained > 0:
+		cfg.set_value("progress", "lives_lost", maxi(lost - gained, 0))
+		cfg.set_value("progress", "lives_since", since + gained * LIFE_SECONDS)
+		save_config(cfg)
+	return cfg
 
 
 # Время до следующей жизни: «23:59:59». Жизнь копится сутки, минут:секунд не хватает.

@@ -20,7 +20,7 @@ const SETTINGS_COLOR := Color("5074cb")
 const SHOP_FROM := 15
 const SPEED_BOOST_PRICE := 200
 const SPEED_OFFER_FONT := preload("res://fonts/PressStart2P.ttf")
-const DAILY_REWARDS_FROM := 10
+const DailyRewards := preload("res://scripts/daily_rewards.gd")
 const COIN_DROPS := 15    # на сколько монеток делится награда, пока летит в счётчик
 const COIN_GAP := 0.085   # пауза между монетками в очереди, секунд
 
@@ -30,7 +30,7 @@ var map: Control
 var wallpaper := Wallpaper.DEFAULT
 var background: Wallpaper
 var header_top_inset := 0.0
-var daily_rewards: Control
+var daily_rewards: DailyRewards
 var wallpaper_pending := Wallpaper.DEFAULT
 var wallpaper_grid: GridContainer
 var wallpaper_confirm: Button
@@ -552,7 +552,7 @@ func fly_coin(k: float, coin: CoinIcon, from: Vector2, to: Vector2, sway: float)
 func coin_arrived(coin: CoinIcon, value: int) -> void:
 	coin.queue_free()
 	coins_shown += value
-	coins_label.text = str(coins_shown)
+	coins_label.text = str(maxi(0, coins_shown))
 	coin_sound.pitch_scale = randf_range(0.97, 1.03)
 	coin_sound.play()
 	var target := coins_icon.global_position + coins_icon.size / 2.0
@@ -600,7 +600,7 @@ func make_shop_button() -> Button:
 
 
 func make_daily_button(shop_position: Vector2) -> Button:
-	var locked := completed + 1 < DAILY_REWARDS_FROM
+	var locked := completed + 1 < Progress.DAILY_REWARDS_FROM
 	var button := UI.button("", UI.PURPLE, show_daily_rewards, Vector2(154, 154))
 	button.name = "DailyRewardsButton"
 	button.disabled = locked
@@ -632,16 +632,20 @@ func make_daily_button(shop_position: Vector2) -> Button:
 	button.button_down.connect(func(): icon.position = rest + Vector2(0, 3))
 	button.button_up.connect(func(): icon.position = rest)
 	if locked:
-		add_badge_lock(button, DAILY_REWARDS_FROM)
+		add_badge_lock(button, Progress.DAILY_REWARDS_FROM)
 	return button
 
 
 func show_daily_rewards() -> void:
-	if completed + 1 < DAILY_REWARDS_FROM:
+	if completed + 1 < Progress.DAILY_REWARDS_FROM:
 		return
 	if daily_rewards == null:
-		daily_rewards = preload("res://scripts/daily_rewards.gd").new()
+		daily_rewards = DailyRewards.new()
+		daily_rewards.claimed.connect(func(amount: int):
+			coins_shown += amount
+			coins_label.text = str(maxi(0, coins_shown)))
 		add_child(daily_rewards)
+	daily_rewards.refresh()
 	daily_rewards.show()
 
 
@@ -985,11 +989,11 @@ func offer_life(title := "Ещё жизнь", after := Callable()) -> void:
 
 
 func buy_life(after: Callable) -> void:
-	if not Progress.buy_life():
+	if not settings_panel.visible or not Progress.buy_life():
 		return
 	# Монеты списываем и в счётчике (он может отставать от сохранения, пока «капают» новые).
 	coins_shown -= Progress.LIFE_PRICE
-	coins_label.text = str(coins_shown)
+	coins_label.text = str(maxi(0, coins_shown))
 	update_lives()
 	settings_panel.hide()
 	if after.is_valid():

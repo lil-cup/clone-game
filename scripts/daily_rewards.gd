@@ -1,6 +1,13 @@
 extends ColorRect
 
+signal claimed(amount: int)
+
 var fireworks: Fireworks
+var progress: ProgressBar
+var claim: Button
+var headings: Array[Label] = []
+var tiles: Array[Panel] = []
+var displayed_date := 0
 
 
 func _ready() -> void:
@@ -103,11 +110,11 @@ func add_reward_calendar(card: Panel) -> void:
 	calendar.add_theme_constant_override("separation", 14)
 	card.add_child(calendar)
 
-	var progress := ProgressBar.new()
+	progress = ProgressBar.new()
 	progress.name = "RewardProgress"
 	progress.accessibility_name = "Прогресс ежедневных наград"
 	progress.custom_minimum_size.y = 25
-	progress.max_value = 7
+	progress.max_value = Progress.DAILY_COINS.size()
 	progress.show_percentage = false
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color("1c295c")
@@ -115,6 +122,12 @@ func add_reward_calendar(card: Panel) -> void:
 	track.set_border_width_all(3)
 	track.set_corner_radius_all(13)
 	progress.add_theme_stylebox_override("background", track)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("64ebae")
+	fill.set_corner_radius_all(10)
+	fill.set_border_width_all(3)
+	fill.border_color = track.border_color
+	progress.add_theme_stylebox_override("fill", fill)
 	calendar.add_child(progress)
 
 	var grid := GridContainer.new()
@@ -128,10 +141,40 @@ func add_reward_calendar(card: Panel) -> void:
 		grid.add_child(tile)
 
 	calendar.add_child(make_day_card(7, Color("8c7de9"), 118))
-	var claim := UI.button("Забрать", Color("40b978"), launch_fireworks, Vector2(220, 64), 29, 21)
+	claim = UI.button("Забрать", Color("40b978"), collect, Vector2(300, 64), 29, 21)
 	claim.name = "ClaimReward"
+	claim.add_theme_color_override("font_disabled_color", Color.WHITE)
+	claim.add_theme_stylebox_override("disabled", UI.button_style(Color("506aaa"), false, 21))
 	claim.size_flags_horizontal = SIZE_SHRINK_CENTER
 	calendar.add_child(claim)
+	var clock := Timer.new()
+	clock.wait_time = 1.0
+	clock.autostart = true
+	clock.timeout.connect(func():
+		if is_visible_in_tree() and displayed_date != Progress.daily_date():
+			refresh())
+	add_child(clock)
+
+
+func refresh() -> void:
+	var status := Progress.daily_status(Progress.load_config())
+	displayed_date = status.today
+	progress.value = status.collected
+	for i in tiles.size():
+		var taken: bool = i < status.collected
+		var active: bool = status.available and i == status.collected
+		tiles[i].modulate = Color.WHITE if active else Color("939ec4") if taken else Color("d6dcf3")
+		headings[i].text = "Получено" if taken else "Сегодня" if active else "День %d" % (i + 1)
+	claim.disabled = not status.available
+	claim.text = "Забрать" if status.available else "До завтра!"
+
+
+func collect() -> void:
+	var amount := Progress.claim_daily()
+	refresh()
+	if amount > 0:
+		claimed.emit(amount)
+		launch_fireworks()
 
 
 func launch_fireworks() -> void:
@@ -172,6 +215,20 @@ func make_day_card(day: int, color: Color, height: int) -> Panel:
 	caption.add_theme_constant_override("outline_size", 6)
 	heading.add_child(caption)
 	tile.add_child(heading)
+	headings.append(caption)
+	tiles.append(tile)
+
+	var reward := HBoxContainer.new()
+	reward.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	reward.offset_top = 44
+	reward.alignment = BoxContainer.ALIGNMENT_CENTER
+	reward.add_theme_constant_override("separation", 6)
+	var icon := CoinIcon.make(36)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	reward.add_child(icon)
+	var amount := UI.label("+%d" % Progress.DAILY_COINS[day - 1], 29)
+	reward.add_child(amount)
+	tile.add_child(reward)
 	return tile
 
 

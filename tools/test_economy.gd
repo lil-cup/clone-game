@@ -1,0 +1,178 @@
+extends SceneTree
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func reload_profile() -> void:
+	var text := Progress.test_config.encode_to_text()
+	Progress.test_config = ConfigFile.new()
+	assert(Progress.test_config.parse(text) == OK)
+
+
+func calendar_cycle() -> void:
+	Progress.test_config = ConfigFile.new()
+	for i in 8:
+		assert(Progress.complete(i))
+	assert(Progress.claim_daily() == 0)
+	assert(Progress.complete(8))
+	assert(Progress.take_coins_to_show() == 360)
+	var expected := 360
+	for i in 14:
+		if i > 0:
+			# Дата до сегодняшней, включая длинный перерыв.
+			Progress.write("daily_date", 20000101 + i)
+		var status := Progress.daily_status(Progress.test_config)
+		assert(status.available and status.collected == i % 7)
+		var amount: int = [40,40,40,40,60,60,120][i % 7]
+		assert(Progress.claim_daily() == amount)
+		expected += amount
+		reload_profile()
+		assert(Progress.claim_daily() == 0 and Progress.coins() == expected)
+		assert(Progress.daily_status(Progress.test_config).collected == i % 7 + 1)
+	assert(expected == 1160 and Progress.take_coins_to_show() == 0)
+	Progress.reset()
+	for i in 9:
+		assert(not Progress.complete(i))
+	assert(Progress.claim_daily() == 0 and Progress.coins() == expected)
+	Progress.write("daily_date", 29991231)
+	assert(Progress.claim_daily() == 0 and Progress.read("daily_count") == 14)
+	print("PASS calendar cycles, repeat, rollback, reset")
+
+
+func life_cycle() -> void:
+	Progress.test_config = ConfigFile.new()
+	Progress.write("coins", 1600)
+	Progress.lose_life(0)
+	assert(Progress.lives() == 5 and not Progress.buy_life() and Progress.coins() == 1600)
+	for i in 6:
+		Progress.lose_life(1)
+	assert(Progress.lives() == 0)
+	var since := Progress.now() - 2 * Progress.LIFE_SECONDS - 3600
+	Progress.write("lives_since", since)
+	reload_profile()
+	assert(Progress.lives() == 2 and Progress.lives() == 2)
+	var remaining := Progress.next_life_in()
+	assert(abs(remaining - 82800) <= 2)
+	for i in 2:
+		assert(Progress.buy_life())
+		reload_profile()
+		assert(Progress.lives() == 3 + i and Progress.coins() == 800 - 800 * i)
+		assert(abs(remaining - Progress.next_life_in()) <= 2)
+	Progress.write("coins", 799)
+	assert(not Progress.buy_life() and Progress.coins() == 799 and Progress.lives() == 4)
+	Progress.write("lives_since", since - 10 * Progress.LIFE_SECONDS)
+	assert(Progress.lives() == 5 and Progress.next_life_in() == 0)
+	Progress.lose_life(1)
+	assert(abs(Progress.next_life_in() - 86400) <= 2)
+	print("PASS lives, refill, repeated purchase, insufficient coins")
+
+
+func campaign() -> void:
+	Progress.test_config = ConfigFile.new()
+	for i in 200:
+		assert(Progress.complete(i))
+		if i == 9:
+			assert(Progress.buy_booster("slot") and Progress.coins() == 0)
+			assert(Progress.take_coins_to_show() == 0)
+		if (i + 1) % 20 == 0:
+			print("economy,",i + 1,",",Progress.coins() + 400,",",Progress.crystals())
+	assert(Progress.coins() == 7600 and Progress.crystals() == 78)
+	assert(Progress.can_use_speed_boost() and not Progress.has_speed_boost())
+	Progress.set_speed_boost_enabled(true)
+	assert(Progress.speed_boost_enabled() and Progress.crystals() == 78)
+	print("PASS campaign balances and speed access")
+
+
+# Сравниваем постоянные расходы при одинаковых первых победах.
+# Потеря перед покупкой жизни создаёт свободное место в счётчике.
+func budget(slot_interval: int, life_interval: int, days: int) -> void:
+	Progress.test_config = ConfigFile.new()
+	var bought := 0
+	var lives := 0
+	var refused := 0
+	var daily := 0
+	for n in range(1, 201):
+		assert(Progress.complete(n - 1))
+		if n >= 9 and n < 9 + days:
+			Progress.write("daily_date", 20000101)
+			daily += Progress.claim_daily()
+		if slot_interval > 0 and n % slot_interval == 0:
+			if Progress.buy_booster("slot"):
+				bought += 1
+				Progress.use_booster("slot")
+			else:
+				refused += 1
+		if life_interval > 0 and n % life_interval == 0:
+			Progress.lose_life(n - 1)
+			if Progress.buy_life():
+				lives += 1
+			else:
+				refused += 1
+		assert(Progress.coins() == n * 40 + daily - bought * 400 - lives * 800)
+		assert(Progress.coins() >= 0)
+		if n % 20 == 0:
+			reload_profile()
+	assert(Progress.crystals() == 78)
+	print("budget,", slot_interval, ",", life_interval, ",", days, ",", daily, ",", bought, ",", lives, ",", refused, ",", Progress.coins())
+
+
+func run() -> void:
+	calendar_cycle()
+	life_cycle()
+	campaign()
+	budget(0, 0, 0)
+	budget(10, 0, 0)
+	budget(0, 20, 0)
+	budget(20, 40, 0)
+	budget(20, 40, 7)
+	budget(10, 40, 14)
+	Progress.test_config = ConfigFile.new()
+	Progress.write("campaign_completed", 8)
+	change_scene_to_file("res://scenes/menu.tscn")
+	await scene_changed
+	for i in 12:
+		await process_frame
+	var menu = current_scene
+	menu.show_daily_rewards()
+	assert(menu.daily_rewards == null)
+	assert(Progress.complete(8))
+	Progress.write("coins", 1560)
+	Progress.lose_life(2)
+	Progress.lose_life(2)
+	reload_current_scene()
+	await scene_changed
+	for i in 12:
+		await process_frame
+	menu = current_scene
+	menu.show_daily_rewards()
+	var panel = menu.daily_rewards
+	assert(panel.visible and not panel.claim.disabled and panel.progress.value == 0)
+	for i in 10:
+		await process_frame
+	panel.claim.pressed.emit()
+	panel.collect()
+	assert(Progress.coins() == 1600 and panel.claim.disabled and panel.progress.value == 1)
+	panel.hide()
+	menu.show_daily_rewards()
+	assert(panel.claim.disabled)
+	panel.hide()
+	for i in 2:
+		menu.offer_life()
+		var buy: Button = menu.settings_buttons.get_child(0)
+		buy.pressed.emit()
+		buy.pressed.emit()
+		assert(Progress.coins() == 800 - 800 * i and Progress.lives() == 4 + i)
+		assert(int(menu.coins_label.text) >= 0)
+	for i in 170:
+		await process_frame
+	assert(menu.coins_label.text == "0")
+	reload_profile()
+	assert(Progress.claim_daily() == 0 and Progress.lives() == 5)
+	print("PASS calendar UI, double tap, life purchases, coin animation")
+	root.get_node("Soundtrack").stop()
+	unload_current_scene()
+	for i in 15:
+		OS.delay_msec(15)
+		await process_frame
+	quit()
