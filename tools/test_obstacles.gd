@@ -21,6 +21,27 @@ func run() -> void:
 	assert(copy.hit(Vector2i.ZERO, "R") == Level.Hit.BLOCK)
 	assert(copy.first_block(0, 0).x < 0)
 	assert(board.covers.size() == 1 and board.blocks_left() == 1)
+	# Прогноз может убрать клетку раньше прилёта снарядов.
+	var armored := Level.new()
+	armored.fill_map(["R"])
+	assert(armored.add_cover(Vector2i.ZERO, 2))
+	var view := Board.new()
+	view.build_level(armored, 1.0)
+	var armor := view.cover_mesh
+	# В headless у Godot нет графического буфера MultiMesh.
+	var rendered := DisplayServer.get_name() != "headless"
+	assert(not rendered or armor.get_instance_color(1).to_html(false) == Level.COLORS.Y.to_html(false))
+	for i in 3:
+		armored.hit(Vector2i.ZERO, "R")
+	view.remove_cover(Vector2i.ZERO)
+	assert(view.cover_cells[Vector2i.ZERO].size() == 1)
+	assert(not rendered or armor.get_instance_color(1).to_html(false) == Level.COLORS.W.to_html(false))
+	assert(not rendered or armor.get_instance_color(3).to_html(false) == Level.COLORS.R.to_html(false))
+	view.remove_cover(Vector2i.ZERO)
+	assert(view.cover_cells.is_empty())
+	for i in 4:
+		assert(not rendered or armor.get_instance_transform(i).basis.x.is_zero_approx())
+	view.free()
 	var sim := Simulation.new()
 	var columns: Array[Array] = [[{"color":"R","ammo":1,"hide":false}]]
 	var rng := RandomNumberGenerator.new()

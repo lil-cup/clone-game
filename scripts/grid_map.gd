@@ -105,37 +105,50 @@ func build_covers() -> void:
 	cover_mesh = MultiMesh.new()
 	cover_mesh.transform_format = MultiMesh.TRANSFORM_3D
 	cover_mesh.use_colors = true
-	cover_mesh.mesh = RoundedBox.make(Vector3(0.30, 0.1, 0.15), 0.045, 1)
-	var total := 0
-	for layers in level.covers.values():
-		total += layers
-	cover_mesh.instance_count = total
-	var index := 0
+	cover_mesh.mesh = RoundedBox.make(Vector3.ONE, 0.22, 2)
+	cover_mesh.instance_count = level.covers.size() * 4
 	for cell in level.covers:
-		cover_cells[cell] = []
-		var tint: Color = Level.COLORS[level.get_cell(cell.x, cell.y)]
-		var mark: Color = Level.COLORS.N if tint.get_luminance() > 0.5 else Level.COLORS.W
-		for i in level.covers[cell]:
-			cover_cells[cell].append(index)
-			var x := 0.0 if level.covers[cell] == 1 else 0.36 * i - 0.18
-			var pos := cell_center(cell) + Vector3(x, 0.34, 0.30)
-			cover_mesh.set_instance_color(index, mark)
-			cover_mesh.set_instance_transform(index, Transform3D(Basis(), pos))
-			index += 1
+		var first := cover_cells.size() * 4
+		cover_cells[cell] = [first]
+		if level.covers[cell] == 2:
+			cover_cells[cell].append(first + 1)
+		cover_mesh.set_instance_color(first + 3, Level.COLORS[level.get_cell(cell.x, cell.y)])
+		draw_armor(cell, first, level.covers[cell])
 	var layer := MultiMeshInstance3D.new()
 	layer.multimesh = cover_mesh
 	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
 	layer.material_override = material
 	add_child(layer)
 
 
+# Тёмная кромка отделяет броню от мозаики, середина сохраняет цвет цели.
+func draw_armor(cell: Vector2i, first: int, layers: int) -> void:
+	var widths := [2.26, 1.92, 1.36, 1.07] if layers == 2 else [2.12, 1.78, 1.31, 1.02]
+	var colors := [Level.COLORS.N, Level.COLORS.Y if layers == 2 else Level.COLORS.W,
+		Level.COLORS.N]
+	for i in 4:
+		var width: float = widths[i]
+		var pos := cell_center(cell) + Vector3.UP * (0.34 + 0.052 * i)
+		if i < 3:
+			cover_mesh.set_instance_color(first + i, colors[i])
+		cover_mesh.set_instance_transform(first + i, Transform3D(Basis.from_scale(Vector3(width, 0.045, width)), pos))
+
+
 func remove_cover(cell: Vector2i) -> void:
-	if cover_cells.has(cell):
-		cover_mesh.set_instance_transform(cover_cells[cell].pop_back(), Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
-		if cover_cells[cell].is_empty():
-			cover_cells.erase(cell)
+	if not cover_cells.has(cell):
+		return
+	var first: int = cover_cells[cell][0]
+	cover_cells[cell].pop_back()
+	if not cover_cells[cell].is_empty():
+		draw_armor(cell, first, 1)
+		return
+	for i in 4:
+		cover_mesh.set_instance_transform(first + i, Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
+	cover_cells.erase(cell)
 
 
 # Свет сверху слева. Границы цветовых пятен подчёркиваем один раз при сборке поля.
