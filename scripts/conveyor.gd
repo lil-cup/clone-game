@@ -3,7 +3,7 @@ extends Node3D
 
 # Все размеры в единицах мира. Поле — квадрат со стороной field, блоки масштабируются под него.
 @export var road_width := 2.95
-@export var gap := 2.1
+@export var gap := 1.35
 # Не больше gap + road_width / 2: иначе крайние ряды пазла окажутся напротив поворота и по ним не выстрелить.
 @export var corner_radius := 2.59
 @export var road_color := Color("393b60")

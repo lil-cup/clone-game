@@ -42,11 +42,13 @@ func run() -> void:
 			await create_timer(1.0).timeout
 			assert(result.gem_reward.get_rect().end.x <= result.stage.size.x)
 			assert(not result.amount.get_rect().intersects(result.gem_reward.get_rect()))
+		var previous: WeakRef = weakref(game)
 		current_scene.claim_reward()
 		game.claim_reward()
 		await scene_changed
 		await process_frame
 		await process_frame
+		assert(previous.get_ref() == null, "Осталась сцена уровня %d" % (index + 1))
 		assert(Progress.completed() == index + 1)
 		var next_number := index + 2
 		if next_number in [41, 61, 81, 101, 119, 139, 159, 179, 199]:
@@ -63,6 +65,10 @@ func run() -> void:
 			await scene_changed
 	assert(Progress.coins() == 8000 and Progress.crystals() == 78)
 	root.get_node("Soundtrack").stop()
-	await create_timer(2.5).timeout
+	unload_current_scene()
+	# --fixed-fps ускоряет игровые таймеры, а аудиопоток работает в реальном времени.
+	for i in 12:
+		OS.delay_msec(15)
+		await process_frame
 	print("PASS переходы по всей кампании")
 	quit()

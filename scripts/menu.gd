@@ -19,7 +19,6 @@ const CURRENT_AT := 0.83  # высота текущего уровня (доля
 const SETTINGS_COLOR := Color("5074cb")
 const SHOP_FROM := 15
 const SPEED_BOOST_PRICE := 200
-const SPEED_OFFER_FONT := preload("res://fonts/PressStart2P.ttf")
 const DailyRewards := preload("res://scripts/daily_rewards.gd")
 const COIN_DROPS := 15    # на сколько монеток делится награда, пока летит в счётчик
 const COIN_GAP := 0.085   # пауза между монетками в очереди, секунд
@@ -734,15 +733,8 @@ func show_speed_offer() -> void:
 	var actions := [["Назад", UI.PURPLE, settings_panel.hide]]
 	if not owned:
 		actions.push_front(["", UI.GREEN, buy_speed_boost])
-	var description := "Панды едут вдвое быстрее!\nМеняй скорость в уровне." if owned else "Панды едут вдвое быстрее\nс самого начала уровня."
+	var description := "Панды едут вдвое быстрее!\nМеняй скорость во время игры." if owned else "Панды едут вдвое быстрее\nс самого начала уровня."
 	show_settings_card("Скорость ×2", description, actions)
-	settings_title.add_theme_font_override("font", SPEED_OFFER_FONT)
-	settings_title.add_theme_font_size_override("font_size", 40)
-	settings_text.add_theme_font_override("font", SPEED_OFFER_FONT)
-	settings_text.add_theme_font_size_override("font_size", 20)
-	settings_title.add_theme_color_override("font_color", Color("ffe181"))
-	settings_title.add_theme_color_override("font_outline_color", Color("452857"))
-	settings_title.add_theme_constant_override("outline_size", 11)
 	var preview := preload("res://scripts/speed_preview.gd").new()
 	settings_buttons.add_child(preview)
 	settings_buttons.move_child(preview, 0)
@@ -841,13 +833,6 @@ func make_settings_panel() -> void:
 
 func show_settings_card(title: String, text: String, actions: Array) -> void:
 	wallpaper_grid.hide()
-	settings_title.remove_theme_font_override("font")
-	settings_text.remove_theme_font_override("font")
-	settings_title.add_theme_font_size_override("font_size", 56)
-	settings_text.add_theme_font_size_override("font_size", 30)
-	settings_title.add_theme_color_override("font_color", Color.WHITE)
-	settings_title.remove_theme_color_override("font_outline_color")
-	settings_title.remove_theme_constant_override("outline_size")
 	settings_title.text = title
 	# Текст с ценой («@» — монетка) собирается из подписей и монеток, обычный — одной подписью.
 	for row in settings_coins.get_children():

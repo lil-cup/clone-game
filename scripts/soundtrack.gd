@@ -8,6 +8,8 @@ static var player: AudioStreamPlayer
 # Плеер живёт между сценами, поэтому повторная попытка не обрывает трек.
 static func play(tree: SceneTree, track: AudioStream) -> AudioStreamPlayer:
 	if not is_instance_valid(player):
+		# Общая громкость музыки и эффектов без накопления при смене сцен.
+		AudioServer.set_bus_volume_linear(0, 1.3)
 		player = AudioStreamPlayer.new()
 		player.name = "Soundtrack"
 		player.process_mode = Node.PROCESS_MODE_ALWAYS

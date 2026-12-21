@@ -7,7 +7,7 @@ const FIELD_BACKGROUND := Color("393c60")
 const BALANCE_FONT_SIZE := 26
 
 const MAX_ON_BELT := 5
-const FIELD := 16.5          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
+const FIELD := 18.0          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
 const SPEED := 14.0          # единиц мира в секунду
 const ENDGAME_SHOOTERS := 5  # колонки и слоты пусты, а на ленте столько или меньше — лента ускоряется
 const ENDGAME_BOOST := 2.0
