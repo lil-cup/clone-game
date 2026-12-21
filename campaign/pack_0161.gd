@@ -83,7 +83,7 @@ const MAPS := {
 		".BBBBBBBBBBBBBBBBBBBBBB.",
 		"...BBBBBBBBBBBBBBBBBB...",
 	]},
-	164: {"name": "Скейт", "columns": 5, "hidden_blocks": [Vector2i(3, 16), Vector2i(28, 18), Vector2i(18, 21), Vector2i(14, 16)], "map": [
+	164: {"name": "Скейт", "columns": 5, "hidden_blocks": [Vector2i(28, 12), Vector2i(14, 8), Vector2i(17, 16), Vector2i(23, 17)], "map": [
 		"..................................",
 		"..................................",
 		"..................................",
@@ -229,7 +229,7 @@ const MAPS := {
 		"...VPPPPPPPPPPPPPPPPPPPPV..",
 		"...VVVVVVVVVVVVVVVVVVVVVV..",
 	]},
-	169: {"name": "Почтовый конверт", "columns": 5, "hidden_blocks": [Vector2i(2, 12), Vector2i(22, 15), Vector2i(15, 17), Vector2i(11, 10)], "map": [
+	169: {"name": "Почтовый конверт", "columns": 5, "hidden_blocks": [Vector2i(5, 9), Vector2i(21, 7), Vector2i(14, 12), Vector2i(8, 13)], "map": [
 		"...........................",
 		"...........................",
 		"...........................",
@@ -396,7 +396,7 @@ const MAPS := {
 		"...........VOOOOOOV...........",
 		"...........VVVVVVVV...........",
 	]},
-	175: {"name": "Электрогитара", "columns": 3, "hidden_blocks": [Vector2i(4, 16), Vector2i(21, 17), Vector2i(17, 20), Vector2i(13, 12)], "map": [
+	175: {"name": "Электрогитара", "columns": 3, "hidden_blocks": [Vector2i(7, 13), Vector2i(25, 7), Vector2i(16, 14), Vector2i(10, 16)], "map": [
 		".....................NNNNNNNNN..",
 		".....................NOOOOOOON..",
 		".....................NOOOOOOON..",
@@ -590,7 +590,7 @@ const MAPS := {
 		"DDDDDDDDDDDDDDDDDDDDDDDD",
 		"DDDDDDDDDDDDDDDDDDDDDDDD",
 	]},
-	182: {"name": "Волан", "columns": 3, "hidden_blocks": [Vector2i(5, 12), Vector2i(25, 18), Vector2i(17, 19), Vector2i(13, 12)], "map": [
+	182: {"name": "Волан", "columns": 3, "hidden_blocks": [Vector2i(23, 9), Vector2i(10, 6), Vector2i(15, 14), Vector2i(21, 16)], "map": [
 		"....................NNNN.......",
 		"..................NNNWWN.......",
 		"..................NWWWWN.......",
@@ -791,7 +791,7 @@ const MAPS := {
 		"..........................",
 		"..........................",
 	]},
-	189: {"name": "Золотой конёк", "columns": 4, "hidden_blocks": [Vector2i(2, 11), Vector2i(20, 13), Vector2i(13, 15), Vector2i(10, 9)], "map": [
+	189: {"name": "Золотой конёк", "columns": 4, "hidden_blocks": [Vector2i(4, 7), Vector2i(19, 2), Vector2i(12, 10), Vector2i(7, 12)], "map": [
 		"...DDDDDDDDDDDDDDDDDD...",
 		".DDDDDDDDDDDDDDDDDDDDDD.",
 		".DDDDDDDDYYYYYYDDDDDDDD.",
@@ -902,7 +902,7 @@ const MAPS := {
 		"..VPPPPPPPPPPPPPPPPPPPPV..",
 		"..VVVVVVVVVVVVVVVVVVVVVV..",
 	]},
-	193: {"name": "Парусный змей", "columns": 4, "hidden_blocks": [Vector2i(2, 11), Vector2i(20, 13), Vector2i(13, 15), Vector2i(10, 9)], "map": [
+	193: {"name": "Парусный змей", "columns": 4, "hidden_blocks": [Vector2i(4, 7), Vector2i(19, 5), Vector2i(12, 10), Vector2i(7, 12)], "map": [
 		"...BBBBBBBBBBBBBBBBBB...",
 		".BBBBBBBBBBYBBBBBBBBBBB.",
 		".BBBBBBBBBYYRBBBBBBBBBB.",
