@@ -37,6 +37,21 @@ func run() -> void:
 	assert(counter.text == "1")
 	view.remove_block(Vector2i.ZERO)
 	assert(view.cover_cells.is_empty())
+	# Последняя клетка переезжает в освободившийся слот, не раскрывая секрет.
+	armored.fill_map(["RRR", "RRB", "BBB"])
+	var tail := Vector2i(1, 1)
+	assert(armored.add_hidden(tail))
+	view.build_level(armored, 3.0)
+	var batch: MultiMesh = view.blocks[tail][0]
+	view.remove_block(Vector2i.ZERO)
+	assert(batch.visible_instance_count == 4 and view.blocks[tail][1] == 0)
+	assert(view.masks.has(tail))
+	view.reveal_block(tail)
+	view.remove_block(tail)
+	assert(batch.visible_instance_count == 3)
+	for cell in view.blocks.keys():
+		view.remove_block(cell)
+	assert(batch.visible_instance_count == 0)
 	armored.fill_map(["RRR", "RRR", "RRR"])
 	assert(armored.add_plate(Rect2i(0, 0, 3, 3), 1))
 	armored.cache_lane_fronts()

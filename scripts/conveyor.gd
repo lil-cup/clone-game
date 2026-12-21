@@ -35,6 +35,7 @@ var straight := 0.0   # длина прямого участка
 var arc := 0.0        # длина скругления
 var length := 0.0     # длина всего круга
 var exit_distance := 0.0  # конец полотна перед разрывом внизу слева
+var straight_poses: Array[Transform3D] = []
 var scroll_offset := 0.0
 var chevrons: MultiMesh  # все ёлочки одним вызовом отрисовки
 
@@ -47,6 +48,9 @@ func configure(field_size: float, cell_count: int) -> void:
 	arc = PI / 2.0 * corner_radius
 	length = 4.0 * (straight + arc + EXTRA_DEPTH)
 	exit_distance = length - arc
+	straight_poses.clear()
+	for side in 4:
+		straight_poses.append(curve_pose(side, 0.0, side_length(side)))
 
 
 func build(field_size: float, cell_count: int) -> void:
@@ -148,9 +152,22 @@ func lane_start(side: int) -> float:
 # Ось X направлена по ходу движения, ось Z — от поля. На дуге касательная
 # перпендикулярна радиусу, поэтому не нужны две соседние точки для поворота.
 func path_pose(d: float) -> Transform3D:
-	var side := side_at(d)
-	var t := d - side_start(side)
-	var span := side_length(side)
+	var half := length * 0.5
+	var side := 2 if d >= half else 0
+	var t := d - (half if side == 2 else 0.0)
+	var span := straight
+	if t >= straight + arc:
+		side += 1
+		t -= straight + arc
+		span += 2.0 * EXTRA_DEPTH
+	if t < span:
+		var pose := straight_poses[side]
+		pose.origin += pose.basis.x * t
+		return pose
+	return curve_pose(side, t, span)
+
+
+func curve_pose(side: int, t: float, span: float) -> Transform3D:
 	var depth := center + (0.0 if side % 2 else EXTRA_DEPTH)
 	var pos := Vector2(t - span * 0.5, depth)
 	var normal := Vector2.DOWN

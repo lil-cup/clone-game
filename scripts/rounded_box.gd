@@ -1,11 +1,25 @@
 class_name RoundedBox
 
+# Меши неизменяемые. Материалы и трансформы остаются у экземпляров.
+const CACHE_LIMIT := 64
+static var shapes: Dictionary[Array, ArrayMesh] = {}
+
+
+static func make(size: Vector3, radius: float, segments := 3) -> ArrayMesh:
+	var key := [size, radius, segments]
+	if not shapes.has(key):
+		if shapes.size() >= CACHE_LIMIT:
+			shapes.erase(shapes.keys().front())
+		shapes[key] = build(size, radius, segments)
+	return shapes[key]
+
+
 # Куб со скруглёнными рёбрами и углами.
 # Каждая грань разбивается на сетку (частую у краёв), затем каждая точка
 # «притягивается» к скруглённой поверхности: берём ближайшую точку внутреннего
 # куба (меньше на радиус) и отступаем от неё на радиус наружу.
 # segments — сколько шагов на скругление: больше = глаже, но больше треугольников.
-static func make(size: Vector3, radius: float, segments := 3) -> ArrayMesh:
+static func build(size: Vector3, radius: float, segments: int) -> ArrayMesh:
 	var half := size / 2.0
 	radius = minf(radius, minf(half.x, minf(half.y, half.z)))
 	var inner := half - Vector3.ONE * radius

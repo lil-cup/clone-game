@@ -22,14 +22,14 @@ func _ready() -> void:
 
 
 func section(radius: float, height: float, y: float, color: Color) -> void:
-	var shape := RoundedBox.make(Vector3(radius * 2, radius * 2, radius * 2), radius * 0.77, 6)
+	var shape := RoundedBox.make(Vector3.ONE * 2.0, 0.77, 6)
 	var part := MeshInstance3D.new()
 	part.mesh = shape
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.26
 	part.material_override = material
-	part.scale.y = height / (radius * 2)
+	part.scale = Vector3(radius, height * 0.5, radius)
 	part.position.y = y
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(part)

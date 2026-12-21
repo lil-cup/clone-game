@@ -1,11 +1,7 @@
 class_name Board
 extends Node3D
 
-# Поле из блоков. Все блоки одного цвета — один MultiMesh: рисуются одним вызовом,
-# а сбитый блок просто сжимается в ноль. Раньше поле было GridMap, и он при каждом
-# удалении пересобирал меш целого куска поля — когда стреляли несколько пушек сразу,
-# игра подлагивала (особенно в браузере).
-
+# Каждый цвет рисуем одним вызовом. В начале буфера держим только оставшиеся блоки.
 const BLOCK_SIZE := Vector3(0.9, 0.6, 0.9)
 const BLOCK_RADIUS := 0.14
 
@@ -38,7 +34,8 @@ var cracks: Dictionary[Vector2i, Node3D] = {}
 var glacier_view: Node3D
 var glacier_number: Label3D
 var level: Level
-var blocks := {}  # клетка -> [MultiMesh, номер блока в нём]
+var blocks := {}  # клетка -> [MultiMesh, индекс, исходный оттенок], у яиц свой слой
+var batch_cells: Dictionary[MultiMesh, Array] = {}
 
 
 # field — сторона поля в мире: она постоянная, а блоки масштабируются, чтобы влезть в неё.
@@ -47,6 +44,7 @@ func build_level(new_level: Level, field: float) -> void:
 	for child in get_children():
 		child.queue_free()
 	blocks.clear()
+	batch_cells.clear()
 
 	scale = Vector3.ONE * field / level.size
 	# Клетка (0, 0) в левом верхнем углу, центр поля в начале координат.
@@ -69,10 +67,12 @@ func build_level(new_level: Level, field: float) -> void:
 		multimesh.mesh = mesh
 		multimesh.use_colors = true
 		multimesh.instance_count = cells.size()
+		batch_cells[multimesh] = cells
 		for i in cells.size():
 			multimesh.set_instance_transform(i, Transform3D(Basis(), cell_center(cells[i])))
-			multimesh.set_instance_color(i, block_tint(cells[i], color))
-			blocks[cells[i]] = [multimesh, i]
+			var tint := block_tint(cells[i], color)
+			multimesh.set_instance_color(i, tint)
+			blocks[cells[i]] = [multimesh, i, tint]
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = multimesh
 		instance.set_meta("base_color", Level.COLORS[color])
@@ -202,7 +202,23 @@ func remove_block(cell: Vector2i) -> void:
 	if pockets.has(cell):
 		empty_pocket(cell)
 	var multimesh: MultiMesh = entry[0]
-	multimesh.set_instance_transform(entry[1], Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
+	if not batch_cells.has(multimesh):
+		# У яиц индексы привязаны к ячейкам лотка.
+		multimesh.set_instance_transform(entry[1], Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
+		return
+	var cells := batch_cells[multimesh]
+	var index: int = entry[1]
+	var last: Vector2i = cells.pop_back()
+	if last != cell:
+		cells[index] = last
+		var moved: Array = blocks[last]
+		moved[1] = index
+		var place := Transform3D(Basis(), cell_center(last))
+		if masks.has(last) or snake_path.has(last):
+			place = place.scaled_local(Vector3.ZERO)
+		multimesh.set_instance_transform(index, place)
+		multimesh.set_instance_color(index, moved[2])
+	multimesh.visible_instance_count = cells.size()
 
 
 func cell_to_world(cell: Vector2i) -> Vector3:

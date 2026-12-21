@@ -85,6 +85,17 @@ body {
 	font: 800 clamp(16px, 4vw, 21px) system-ui, sans-serif;
 }
 
+#update-message {
+	position: absolute;
+	z-index: 2;
+	top: calc(env(safe-area-inset-top, 0px) + 14px);
+	padding: 7px 16px;
+	border-radius: 20px;
+	background: #18244ad9;
+	color: white;
+	font: bold 15px system-ui, sans-serif;
+}
+
 #status-progress, #status-notice {
 	display: none;
 }
@@ -207,6 +218,7 @@ body {
 		<button id="audio-start" type="button" hidden><span>Коснись, чтобы продолжить</span></button>
 		<div id="status">
 			<img id="status-art" data-src="splash-mobile.webp" alt="">
+			<div id="update-message" role="status" hidden></div>
 			<progress id="status-progress" aria-label="Загрузка игры"></progress>
 			<div id="status-notice"></div>
 		</div>
@@ -281,12 +293,28 @@ window.pandaAudio = (() => {
 window.gameUpdates = (() => {
 	const sw = navigator.serviceWorker;
 	let inMenu = false;
-	let checking = false;
+	let starting = true;
+	let currentCheck = null;
+	let initialCheck = Promise.resolve();
+	let installed = null;
+
+	function progress(done, total) {
+		const message = document.getElementById?.('update-message');
+		if (!starting || !message) return;
+		message.hidden = false;
+		const title = expectedBuild === PAGE_BUILD ? 'Загружаем игру…' : 'Обновляем игру…';
+		message.textContent = total ? title + ' ' + done + '/' + total : title;
+		const bar = document.getElementById('status-progress');
+		if (total) {
+			bar.max = total;
+			bar.value = done;
+		} else bar.removeAttribute('value');
+	}
 	let reloading = false;
 	let readyBuild = null, expectedBuild = null;
 
 	function applyReadyUpdate() {
-		if (!inMenu || document.hidden || reloading || !readyBuild || readyBuild !== expectedBuild || readyBuild === PAGE_BUILD) return;
+		if ((!inMenu && !starting) || document.hidden || reloading || !readyBuild || readyBuild !== expectedBuild || readyBuild === PAGE_BUILD) return;
 		try {
 			const key = 'panda-update:' + PAGE_BUILD + ':' + readyBuild;
 			if (Date.now() - Number(sessionStorage.getItem(key)) < 30000) return;
@@ -300,16 +328,20 @@ window.gameUpdates = (() => {
 		sw.controller?.postMessage('version');
 	}
 
-	async function check() {
-		if (checking || document.hidden || reloading) return;
-		checking = true;
+	function check() {
+		if (document.hidden || reloading) return;
+		if (!currentCheck) currentCheck = checkVersion().finally(() => { currentCheck = null; });
+		return currentCheck;
+	}
+
+	async function checkVersion() {
 		const abort = new AbortController();
 		let timeout;
 		const deadline = new Promise((_, reject) => {
 			timeout = setTimeout(() => {
 				abort.abort();
 				reject(new Error('Таймаут проверки PWA'));
-			}, 15000);
+			}, 4500);
 		});
 		const bounded = operation => Promise.race([operation, deadline]);
 		try {
@@ -325,26 +357,45 @@ window.gameUpdates = (() => {
 				applyReadyUpdate();
 				return;
 			}
+			clearTimeout(timeout);
+			progress(0, 0);
+			const activation = new Promise(resolve => { installed = resolve; });
+			timeout = setTimeout(() => installed?.(), 90000);
 			// Новый URL обходит кеш CDN. Установку подтверждает только активный контроллер.
 			const url = GODOT_CONFIG.serviceWorker + '?v=' + build;
-			const registration = await bounded(sw.register(url, {updateViaCache: 'none'}));
+			const registration = await Promise.race([sw.register(url, {updateViaCache: 'none'}), activation]);
 			askController();
-			if (registration?.active && !registration.installing && readyBuild !== build) {
-				await bounded(registration.update());
-				askController();
+			if (registration && readyBuild !== build) {
+				const worker = registration.installing || registration.waiting || registration.active;
+				if (worker === registration.active && worker?.state === 'activated') {
+					// Если сервер ещё отдаёт прежний скрипт, не держим заставку 90 секунд.
+					clearTimeout(timeout);
+					timeout = setTimeout(() => installed?.(), 1500);
+				}
+				if (worker && worker.state !== 'redundant') {
+					const failed = () => { if (worker.state === 'redundant') installed?.(); };
+					worker.addEventListener('statechange', failed);
+					await activation;
+					worker.removeEventListener('statechange', failed);
+				}
 			}
 		} catch (error) {
 			console.warn('Проверка обновлений PWA отложена', error);
 		} finally {
 			clearTimeout(timeout);
-			checking = false;
+			installed = null;
 		}
 	}
 
 	if (GODOT_CONFIG.serviceWorker && sw) {
 		sw.addEventListener('message', event => {
+			if (event.data?.installing === expectedBuild && expectedBuild) {
+				progress(event.data.done, event.data.total);
+				return;
+			}
 			if (event.source !== sw.controller || !/^[a-f0-9]{24}$/.test(event.data?.build)) return;
 			readyBuild = event.data.build;
+			if (readyBuild === expectedBuild) installed?.();
 			applyReadyUpdate();
 		});
 		sw.addEventListener('controllerchange', () => {
@@ -362,11 +413,20 @@ window.gameUpdates = (() => {
 			if (event.persisted) check();
 		});
 		window.addEventListener('online', check);
-		setInterval(() => { if (inMenu) return check(); }, 60000);
-		check();
+		setInterval(() => { if (inMenu) return check(); }, 30000);
+		initialCheck = check();
 	}
 	return {
+		build: PAGE_BUILD,
+		async beforeStart() {
+			await initialCheck;
+			starting = false;
+			const message = document.getElementById?.('update-message');
+			if (message) message.hidden = true;
+			return !reloading;
+		},
 		setMenu(active) {
+			starting = false;
 			inMenu = active;
 			applyReadyUpdate();
 			if (active && sw && GODOT_CONFIG.serviceWorker) check();
@@ -445,7 +505,7 @@ window.gameInstall = {
 };
 
 
-(function () {
+(async function () {
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
@@ -547,6 +607,7 @@ window.gameInstall = {
 		}
 	} else {
 		setStatusMode('progress');
+		if (!await window.gameUpdates.beforeStart()) return;
 		// Пакет загружаем по версии, но внутри Godot оставляем исходное имя файла.
 		const engine = new Engine({
 			...GODOT_CONFIG,

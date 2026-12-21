@@ -928,7 +928,12 @@ func show_lessons(page := 0) -> void:
 
 func show_settings() -> void:
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
-	show_settings_card("Настройки", "", [
+	var version := ""
+	if OS.has_feature("web"):
+		var updates := JavaScriptBridge.get_interface("gameUpdates")
+		if updates != null and updates.build is String:
+			version = "Сборка " + str(updates.build).left(8)
+	show_settings_card("Настройки", version, [
 		["Статистика", Color("3188de"), show_stats],
 		["Фоны", Color("5381ed"), show_wallpapers],
 		["Повторить обучение", UI.GREEN, show_lessons],

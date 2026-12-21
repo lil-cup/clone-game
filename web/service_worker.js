@@ -6,15 +6,51 @@ const files = new Map(Object.entries(ASSETS).map(([name, hash]) => [
 	new URL(name, root).href, hash,
 ]));
 
-self.addEventListener('install', event => {
-	event.waitUntil((async () => {
-		const cache = await caches.open(cacheName);
-		// addAll атомарно записывает комплект только после проверки всех ответов.
-		await cache.addAll(Array.from(files, ([url, integrity]) =>
-			new Request(url + "?v=" + BUILD_ID, { cache: 'no-store', integrity })));
-		await self.skipWaiting();
-	})());
-});
+const manifestURL = new URL('.panda-assets', root).href;
+
+async function previousBuild() {
+	const name = (await caches.keys()).find(key => key.startsWith(prefix) && key !== cacheName);
+	if (!name) return null;
+	const cache = await caches.open(name);
+	const manifest = await cache.match(manifestURL);
+	return { cache, id: name.slice(prefix.length), hashes: manifest && await manifest.json() };
+}
+
+async function reuse(previous, url, hash) {
+	if (!previous || (previous.hashes && previous.hashes[url] !== hash)) return null;
+	const response = await previous.cache.match(url + '?v=' + previous.id);
+	if (!response?.ok || previous.hashes) return response?.ok ? response : null;
+	// Первая миграция со старой оболочки без сохранённого манифеста.
+	const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+	return 'sha256-' + btoa(String.fromCharCode(...new Uint8Array(digest))) === hash ? response : null;
+}
+
+async function installBuild() {
+	const previous = await previousBuild();
+	const cache = await caches.open(cacheName);
+	const clients = await self.clients.matchAll({includeUncontrolled:true, type:'window'});
+	let done = 0;
+	try {
+		for (const [url, integrity] of files) {
+			const target = url + '?v=' + BUILD_ID;
+			const response = await reuse(previous, url, integrity) ||
+				await fetch(target, {cache:'no-store', integrity});
+			if (!response.ok) throw new Error('Недоступен ресурс ' + url);
+			await cache.put(target, response);
+			done++;
+			for (const client of clients) {
+				if (client.url.startsWith(root.href)) client.postMessage({installing:BUILD_ID, done, total:files.size});
+			}
+		}
+		await cache.put(manifestURL, new Response(JSON.stringify(Object.fromEntries(files))));
+	} catch (error) {
+		await caches.delete(cacheName);
+		throw error;
+	}
+	await self.skipWaiting();
+}
+
+self.addEventListener('install', event => event.waitUntil(installBuild()));
 
 self.addEventListener('activate', event => {
 	event.waitUntil((async () => {

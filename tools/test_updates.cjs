@@ -31,6 +31,7 @@ async function testClient() {
 			setInterval:fn=>events.timer=fn, setTimeout, clearTimeout, AbortController, console});
 	}
 	boot(id);
+	assert.equal(typeof window.gameUpdates.beforeStart, 'function');
 	await tick();
 	assert.equal(registrations,1);
 	activate(id);
@@ -81,32 +82,120 @@ async function testClient() {
 	assert.equal(reloads,3);
 }
 
+async function testStart() {
+	const events = {};
+	const listen = (name, fn) => events[name] = fn;
+	const message = {}, bar = { removeAttribute() {} };
+	const document = {hidden:false, addEventListener:listen,
+		getElementById:name=>name==='update-message'?message:bar};
+	let reloads=0;
+	const window = {addEventListener:listen, location:{reload:()=>reloads++}};
+	const worker = {state:'installing',addEventListener:listen,removeEventListener(){}};
+	const sw = {addEventListener:listen,register:async()=>({installing:worker})};
+	function boot(offline=false) {
+		vm.runInNewContext(client,{window, document, navigator:{serviceWorker:sw},
+			GODOT_CONFIG:{serviceWorker:'worker.js'},PAGE_BUILD:id,
+			fetch:async()=>{if(offline) throw Error('offline');return {ok:true,json:async()=>({build:next})}},
+			setInterval:()=>{},setTimeout,clearTimeout,AbortController,console:{warn(){}}});
+		return window.gameUpdates.beforeStart();
+	}
+	const start=boot();
+	await tick();
+	events.message({data:{installing:next,done:7,total:15}});
+	assert.equal(bar.value,7);
+	assert.equal(message.hidden,false);
+	assert.equal(reloads,0);
+	sw.controller={postMessage:()=>events.message({source:sw.controller,data:{build:next}})};
+	events.controllerchange();
+	assert.equal(await start,false);
+	assert.equal(reloads,1);
+	sw.controller=null;
+	const failed=boot();
+	await tick();
+	worker.state='redundant';
+	events.statechange();
+	assert.equal(await failed,true);
+	assert.equal(await boot(true),true);
+	assert.equal(reloads,1);
+}
+
 async function testCache() {
-	const events = {}, scope='https://example.org/game/';
-	let active=0, bad=false, store=new Map(), reply;
-	const self={registration:{scope},addEventListener:(name,fn)=>events[name]=fn,skipWaiting:()=>active++};
-	const cache={addAll:async requests=>{
-		const batch=new Map();
-		for(const request of requests){
-			const url=new URL(request.url);
-			const name=url.pathname.split('/').pop();
-			const data=bad && name==='index.pck'?Buffer.from('bad'):read(name);
-			assert.equal(request.integrity,'sha256-'+crypto.createHash('sha256').update(data).digest('base64'));
-			batch.set(url.href,data);
+	const scope = 'https://example.org/game/';
+	const stores = new Map(), downloads = [];
+	let broken = false, active = 0;
+	const caches = {
+		keys: async()=>Array.from(stores.keys()),
+		delete: async name=>stores.delete(name),
+		async open(name) {
+			if (!stores.has(name)) stores.set(name,new Map());
+			const data = stores.get(name);
+			return {
+				match:async url=>data.get(String(url))?.clone(),
+				put:async (url,res)=>data.set(String(url),res)
+			};
 		}
-		store=batch;
-	},match:async url=>store.get(url)};
-	vm.runInNewContext(worker,{URL,Request,self,caches:{open:async()=>cache},fetch:()=>{throw Error('offline')}});
-	const install=()=>events.install({waitUntil:p=>reply=p});
-	install(); await reply;
-	assert.equal(store.size,15);
-	bad=true; install(); await assert.rejects(reply);
+	};
+	function launch(script) {
+		const events = {};
+		const self = {registration:{scope},clients:{matchAll:async()=>[],claim:async()=>{}},
+			addEventListener:(name,fn)=>events[name]=fn,skipWaiting:()=>active++};
+		const fetch = async (url,options)=>{
+			const name = new URL(url).pathname.split('/').pop();
+			downloads.push(name);
+			const bytes = read(name);
+			assert.equal(options.integrity,'sha256-'+crypto.createHash('sha256').update(bytes).digest('base64'));
+			if(broken && name==='index.html') throw Error('offline');
+			return new Response(bytes);
+		};
+		vm.runInNewContext(script,{URL,Request,Response,self,caches,fetch,crypto:crypto.webcrypto,btoa,console});
+		return (name,props={})=>new Promise((resolve,reject)=>{
+			const done=p=>p.then(resolve,reject);
+			events[name]({waitUntil:done,respondWith:done,...props});
+		});
+	}
+	if(process.argv[2]) {
+		const path = process.argv[2];
+		const legacy = JSON.parse(fs.readFileSync(path+'/version.json')).build;
+		const cache = await caches.open('Панда Болл-sw-cache-'+scope+'-'+legacy);
+		const assets = JSON.parse(worker.match(/const ASSETS = (\{[^;]+\});/)[1]);
+		const changed = [];
+		for(const file of Object.keys(assets)){
+			const data = fs.readFileSync(path+'/'+file);
+			await cache.put(scope+file+'?v='+legacy,new Response(data));
+			if(!data.equals(read(file))) changed.push(file);
+		}
+		const migration=launch(worker);
+		await migration('install');
+		assert.deepEqual(downloads,changed);
+		console.log('PASS migration, downloaded',downloads);
+		stores.clear();downloads.length=0;active=0;
+	}
+	const old = launch(worker);
+	await old('install');
+	assert.equal(downloads.length,15);
+	await old('activate');
+	const newWorker = launch(worker.replace(id,next));
+	// Отсутствующий файл должен быть получен из сети.
+	const previous = Array.from(stores.values())[0];
+	previous.delete(scope+'index.html?v='+id);
+	downloads.length=0;
+	broken=true;
+	await assert.rejects(newWorker('install'));
 	assert.equal(active,1);
+	assert.equal(stores.size,1);
+	broken=false;
+	downloads.length=0;
+	await newWorker('install');
+	assert.deepEqual(downloads,['index.html']);
+	await newWorker('activate');
+	assert.equal(stores.size,1);
 	for(const file of ['','index.pck','index.wasm']){
-		events.fetch({request:new Request(scope+file),respondWith:p=>reply=p});
-		assert((await reply).length);
+		const response = await newWorker('fetch',{request:new Request(scope+file)});
+		assert.deepEqual(Buffer.from(await response.arrayBuffer()),read(file||'index.html'));
 	}
 	assert.equal(JSON.parse(read('version.json')).build,id);
 	assert(html.includes('const PAGE_BUILD = "'+id+'"'));
+	assert(html.includes('await window.gameUpdates.beforeStart()'));
+	assert(html.indexOf('await window.gameUpdates.beforeStart()') < html.indexOf('const engine = new Engine('));
 }
-testClient().then(testCache).then(()=>console.log('PASS PWA update scenarios and integrity'));
+testStart().then(testClient).then(testCache).then(()=>console.log('PASS PWA update scenarios and integrity'));
