@@ -50,6 +50,9 @@ const PandaPipe = preload("res://scripts/panda_pipe.gd")
 var pipes: Dictionary[int, PandaPipe] = {}
 var pipe_stock := 0
 var slots: Array = []
+var return_hits: Dictionary[Shooter, int] = {}
+var return_marks: Array[Label3D] = []
+var hits_to_free := 0
 var reserve_glow: Node2D
 var reserve_halo := StyleBoxFlat.new()
 const ALERT_HALF_PERIOD := 0.45
@@ -151,6 +154,7 @@ func _ready() -> void:
 		# На ПК сглаживаем контуры сильнее, сохраняя разрешение и геометрию модели.
 		get_viewport().msaa_3d = Viewport.MSAA_4X
 	slots.resize(Level.SLOTS)
+	hits_to_free = reserve_target(level_index + 1)
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
 	make_slot_visuals()
@@ -352,6 +356,10 @@ func send_to_belt(s: Shooter) -> void:
 		tutorial.shooter_sent(s)
 		if on_belt_count() >= belt_limit:
 			tutorial.belt_full()
+	if return_hits.has(s) and not Progress.read("guide_skip") and not Progress.read("guide_busy_reserve"):
+		if not tutorial:
+			tutorial = Tutorial.make(self)
+		tutorial.explain_reservation()
 
 
 func can_go(s: Shooter, group: Array[Shooter]) -> bool:
@@ -371,6 +379,9 @@ func can_go(s: Shooter, group: Array[Shooter]) -> bool:
 
 func launch_group(group: Array[Shooter]) -> void:
 	var from_columns := group[0].state == Shooter.State.IN_COLUMN
+	# Одна связка на пустой ленте не считается перегрузкой.
+	var riding := on_belt_count()
+	var busy := riding > 0 and riding + group.size() > 3 and not endgame()
 	for s in group:
 		s.lap_ammo = s.ammo
 		if s.state == Shooter.State.IN_COLUMN:
@@ -381,6 +392,8 @@ func launch_group(group: Array[Shooter]) -> void:
 			columns[s.column].erase(s)
 			s.column = -1
 		else:
+			if busy and hits_to_free > 0 and s.ammo > 0:
+				return_hits[s] = mini(hits_to_free, s.ammo)
 			slots[s.slot] = null
 			s.slot = -1
 		s.state = Shooter.State.WAITING
@@ -501,6 +514,11 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 
 	blocks_remaining -= level.destroyed - before
 	s.ammo -= 1
+	if return_hits.has(s):
+		return_hits[s] -= 1
+		if return_hits[s] <= 0:
+			return_hits.erase(s)
+		update_reserve_alert()
 	s.update_label()
 	fire_projectile(s, cell, impact)
 
@@ -521,6 +539,8 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 
 # Стрелок отстрелялся: убираем его отовсюду, где он мог быть, и он сжимается в точку.
 func vanish(s: Shooter) -> void:
+	if return_hits.erase(s):
+		update_reserve_alert()
 	belt.erase(s)
 	if pending.has(s):
 		pending.erase(s)
@@ -555,10 +575,11 @@ func partner_parked(s: Shooter) -> bool:
 
 func finish_lap(s: Shooter) -> void:
 	belt.erase(s)
-	var i := slots.find(null)
-	if i == -1:
+	return_hits.erase(s)
+	if free_reserve_slots() <= 0:
 		show_result(false, "Запас заполнен")
 		return
+	var i := slots.find(null)
 	slots[i] = s
 	update_reserve_alert()
 	s.slot = i
@@ -971,9 +992,37 @@ func set_alert_strength(strength: float) -> void:
 	reserve_rim.albedo_color = RIM_REST.lerp(RIM_ALERT, strength)
 
 
+# Повторный запуск всегда доступен. Цветная метка хранит место до попаданий.
+static func reserve_target(number: int) -> int:
+	if number <= 10:
+		return 0
+	var campaign := preload("res://scripts/campaign.gd")
+	var info := campaign.describe(number)
+	var base := 1 if number <= 40 else (3 if number <= 80 else 6)
+	var previous := campaign.describe(number - 1)
+	var recovery: bool = previous.seconds > 0 or previous.difficulty in ["H", "V"]
+	if info.seconds > 0 or not info.lesson.is_empty() or recovery:
+		return 1
+	return base + {"E": 0, "M": 2, "H": 5, "V": 8}[info.difficulty]
+
+
+func free_reserve_slots() -> int:
+	return slots.count(null) - return_hits.size()
+
+
 func update_reserve_alert() -> void:
 	# Пока свободно не больше одного места, сохраняем фазу пульса.
-	var danger := slots.count(null) <= 1
+	var free := free_reserve_slots()
+	for mark in return_marks:
+		mark.hide()
+	var index := slots.size() - 1
+	for panda in return_hits:
+		var mark := return_marks[index]
+		mark.modulate = Level.COLORS[panda.color].lightened(0.35)
+		mark.text = str(return_hits[panda])
+		mark.show()
+		index -= 1
+	var danger := free <= 1
 	if danger == reserve_alert_active:
 		return
 	reserve_alert_active = danger
@@ -1008,6 +1057,16 @@ func make_slot_visuals() -> void:
 		well.scale.y = 0.08
 		well.position = slot_position(i) + Vector3.UP * 0.08
 		add_child(well)
+		var mark := Label3D.new()
+		mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		mark.font = Shooter.NUMBERS_FONT
+		mark.font_size = 72
+		mark.outline_size = 12
+		mark.pixel_size = 0.021
+		mark.position = slot_position(i) + Vector3.UP * 0.3
+		mark.hide()
+		add_child(mark)
+		return_marks.append(mark)
 
 
 # Материалы кэшируются: выстрелов много, и создавать их каждый раз дорого (особенно в браузере).

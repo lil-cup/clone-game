@@ -461,7 +461,10 @@ static func prepare_click(from: Node) -> void:
 	if not is_instance_valid(click_player):
 		click_player = AudioStreamPlayer.new()
 		click_player.stream = preload("res://sounds/button_press.wav")
-		click_player.volume_db = -8.0
+		# В веб-сборке короткий щелчок идёт через тот же микшер, что и музыка.
+		click_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		click_player.volume_db = -5.0
+		click_player.pitch_scale = 0.85
 		click_player.max_polyphony = 3
 		click_player.process_mode = Node.PROCESS_MODE_ALWAYS
 		from.get_tree().root.add_child(click_player)

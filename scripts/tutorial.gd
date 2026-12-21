@@ -88,6 +88,7 @@ func _ready() -> void:
 	danger_frame.set_border_width_all(5)
 	hit_area.flat = true
 	hit_area.hide()
+	hit_area.button_down.connect(UI.play_click.bind(hit_area))
 	hit_area.pressed.connect(func():
 		if step == Step.PRACTICE and is_instance_valid(target):
 			game.send_to_belt(target)
@@ -376,6 +377,11 @@ func shooter_sent(s: Shooter) -> void:
 	elif returning:
 		say(Step.TIP, "Отлично!", "Место освободилось. Теперь попробуй закончить картинку самостоятельно.", "", 3)
 
+func explain_reservation() -> void:
+	if not skipped and not owns_pause:
+		intro("busy_reserve", "Место занято", "На загруженной ленте панда из запаса сохраняет место. Цветная цифра показывает, сколько попаданий его освободит.")
+
+
 func belt_full() -> void:
 	if not skipped and not full_seen and Game.level_index < 5:
 		full_seen = true
@@ -387,7 +393,7 @@ func landed_in_slot(s: Shooter) -> void:
 	if skipped or Game.level_index >= 5 or owns_pause or game.finished or game.board_cleared:
 		return
 	var missed := s.ammo == s.lap_ammo
-	var free := game.slots.count(null)
+	var free := game.free_reserve_slots()
 	if not reserve_seen:
 		reserve_seen = true
 		say(Step.RESERVE, "Береги места в запасе", "Сюда возвращаются панды с зарядами. Если следующей негде встать, уровень проигран.", "Понятно")
