@@ -37,8 +37,10 @@ func load_case(size: int, finale := false) -> void:
 	board.campaign_layouts = [{"columns":columns}]
 	Game.level_index = board.index
 	Game.prepared_level = board
+	var previous: WeakRef = weakref(game) if game else null
 	change_scene_to_file("res://scenes/game.tscn")
 	await scene_changed
+	assert(previous == null or previous.get_ref() == null)
 	game = current_scene
 	team.clear()
 	for col in game.columns:
@@ -75,7 +77,7 @@ func lap(size: int) -> bool:
 			var b: Shooter = link.b
 			if game.belt.has(a) and game.belt.has(b):
 				var mid := game.conveyor.rider_position((a.distance + b.distance) / 2.0)
-				var joint: Vector3 = link.joints[Game.LINK_SEGMENTS/2-1].position
+				var joint: Vector3 = link.joints.poses[Game.LINK_SEGMENTS/2-1].origin
 				assert(Vector2(mid.x, mid.z).distance_to(Vector2(joint.x, joint.z)) < 0.001)
 		if team.all(func(s): return s.state == Shooter.State.IN_SLOT):
 			break

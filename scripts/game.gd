@@ -711,9 +711,6 @@ const LINK_SEGMENTS := 4  # из скольких кусков собрана д
 
 # Между соседними пушками связки рисуем дугу от макушки до макушки.
 func link(a: Shooter, b: Shooter) -> void:
-	# Куски дуги — цилиндры, на стыках шарики, чтобы изгиб был гладким. Меши общие на всех,
-	# каждый кадр меняется только масштаб: пересобирать меш на каждом шаге ленты дорого
-	# (раньше из-за этого на уровнях с парами подлагивало).
 	if not link_cylinder:
 		link_cylinder = CylinderMesh.new()
 		link_cylinder.top_radius = 1.0
@@ -728,37 +725,57 @@ func link(a: Shooter, b: Shooter) -> void:
 		link_sphere.height = 2.0
 		link_sphere.radial_segments = 16
 		link_sphere.rings = 8
-	var parts: Array[MeshInstance3D] = []
-	var joints: Array[MeshInstance3D] = []
-	for i in LINK_SEGMENTS:
-		var owner := a if i < LINK_SEGMENTS / 2 else b
-		parts.append(link_piece(link_cylinder, owner))
-	# Шарики только на внутренних стыках: концы дуги и так спрятаны в пандах.
-	for i in range(1, LINK_SEGMENTS):
-		var owner := a if i <= LINK_SEGMENTS / 2 else b
-		joints.append(link_piece(link_sphere, owner))
+		link_cylinder.material = tube_material()
+		link_sphere.material = link_cylinder.material
+	# Отдельные партии для каждой дуги, чтобы неподвижные связки не обновлялись.
+	var parts := link_batch(link_cylinder, LINK_SEGMENTS, a, b)
+	var joints := link_batch(link_sphere, LINK_SEGMENTS - 1, a, b)
 	links.append({"a": a, "b": b, "parts": parts, "joints": joints,
 		"start": Vector3.INF, "end": Vector3.INF, "radius": -1.0})
 
 
-func link_piece(mesh: Mesh, owner: Shooter) -> MeshInstance3D:
-	var piece := MeshInstance3D.new()
-	piece.mesh = mesh
-	piece.material_override = tube_material(owner.color)
-	add_child(piece)
-	return piece
+class LinkBatch extends MultiMeshInstance3D:
+	var poses: Array[Transform3D] = []
+
+	func place(index: int, pose: Transform3D) -> void:
+		poses[index] = pose
+		multimesh.set_instance_transform(index, pose)
 
 
-# Немного светлее стрелка и с бликом, чтобы дуга читалась поверх корпуса.
-func tube_material(color: String) -> StandardMaterial3D:
-	var key := "tube_" + color
-	if not materials.has(key):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Level.COLORS[color].lightened(0.24)
-		mat.roughness = 0.25
-		mat.metallic_specular = 0.4
-		materials[key] = mat
-	return materials[key]
+func link_batch(mesh: Mesh, count: int, a: Shooter, b: Shooter) -> LinkBatch:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = mesh
+	batch.instance_count = count
+	for i in count:
+		var owner := a if i < LINK_SEGMENTS / 2 else b
+		batch.set_instance_color(i, Level.COLORS[owner.color].lightened(0.24))
+	var node := LinkBatch.new()
+	node.poses.resize(count)
+	node.multimesh = batch
+	add_child(node)
+	return node
+
+
+func tube_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.25
+	mat.metallic_specular = 0.4
+	return mat
+
+
+func shrink_link(part: LinkBatch) -> void:
+	var batch := part.multimesh
+	var poses := part.poses
+	var tween := part.create_tween()
+	tween.tween_method(func(factor: float):
+		for i in poses.size():
+			batch.set_instance_transform(i, poses[i].scaled_local(Vector3.ONE * factor))
+	, 1.0, 0.0, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_callback(part.queue_free)
 
 
 func unlink(s: Shooter) -> void:
@@ -769,10 +786,8 @@ func unlink(s: Shooter) -> void:
 	for l in links.duplicate():
 		if group.has(l.a):
 			links.erase(l)
-			for part: MeshInstance3D in l.parts + l.joints:
-				var t := part.create_tween()
-				t.tween_property(part, "scale", Vector3.ZERO, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-				t.tween_callback(part.queue_free)
+			for part: LinkBatch in [l.parts, l.joints]:
+				shrink_link(part)
 
 
 # Дуга — кривая Безье от макушки одного стрелка через точку повыше к макушке другого.
@@ -801,13 +816,13 @@ func update_links() -> void:
 		for i in LINK_SEGMENTS:
 			var t := (i + 1.0) / LINK_SEGMENTS
 			var pos := from.lerp(top, t).lerp(top.lerp(to, t), t)
-			place_tube(l.parts[i], prev, pos, radius)
+			place_tube(l.parts, i, prev, pos, radius)
 			if i < LINK_SEGMENTS - 1:
-				l.joints[i].transform = Transform3D(Basis.from_scale(Vector3.ONE * radius), pos)
+				l.joints.place(i, Transform3D(Basis.from_scale(Vector3.ONE * radius), pos))
 			prev = pos
 
 
-func place_tube(part: MeshInstance3D, p: Vector3, q: Vector3, radius: float) -> void:
+func place_tube(batch: LinkBatch, index: int, p: Vector3, q: Vector3, radius: float) -> void:
 	var dir := q - p
 	var length := dir.length()
 	if length < 0.001:
@@ -817,7 +832,7 @@ func place_tube(part: MeshInstance3D, p: Vector3, q: Vector3, radius: float) -> 
 	if x.length() < 0.01:
 		x = y.cross(Vector3.RIGHT)
 	x = x.normalized()
-	part.transform = Transform3D(Basis(x * radius, y * length, x.cross(y) * radius), (p + q) / 2.0)
+	batch.place(index, Transform3D(Basis(x * radius, y * length, x.cross(y) * radius), (p + q) / 2.0))
 
 
 # ---------- Раскладка ----------
