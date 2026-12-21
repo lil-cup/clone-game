@@ -84,7 +84,7 @@ func _input(event: InputEvent) -> void:
 
 func _ready() -> void:
 	start_menu_music.call_deferred(true)
-	UI.prepare_click(self)
+	UI.prepare_click.call_deferred(self)
 	prepare_level()
 	set_update_menu(true)
 	completed = Progress.completed()

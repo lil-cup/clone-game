@@ -16,6 +16,7 @@ func run() -> void:
 	var player := root.get_node("Soundtrack") as AudioStreamPlayer
 	assert(player.playing and player.stream.resource_path.ends_with("panda_detective.mp3"))
 	assert(Conveyor.strips.size() == 3 and is_instance_valid(UI.click_player))
+	assert(UI.click_player.get_parent() == root and UI.click_player.is_inside_tree())
 	assert(Game.prepared_level.index == 0)
 	assert(Progress.read("campaign_layout_0") == 0)
 	current_scene.start(0)
