@@ -21,6 +21,18 @@ def main():
     constructor = "new(window.AudioContext||window.webkitAudioContext)(opts)"
     if script.count(constructor) != 1:
         raise RuntimeError("Изменился загрузчик Godot. Проверь создание AudioContext.")
+    # In landscape the rotated canvas swaps viewport axes. Invert that rotation
+    # for Godot's shared mouse/touch coordinates, including high-DPI screens.
+    size = "width=Math.floor(window.innerWidth*scale);height=Math.floor(window.innerHeight*scale)"
+    point = "return[x,y]},onKeyEvent:"
+    if script.count(size) != 1 or script.count(point) != 1:
+        raise RuntimeError("Проверь размер холста и координаты ввода в загрузчике Godot.")
+    script = script.replace(size, size + ";if(window.pandaTurn){[width,height]=[height,width]}")
+    script = script.replace(point, (
+        "if(window.pandaTurn){const u=(evt.clientX-rect.x)/rect.width;"
+        "const v=(evt.clientY-rect.y)/rect.height;const c=GodotConfig.canvas;"
+        "return window.pandaTurn>0?[v*c.width,(1-u)*c.height]:[(1-v)*c.width,u*c.height]}"
+        + point))
     loader.write_text(script.replace(constructor, f"(window.pandaAudio ? window.pandaAudio.open(opts) : {constructor})"))
     names = ["index.html", "index.js", "index.wasm", "index.pck", "index.offline.html",
              "index.audio.worklet.js", "index.audio.position.worklet.js",

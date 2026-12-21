@@ -203,6 +203,42 @@ body {
 	}
 }
 
+html[data-turn] { overflow: hidden; }
+html[data-turn] body {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	width: var(--game-width);
+	height: var(--game-height);
+	transform: translate(-50%, -50%) rotate(var(--game-angle));
+	--safe-top: env(safe-area-inset-left, 0px);
+	--safe-bottom: env(safe-area-inset-right, 0px);
+}
+html[data-turn="90"] body {
+	--safe-top: env(safe-area-inset-right, 0px);
+	--safe-bottom: env(safe-area-inset-left, 0px);
+}
+html[data-turn] #status {
+	--frame-width: min(440px, calc(var(--game-width) - 28px), calc(var(--game-height) * .5128 - 31px));
+	--frame-ratio: 760 / 1482;
+	--splash-image: url("splash-mobile.webp");
+}
+html[data-turn] #update-message { top: calc(var(--safe-top) + 14px); }
+html[data-turn].ios-installed #status::before { display: none; }
+html[data-turn].ios-installed #status-art {
+	display: block;
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center top;
+}
+html[data-turn].ios-installed #status-progress {
+	position: absolute;
+	bottom: calc(var(--safe-bottom) + 22px);
+	width: min(64%, 280px);
+}
 		</style>
 		$GODOT_HEAD_INCLUDE
 	</head>
@@ -438,6 +474,36 @@ const installedDisplay = window.matchMedia('(display-mode: standalone), (display
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 	(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const root = document.documentElement;
+// Keep the game upright even when the browser refuses orientation.lock().
+if (isIOS || /Android/.test(navigator.userAgent)) {
+	const orientation = screen.orientation;
+	function syncPortrait() {
+		const {innerWidth: w, innerHeight: h} = window;
+		const angle = orientation?.angle ?? window.orientation ?? 0;
+		const turn = w > h ? (angle === 270 || angle === -90 ? 90 : -90) : 0;
+		window.pandaTurn = turn;
+		if (!turn) {
+			delete root.dataset.turn;
+			return;
+		}
+		root.dataset.turn = String(turn);
+		root.style.setProperty('--game-width', h + 'px');
+		root.style.setProperty('--game-height', w + 'px');
+		root.style.setProperty('--game-angle', turn + 'deg');
+	}
+	async function lockPortrait() {
+		try { await orientation?.lock?.('portrait-primary'); }
+		catch { /* Safari and non-fullscreen tabs keep the CSS fallback. */ }
+	}
+	syncPortrait();
+	window.addEventListener('resize', syncPortrait);
+	window.addEventListener('orientationchange', syncPortrait);
+	orientation?.addEventListener('change', syncPortrait);
+	window.addEventListener('pageshow', syncPortrait);
+	document.addEventListener('fullscreenchange', lockPortrait);
+	window.addEventListener('pointerdown', lockPortrait, {once: true});
+	lockPortrait();
+}
 const themeColor = document.getElementById('game-theme-color');
 if (isIOS && (navigator.standalone || installedDisplay.matches)) {
 	root.classList.add('ios-installed', 'splash-loading');
@@ -460,7 +526,7 @@ window.gameBackdrop = {
 	needsBottomBlend: root.classList.contains('ios-installed'),
 	safeInsetRatio(edge) {
 		const canvas = document.getElementById('canvas');
-		const height = canvas?.getBoundingClientRect().height || window.innerHeight;
+		const height = canvas?.clientHeight || window.innerHeight;
 		const inset = parseFloat(getComputedStyle(document.body).getPropertyValue('--safe-' + edge));
 		return Number.isFinite(inset) && height > 0 ? inset / height : 0;
 	},
