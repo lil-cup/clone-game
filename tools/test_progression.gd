@@ -4,6 +4,9 @@ const Progression = preload("res://tools/progression.gd")
 
 
 func _initialize() -> void:
+	assert(Progression.base(10,"E") == 23 and Progression.base(40,"E") == 43)
+	assert(Progression.base(120,"E") == 62.5 and Progression.base(200,"E") == 82)
+	assert(Progression.base(3000,"V") == 99.5)
 	assert(Progression.allowed(16, "E") == ["E"])
 	for n in Progression.FIRST:
 		assert(Progression.allowed(n, "E") == [Progression.FIRST[n]])

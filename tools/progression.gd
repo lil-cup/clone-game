@@ -1,18 +1,23 @@
 extends RefCounted
 
-# Offline targets. Stage 5 selects the actual sequence.
+# План для генерации. Ритм, уроки и таймеры задаются отдельно.
 const FIRST := {17:"M", 24:"H", 29:"V", 41:"T"}
 const LESSONS := [
 	1,2,3,5,8,14,20,27,30,40,50,55,65,70,85,100,110,120,140,160,171,200,
 	230,290,350,400,500,600,700,801,901,1001,1101,1201,1301,1401,1501,
 	1601,1701,1801,1901,2001,2201,2401,2601,2801
 ]
-const POINTS := [1,5,10,11,20,40,60,80,100,200,500,1000,2000,3000]
+const POINTS := [1,5,10,40,200,500,1000,2000,3000]
 const INDEX := {
-	"E":[1,4,23,27,49,58,69,77,79,82,84,85,86,87],
-	"M":[65,65,66,67,70,73,76,79,82,85,87,89,90,91],
-	"H":[82,82,83,84,86,88,90,91,92,93,94,95,96,97],
-	"V":[91,91,92,92,93,94,95,96,97,98,98.3,98.6,99,99.5],
+	"E":[1,4,23,43,82,84,85,86,87],
+	"M":[39,39,39,56,85,87,89,90,91],
+	"H":[55,55,55,70,93,94,95,96,97],
+	"V":[69,69,69,82,98,98.3,98.6,99,99.5],
+}
+# Средние по обычным уровням, с учётом передышек.
+const BANDS := {
+	10:[5,10], 20:[24,29], 40:[30,35], 60:[39,44], 80:[42,48], 100:[49,54],
+	120:[50,56], 140:[55,61], 160:[62,68], 180:[64,70], 200:[70,76]
 }
 const TIME_POINTS := [41,60,80,100,120,140,160,180,200]
 const RESERVE := [0.375,0.30,0.25,0.23,0.20,0.18,0.16,0.14,0.13]
@@ -51,7 +56,19 @@ static func interpolate(n: int, points: Array, values: Array) -> float:
 	return values.back()
 
 
+static func anchor(i: int, tier: String) -> float:
+	if tier == "T":
+		return lerpf(INDEX.E[i],INDEX.M[i],0.35)
+	return INDEX[tier][i]
+
+
 static func base(n: int, tier: String) -> float:
+	# В расчёте согласованной диаграммы умножение идёт до деления.
+	if n > 10 and n < 200:
+		var i := 2 if n <= 40 else 3
+		var start := anchor(i,tier)
+		var end := anchor(i+1,tier)
+		return start + (end-start) * (n-POINTS[i]) / float(POINTS[i+1]-POINTS[i])
 	if tier == "T":
 		return lerpf(base(n,"E"), base(n,"M"), 0.35)
 	return interpolate(n, POINTS, INDEX[tier])

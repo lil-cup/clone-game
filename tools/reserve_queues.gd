@@ -3,7 +3,7 @@ extends RefCounted
 const Gallery = preload("res://tools/gallery.gd")
 const Schedule = preload("res://tools/schedule.gd")
 const Solver = preload("res://tools/campaign_queues.gd")
-const HIDDEN := {"E":0.12,"M":0.20,"H":0.28,"V":0.35,"T":0.12}
+const Goals = preload("res://tools/generation_plan.gd")
 # Per-map calibration before introducing linked groups.
 const EDGE := [20,42,44,49,55,63,65,69,72,76,79]
 const CHARGE := {9:29,14:14,15:14,35:31,56:32,62:17,63:29,72:26,74:30,78:17}
@@ -32,6 +32,11 @@ func solved(board: Level, columns: Array[Array], proof: int) -> bool:
 func build(board: Level, plan: Dictionary) -> Array:
 	var result := []
 	var seen := {}
+	var goal := Goals.profile(plan)
+	var edge := solver.sim.visible_counts(board)
+	# Уроки и связки сохраняют специальный порядок. Для одиночных сравним несколько решений.
+	var rank_opening: bool = plan.link == 0 and plan.lesson.is_empty() and plan.level > 10
+	var pool: int = plan.layouts * (3 if rank_opening else 1)
 	for attempt in 64:
 		var columns := distribute(board,plan,attempt)
 		if columns.is_empty():
@@ -44,20 +49,24 @@ func build(board: Level, plan: Dictionary) -> Array:
 				result.append({"columns":columns,"attempt":attempt,"proof":proof})
 				seen[str(order)] = true
 				break
-		if result.size() == plan.layouts:
-			return result
-	push_error("No complete queue set for level %d" % plan.level)
-	return []
+		if result.size() == pool:
+			break
+	if result.size() < plan.layouts:
+		push_error("Нет полного набора очередей для №%d" % plan.level)
+		return []
+	if rank_opening:
+		result.sort_custom(func(a,b):
+			return Goals.opening_error(goal,a.columns,edge) < Goals.opening_error(goal,b.columns,edge))
+	return result.slice(0,plan.layouts)
 
 
 func distribute(board: Level, plan: Dictionary, attempt: int, prefer_edge := false, charge := 0) -> Array[Array]:
 	var n: int = plan.level
 	var rng := RandomNumberGenerator.new()
 	rng.seed = n*10000 + attempt
-	var low := 6 if n <= 20 else (15 if n <= 50 else (20 if n <= 100 else 25))
-	var high := 34 if n <= 20 else (42 if n <= 50 else (55 if n <= 100 else 70))
-	if n == 65:
-		low = 7*board.column_count
+	var size := Goals.sizes(n)
+	var low: int = 7 * board.column_count if n == 65 else size[4]
+	var high: int = size[5]
 	var blocks := board.blocks_left()
 	var target := clampi(roundi(blocks/23.0), low+2, high-4)
 	var gentle := n in EDGE or prefer_edge
@@ -94,9 +103,7 @@ func mark_hidden(columns: Array[Array], plan: Dictionary, rng: RandomNumberGener
 		for i in range(2 if n == 65 else 1,col.size()):
 			if n != 8 or i == 1:
 				pool.append(col[i])
-	var rate: float = HIDDEN[plan.tier]
-	if plan.recovery:
-		rate *= 0.5
+	var rate := Goals.hidden_rate(plan)
 	var count := maxi(1,roundi(pool.size()*rate))
 	if n == 8:
 		count = 1

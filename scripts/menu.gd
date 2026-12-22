@@ -1,5 +1,6 @@
 extends Control
 
+const Trials = preload("res://scripts/trials.gd")
 const Soundtrack := preload("res://scripts/soundtrack.gd")
 
 # Главный экран: дорожка уровней без прокрутки. Видно только текущий уровень
@@ -180,6 +181,9 @@ func _ready() -> void:
 	UI.center_header_counter(coins_panel, center_y)
 	settings_button.position.y = center_y - 40.0
 	make_settings_panel()
+	if Trials.return_to_list:
+		Trials.return_to_list = false
+		show_trials()
 	update_install_button()
 	coin_sound = AudioStreamPlayer.new()
 	coin_sound.stream = load("res://sounds/coin.wav")
@@ -922,10 +926,29 @@ func show_settings() -> void:
 		["Статистика", Color("3188de"), show_stats],
 		["Фоны", Color("5381ed"), show_wallpapers],
 		["Повторить обучение", UI.GREEN, show_lessons],
+		["Испытания · 120", Color("3188de"), show_trials],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
 	])
+
+
+func show_trials() -> void:
+	var actions := []
+	for id in Trials.CARDS.size():
+		var entry: Dictionary = Trials.CARDS[id]
+		var caption: String = entry.label
+		if entry.seconds:
+			caption += " · " + UI.timer_text(entry.seconds)
+		actions.append([caption, Trials.color(id), start_trial.bind(id)])
+	actions.append(["Назад", UI.PURPLE, show_settings])
+	show_settings_card("Испытания", "Сложность уровня 120\nБез потери жизней и прогресса", actions)
+
+
+func start_trial(id: int) -> void:
+	if Trials.active >= 0: return
+	Trials.begin(id)
+	start(Trials.STAGE - 1)
 
 
 func show_stats() -> void:
@@ -1026,5 +1049,7 @@ func start(i: int) -> void:
 	Game.level_index = i
 	Soundtrack.play(get_tree(), Soundtrack.LEVEL)
 	if get_tree().change_scene_to_packed(GAME_SCENE) != OK:
+		Trials.close()
+		Trials.return_to_list = false
 		set_update_menu(true)
 		Soundtrack.play(get_tree(), Soundtrack.MENU)

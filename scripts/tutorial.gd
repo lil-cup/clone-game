@@ -377,10 +377,6 @@ func shooter_sent(s: Shooter) -> void:
 	elif returning:
 		say(Step.TIP, "Отлично!", "Место освободилось. Теперь попробуй закончить картинку самостоятельно.", "", 3)
 
-func explain_reservation() -> void:
-	if not skipped and not owns_pause:
-		intro("busy_reserve", "Место занято", "На загруженной ленте панда из запаса сохраняет место. Цветная цифра показывает, сколько попаданий его освободит.")
-
 
 func belt_full() -> void:
 	if not skipped and not full_seen and Game.level_index < 5:

@@ -1,6 +1,7 @@
 class_name Game
 extends Node3D
 
+const Trials = preload("res://scripts/trials.gd")
 const Soundtrack := preload("res://scripts/soundtrack.gd")
 
 const FIELD_BACKGROUND := Color("393c60")
@@ -50,9 +51,6 @@ const PandaPipe = preload("res://scripts/panda_pipe.gd")
 var pipes: Dictionary[int, PandaPipe] = {}
 var pipe_stock := 0
 var slots: Array = []
-var return_hits: Dictionary[Shooter, int] = {}
-var return_marks: Array[Label3D] = []
-var hits_to_free := 0
 var reserve_glow: Node2D
 var reserve_halo := StyleBoxFlat.new()
 const ALERT_HALF_PERIOD := 0.45
@@ -136,11 +134,15 @@ func _ready() -> void:
 	speed_boost_available = Progress.can_use_speed_boost()
 	speed_boost_active = Progress.speed_boost_enabled()
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
-	prepare_level(level_index)
-	level = prepared_level
-	prepared_level = null
+	if Trials.active >= 0:
+		level = Trials.make_level(Trials.active)
+		time_left = Trials.CARDS[Trials.active].seconds
+	else:
+		prepare_level(level_index)
+		level = prepared_level
+		prepared_level = null
+		time_left = Level.time_limit_for(level_index)
 	blocks_remaining = level.blocks_left()
-	time_left = Level.time_limit_for(level_index)
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
 	bullet_mesh.radial_segments = 8 if mobile_web else 12
@@ -154,7 +156,6 @@ func _ready() -> void:
 		# На ПК сглаживаем контуры сильнее, сохраняя разрешение и геометрию модели.
 		get_viewport().msaa_3d = Viewport.MSAA_4X
 	slots.resize(Level.SLOTS)
-	hits_to_free = reserve_target(level_index + 1)
 	grid.build_level(level, FIELD)
 	conveyor.build(FIELD, level.size)
 	make_slot_visuals()
@@ -269,6 +270,8 @@ func _process(delta: float) -> void:
 	belt_snapshot.assign(belt)
 	for s in belt_snapshot:
 		move_on_belt(s, delta)
+		if finished:
+			break
 	update_links()
 	update_belt_label()
 
@@ -356,10 +359,6 @@ func send_to_belt(s: Shooter) -> void:
 		tutorial.shooter_sent(s)
 		if on_belt_count() >= belt_limit:
 			tutorial.belt_full()
-	if return_hits.has(s) and not Progress.read("guide_skip") and not Progress.read("guide_busy_reserve"):
-		if not tutorial:
-			tutorial = Tutorial.make(self)
-		tutorial.explain_reservation()
 
 
 func can_go(s: Shooter, group: Array[Shooter]) -> bool:
@@ -379,9 +378,6 @@ func can_go(s: Shooter, group: Array[Shooter]) -> bool:
 
 func launch_group(group: Array[Shooter]) -> void:
 	var from_columns := group[0].state == Shooter.State.IN_COLUMN
-	# Одна связка на пустой ленте не считается перегрузкой.
-	var riding := on_belt_count()
-	var busy := riding > 0 and riding + group.size() > 3 and not endgame()
 	for s in group:
 		s.lap_ammo = s.ammo
 		if s.state == Shooter.State.IN_COLUMN:
@@ -392,8 +388,6 @@ func launch_group(group: Array[Shooter]) -> void:
 			columns[s.column].erase(s)
 			s.column = -1
 		else:
-			if busy and hits_to_free > 0 and s.ammo > 0:
-				return_hits[s] = mini(hits_to_free, s.ammo)
 			slots[s.slot] = null
 			s.slot = -1
 		s.state = Shooter.State.WAITING
@@ -514,11 +508,6 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 
 	blocks_remaining -= level.destroyed - before
 	s.ammo -= 1
-	if return_hits.has(s):
-		return_hits[s] -= 1
-		if return_hits[s] <= 0:
-			return_hits.erase(s)
-		update_reserve_alert()
 	s.update_label()
 	fire_projectile(s, cell, impact)
 
@@ -539,8 +528,6 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 
 # Стрелок отстрелялся: убираем его отовсюду, где он мог быть, и он сжимается в точку.
 func vanish(s: Shooter) -> void:
-	if return_hits.erase(s):
-		update_reserve_alert()
 	belt.erase(s)
 	if pending.has(s):
 		pending.erase(s)
@@ -575,11 +562,15 @@ func partner_parked(s: Shooter) -> bool:
 
 func finish_lap(s: Shooter) -> void:
 	belt.erase(s)
-	return_hits.erase(s)
-	if free_reserve_slots() <= 0:
+	var i := slots.find(null)
+	if i == -1:
+		# На ×2 несколько панд могут ещё лететь в уже занятые ими ячейки.
+		# Перед окном проигрыша показываем все пять на своих местах.
+		for panda: Shooter in slots:
+			if panda.landing and panda.landing.is_valid():
+				panda.landing.custom_step(MOVE_TIME + 0.01)
 		show_result(false, "Запас заполнен")
 		return
-	var i := slots.find(null)
 	slots[i] = s
 	update_reserve_alert()
 	s.slot = i
@@ -992,36 +983,13 @@ func set_alert_strength(strength: float) -> void:
 	reserve_rim.albedo_color = RIM_REST.lerp(RIM_ALERT, strength)
 
 
-# Повторный запуск всегда доступен. Цветная метка хранит место до попаданий.
-static func reserve_target(number: int) -> int:
-	if number <= 10:
-		return 0
-	var campaign := preload("res://scripts/campaign.gd")
-	var info := campaign.describe(number)
-	var base := 1 if number <= 40 else (3 if number <= 80 else 6)
-	var previous := campaign.describe(number - 1)
-	var recovery: bool = previous.seconds > 0 or previous.difficulty in ["H", "V"]
-	if info.seconds > 0 or not info.lesson.is_empty() or recovery:
-		return 1
-	return base + {"E": 0, "M": 2, "H": 5, "V": 8}[info.difficulty]
-
-
 func free_reserve_slots() -> int:
-	return slots.count(null) - return_hits.size()
+	return slots.count(null)
 
 
 func update_reserve_alert() -> void:
 	# Пока свободно не больше одного места, сохраняем фазу пульса.
 	var free := free_reserve_slots()
-	for mark in return_marks:
-		mark.hide()
-	var index := slots.size() - 1
-	for panda in return_hits:
-		var mark := return_marks[index]
-		mark.modulate = Level.COLORS[panda.color].lightened(0.35)
-		mark.text = str(return_hits[panda])
-		mark.show()
-		index -= 1
 	var danger := free <= 1
 	if danger == reserve_alert_active:
 		return
@@ -1057,16 +1025,6 @@ func make_slot_visuals() -> void:
 		well.scale.y = 0.08
 		well.position = slot_position(i) + Vector3.UP * 0.08
 		add_child(well)
-		var mark := Label3D.new()
-		mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		mark.font = Shooter.NUMBERS_FONT
-		mark.font_size = 72
-		mark.outline_size = 12
-		mark.pixel_size = 0.021
-		mark.position = slot_position(i) + Vector3.UP * 0.3
-		mark.hide()
-		add_child(mark)
-		return_marks.append(mark)
 
 
 # Материалы кэшируются: выстрелов много, и создавать их каждый раз дорого (особенно в браузере).
@@ -1169,14 +1127,18 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	header.position.y = UI.header_row_center(get_viewport()) - 43.0
 	header.add_theme_constant_override("separation", 0)
 	hud.add_child(header)
-	var title := UI.label("Уровень %d" % (level_index + 1), 40)
-	title.add_theme_color_override("font_color", UI.level_color(level_index).lightened(0.42))
+	var trial := Trials.active
+	var title := UI.label("Испытание" if trial >= 0 else "Уровень %d" % (level_index + 1), 40)
+	var tint := Trials.color(trial) if trial >= 0 else UI.level_color(level_index)
+	title.add_theme_color_override("font_color", tint.lightened(0.42))
 	title.add_theme_color_override("font_outline_color", Color("171b3b"))
 	title.add_theme_constant_override("outline_size", 7)
 	header.add_child(title)
 	var badge_tier := Level.display_difficulty(level_index)
 	var info := UI.label(level.name if badge_tier == 0
 			else "%s · %s" % [level.name, Level.DIFFICULTY_NAMES[badge_tier].to_lower()], 24)
+	if trial >= 0:
+		info.text = "%s · %s" % [level.name, Trials.CARDS[trial].label.to_lower()]
 	info.add_theme_color_override("font_color", HUD_TEXT)
 	info.modulate = Color(1, 1, 1, 0.7)
 	header.add_child(info)
@@ -1341,6 +1303,15 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 	if finished:
 		return
 	finished = true
+	if Trials.active >= 0:
+		if won:
+			win_sound.play()
+		else:
+			fail_sound.play()
+		show_panel("Победа!" if won else reason, level.name)
+		add_button("Ещё раз", retry, UI.GREEN)
+		add_button("К испытаниям", go_to_menu, UI.PURPLE)
+		return
 	Tutorial.record_result(won)
 	if tutorial:
 		tutorial.hide()
@@ -1389,6 +1360,10 @@ func show_pause() -> void:
 	get_tree().paused = true
 	show_panel("Пауза", "")
 	add_button("Продолжить", resume, UI.GREEN)
+	if Trials.active >= 0:
+		add_button("Заново", retry, UI.ORANGE)
+		add_button("К испытаниям", go_to_menu, UI.PURPLE)
+		return
 	if Progress.test_config != null and not Tutorial.replaying:
 		add_button("Сменить уровень", show_test_picker, UI.PURPLE)
 	add_button("Заново", leave.bind("Заново", retry), UI.ORANGE)
@@ -1450,6 +1425,7 @@ func resume() -> void:
 
 
 func go_to_menu() -> void:
+	Trials.close()
 	Tutorial.end_replay()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")

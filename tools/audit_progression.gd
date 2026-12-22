@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Progression = preload("res://tools/progression.gd")
-const BANDS := {10:[5,10],20:[33,38],40:[45,55],60:[55,65],80:[65,72]}
+const BANDS := Progression.BANDS
 
 
 func _initialize() -> void:

@@ -160,6 +160,8 @@ func run() -> void:
 	current_scene.tutorial.skip()
 	current_scene.go_to_menu()
 	await scene_changed
+	# Меню отложенно готовит звук нажатия. Не освобождаем его до обработки вызова.
+	await process_frame
 	assert(Progress.test_config == menu_profile and Progress.read("guide_skip") == 1)
 	root.get_node("Soundtrack").stop()
 	unload_current_scene()

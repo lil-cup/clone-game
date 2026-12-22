@@ -6,7 +6,7 @@ const QUOTAS := {
 	600:[92,40,36,22,10], 1000:[180,84,72,44,20], 2000:[440,210,190,110,50],
 	2500:[215,110,95,55,25], 3000:[215,105,95,60,25]
 }
-const BANDS := {10:[5,10],20:[33,38],40:[45,55],60:[55,65],80:[65,72],100:[70,75]}
+const BANDS := P.BANDS
 const LINKS := {14:2,50:3,110:4,160:5}
 const TOPICS := [
 	"Цель","Цвет","Возврат","Место на ленте","Скрытые панды","Пары","Выбор",
@@ -29,24 +29,19 @@ static func timers(rng: RandomNumberGenerator) -> Array:
 	return result
 
 
-static func in_band(wave: String) -> bool:
-	var total := 0.0
-	var count := 0
-	for i in 100:
-		if wave[i] == "E":
-			total += P.target(i+1,"E",wave[i-1] if i else "").index
-			count += 1
-		if BANDS.has(i+1):
-			var limits: Array = BANDS[i+1]
-			if not count or total/count < limits[0] or total/count > limits[1]:
-				return false
-			total = 0.0
-			count = 0
-	return true
+# Пропускаем попытки до уже выпущенной первой сотни. Число выборок
+# влияет на все последующие колонки и связки. Цели проверяются отдельно.
+static func released_start() -> String:
+	const Campaign = preload("res://scripts/campaign.gd")
+	var result := ""
+	for n in range(1,101):
+		result += "T" if Campaign.SECONDS.has(n) else Campaign.describe(n).difficulty
+	return result
 
 
 static func century(prefix: String, quota: Array, timed: Array, rng: RandomNumberGenerator) -> String:
 	# Retry only this century if a mandatory lesson or recovery exhausts the quota.
+	var required := released_start() if prefix.is_empty() else ""
 	for attempt in 2000:
 		var left := quota.duplicate()
 		var wave := prefix
@@ -82,7 +77,7 @@ static func century(prefix: String, quota: Array, timed: Array, rng: RandomNumbe
 				break
 			left["EMHVT".find(best)] -= 1
 			wave += best
-		if wave.length() == prefix.length()+100 and (not prefix.is_empty() or in_band(wave)):
+		if wave.length() == prefix.length()+100 and (required.is_empty() or wave == required):
 			return wave
 	assert(false,"No valid wave after " + str(prefix.length()))
 	return ""
@@ -149,7 +144,9 @@ static func generate() -> Array:
 		var lesson := "Таймер" if n == 41 else ""
 		if n in P.LESSONS:
 			lesson = TOPICS[P.LESSONS.find(n)]
-		rows.append({"level":n,"tier":tier,"index":snappedf(goal.index,0.01),
+		# В новом участке округление до сотых как в диаграмме, на остальных сохраняем CSV.
+		var index := float("%.2f" % goal.index) if n > 10 and n < 200 else snappedf(goal.index,0.01)
+		rows.append({"level":n,"tier":tier,"index":index,
 			"planner_win":snappedf(goal.planner_win,0.0001),"reserve":snappedf(goal.reserve,0.0001),
 			"recovery":goal.recovery,"lesson":lesson,"columns":width,
 			"link":link_size(n,width,tier,rng),"layouts":1 if n <= 3 else 4,

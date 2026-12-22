@@ -1,6 +1,25 @@
 extends "res://tools/reserve_queues.gd"
 
 
+# Предварительный подбор по переданным мозаикам. Не открывает и не записывает пакеты.
+# Механики и проверка D в сцене выполняются отдельно.
+func draft(n: int, options: Array) -> Dictionary:
+	assert(n >= 1 and n <= schedule.size())
+	var plan := stage(n)
+	var goal := Goals.profile(plan)
+	var rows := Goals.select_map(goal,options)
+	if rows.is_empty():
+		return {}
+	var board := Level.new()
+	board.index = n-1
+	board.column_count = plan.columns
+	board.fill_map(rows)
+	var layouts := build(board,plan)
+	if layouts.is_empty():
+		return {}
+	return {"goal":goal, "map":rows.duplicate(), "layouts":layouts}
+
+
 func distribute(board: Level, plan: Dictionary, attempt: int, prefer_edge := false, charge := 0) -> Array[Array]:
 	var cols := super.distribute(board,plan,attempt,prefer_edge,charge)
 	if cols.is_empty() or plan.link == 0:
