@@ -57,7 +57,7 @@ func attempt(n: int, layout: int, trial: int, mode: String, speed: int) -> void:
 		peak = maxi(peak, occupied)
 		if frame % TAP_FRAMES == 0:
 			taps += 1
-			if tap(game, mode == "reserve" and occupied >= 3):
+			if tap(game, mode == "reserve" and occupied >= 3, rng):
 				launches += 1
 		await process_frame
 		frame += 1
@@ -73,7 +73,7 @@ func attempt(n: int, layout: int, trial: int, mode: String, speed: int) -> void:
 
 
 # Выбор без доступа к цвету, зарядам и мозаике. Занятая лента пропускает нажатие.
-func tap(game: Game, prefer_slots: bool) -> bool:
+static func tap(game: Game, prefer_slots: bool, random: RandomNumberGenerator) -> bool:
 	var free := game.belt_limit - game.on_belt_count()
 	if free <= 0:
 		return false
@@ -87,11 +87,11 @@ func tap(game: Game, prefer_slots: bool) -> bool:
 				options.append(col[0])
 	if options.is_empty():
 		return false
-	game.send_to_belt(options[rng.randi_range(0, options.size() - 1)])
+	game.send_to_belt(options[random.randi_range(0, options.size() - 1)])
 	return true
 
 
-func can_launch(game: Game, panda: Shooter, free: int) -> bool:
+static func can_launch(game: Game, panda: Shooter, free: int) -> bool:
 	var group := game.launch_order(panda)
 	for member in group:
 		if not game.can_go(member, group):
