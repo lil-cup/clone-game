@@ -14,8 +14,8 @@ func original(row: Dictionary) -> Level:
 	return await prepare(row,false)
 
 
-func holdout(board: Level) -> void:
-	for slot in 4:
+func holdout(board: Level, slots := [0,1,2,3]) -> void:
+	for slot in slots:
 		for i in EXTRA.size():
 			var run := await planned(board,slot,EXTRA_SEED+i,EXTRA[i])
 			print("extra ",JSON.stringify(run))
