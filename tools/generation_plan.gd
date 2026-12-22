@@ -78,7 +78,11 @@ static func profile(row: Dictionary) -> Dictionary:
 static func assess_map(goal: Dictionary, rows: Array) -> Dictionary:
 	if not Art.Packs.valid({"name":"Черновик","map":rows}):
 		return {"fits":false, "visible":0, "target":0, "error":INF}
-	var art := Art.measure(rows)
+	return assess_art(goal,Art.measure(rows))
+
+
+# Генератор областей уже измерил пятна и доли на проверенной карте.
+static func assess_art(goal: Dictionary, art: Dictionary) -> Dictionary:
 	var colors: int = art.counts.size()
 	var visible := clampi(roundi(colors*goal.open_fraction),1,maxi(1,colors))
 	var valid: bool = art.blocks >= goal.blocks_min and art.blocks <= goal.blocks_max
