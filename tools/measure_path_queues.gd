@@ -1,9 +1,8 @@
-extends "res://tools/measure_scene.gd"
+extends "res://tools/measure_difficulty.gd"
 
 # Godot --headless --fixed-fps 60 -s tools/measure_path_queues.gd -- old 0
 const Spam = preload("res://tools/measure_spam.gd")
 const Trials = preload("res://scripts/trials.gd")
-const INTERVALS := [21,26,30,34,39]
 var rng := RandomNumberGenerator.new()
 
 
@@ -59,31 +58,18 @@ func verify_scene(entry: Dictionary, board: Level, id: int) -> float:
 func play(board: Level, id: int, layout: int, mode: String, trial: int, interval: int, entry := {}) -> Array:
 	Progress.test_config = ConfigFile.new()
 	Progress.write("guide_skip",1)
-	Progress.write("campaign_layout_%d" % board.index,layout)
+	Progress.write("campaign_layout_%d" % board.index,layout if entry.is_empty() else 0)
 	Progress.set_speed_boost_enabled(false)
 	for kind in BoosterBar.KINDS:
 		Progress.take_booster_gift(kind.id)
 	rng.seed = 310019 + id*100 + layout + trial*100000
-	Game.level_index = board.index
-	var copy := board.copy_board()
-	copy.index = board.index
-	copy.name = board.name
-	copy.column_count = board.column_count
-	copy.settings = board.settings
-	copy.difficulty = board.difficulty
-	copy.campaign_layouts = board.campaign_layouts if entry.is_empty() else [entry]
-	copy.cache_lane_fronts()
-	Game.prepared_level = copy
+	var copy := prepare_copy(board,entry)
 	change_scene_to_file("res://scenes/game.tscn")
 	await scene_changed
 	var game := current_scene as Game
 	assert(game.level == copy and not paused and not game.speed_boost_active)
 	assert(is_equal_approx(game.get_process_delta_time(),1.0/FPS))
-	# У номера кампании 120 нет таймера. Активируем штатный отсчёт испытания.
-	if Trials.CARDS[id].seconds > 0:
-		game.time_left = Trials.CARDS[id].seconds
-		game.time_label = Label.new()
-		game.add_child(game.time_label)
+	enable_timer(game,id)
 	var frame := 0
 	var peak := 0
 	launches = 0
@@ -109,3 +95,25 @@ func play(board: Level, id: int, layout: int, mode: String, trial: int, interval
 		await process_frame
 		await process_frame
 	return result
+
+
+func prepare_copy(board: Level, entry: Dictionary) -> Level:
+	Game.level_index = board.index
+	var copy := board.copy_board()
+	copy.index = board.index
+	copy.name = board.name
+	copy.column_count = board.column_count
+	copy.settings = board.settings
+	copy.difficulty = board.difficulty
+	copy.campaign_layouts = board.campaign_layouts if entry.is_empty() else [entry]
+	copy.cache_lane_fronts()
+	Game.prepared_level = copy
+	return copy
+
+
+func enable_timer(game: Game, id: int) -> void:
+	# У номера кампании 120 нет таймера. Активируем штатный отсчёт испытания.
+	if Trials.CARDS[id].seconds > 0:
+		game.time_left = Trials.CARDS[id].seconds
+		game.time_label = Label.new()
+		game.add_child(game.time_label)
