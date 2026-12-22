@@ -1,7 +1,26 @@
 extends "res://tools/measure_strategies.gd"
 
 const Reserve = preload("res://tools/reserve_balance.gd")
+# Номера вариантов из docs/reserve-120.csv. Все очереди собираются в памяти.
+const PICKS := [[-1,19,7,30],[13,16,8,12],[13,7,8,7],[-1,-1,14,5],[8,7,8,14]]
 var generator := Reserve.new()
+
+
+func previous() -> Level:
+	var board := stage_six()
+	var prior := []
+	for slot in 4:
+		var step: int = PICKS[id][slot]
+		var key: int = goal.level*10000 + slot*100 + step
+		var entry: Dictionary = board.campaign_layouts[slot]
+		if step >= Reserve.CANDIDATES:
+			entry = Reserve.cluster(board,entry,key)
+		elif step >= 0:
+			entry = Reserve.arrange_chain(board,entry,key)
+		assert(tuner.validate(board,goal,entry,prior))
+		prior.append(entry)
+		board.campaign_layouts[slot] = entry
+	return board
 
 
 func evaluate_scene(board: Level, entry: Dictionary, slot: int) -> Dictionary:

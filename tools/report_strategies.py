@@ -11,7 +11,7 @@ MAPS = ("Маяк", "Бабочка", "Лиса", "Рубин", "Будильн�
 TEMPOS = (20, 23, 25, 31, 40)
 MODES = ("spam", "reserve2", "reserve", "reserve4", "reserve5", "slow5", "break",
          "color", "careful", "plan", "search")
-DETERMINISTIC = ("careful", "plan", "search")
+DETERMINISTIC = ("careful", "plan", "search", "recover")
 OUTCOMES = ("clear", "overflow", "timeout", "limit")
 
 

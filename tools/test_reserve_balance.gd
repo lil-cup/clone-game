@@ -1,11 +1,6 @@
 extends "res://tools/measure_reserve_balance.gd"
 
 
-# Выбор по журналу этапа 7. Проверяем, что номера предложений
-# по-прежнему восстанавливают допустимые и разные очереди.
-const PICKS := [[-1,19,7,30],[13,16,8,12],[13,7,8,7],[-1,-1,14,5],[8,7,8,14]]
-
-
 func run() -> void:
 	Progress.test_config = ConfigFile.new()
 	var originals := Trials.CARDS.duplicate(true)
