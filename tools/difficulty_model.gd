@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Баланс одиночных панд. Вход — снимки сцены, прогноз меняет только копии поля.
+# Баланс панд и связок. Вход — снимки сцены, прогноз меняет только копии поля.
 const WEIGHTS := {"H": 0.25, "G": 0.20, "C": 0.15, "V": 0.15, "P": 0.10, "A": 0.10, "S": 0.05}
 const PRESSURE := [0, 5, 15, 35, 70, 100]
 const DEPTH := [0, 25, 55, 80, 100]
@@ -47,7 +47,7 @@ static func depth_score(costs: Array, ready_slot: bool) -> float:
 
 
 static func useful(item: Dictionary, edge: Dictionary) -> bool:
-	return not item.hidden and edge.get(item.color, 0) >= item.ammo * GOOD_FRACTION
+	return item.ammo > 0 and not item.hidden and edge.get(item.color, 0) >= item.ammo * GOOD_FRACTION
 
 
 # Сколько разных цветов осталось, даже если доступ к ним пока закрыт.
@@ -63,39 +63,94 @@ static func color_score(board: Level, edge: Dictionary) -> float:
 	return 100.0 * (1.0 - float(reachable) / remaining.size())
 
 
-# Прогноз на три последовательных запуска. После каждого можно сменить
-# колонку или взять панду из запаса. Скрытый цвет заранее не используем.
-# Считаем потраченные заряды с дисконтом и стоимость новых занятых мест.
-static func route_value(board: Level, cols: Array, slots: Array, move: int,
-		occupied: int, step: int = 0) -> float:
-	var parked := move >= cols.size()
-	var item: Dictionary
-	if parked:
-		item = slots[move - cols.size()]
-	else:
-		if cols[move].is_empty(): return -INF
-		item = cols[move][0]
-		if item.hidden or board.is_locked(item.lock): return -INF
+# Сколько запусков нужно, чтобы открыть полезную группу. Узел связки общий
+# для всех колонок. Учитываем объединение зависимостей без повторного счёта.
+static func depths(cols: Array, edge: Dictionary, board: Level = null) -> Array:
+	var graph := {}
+	var lanes := []
+	for c in cols.size():
+		var lane := []
+		for i in cols[c].size():
+			var item: Dictionary = cols[c][i]
+			var key: int = item.get("pair",-1-c-i*cols.size())
+			if not graph.has(key):
+				graph[key] = {"needs":{}, "blocked":false, "good":false, "count":0,
+					"size":item.get("group_size",2) if item.has("pair") else 1}
+			var node: Dictionary = graph[key]
+			node.count += 1
+			if lane and lane.back() != key:
+				node.needs[lane.back()] = true
+			lane.append(key)
+			var lock: String = item.get("lock","")
+			if (board.is_locked(lock) if board else not lock.is_empty()) or item.get("waiting_key",false):
+				node.blocked = true
+			var unseen: bool = item.get("hidden",item.get("hide",false)) or (i > 0 and item.get("pipe",false))
+			if not unseen and item.ammo > 0 and edge.get(item.color,0) >= item.ammo * GOOD_FRACTION:
+				node.good = true
+		lanes.append(lane)
+	var result := []
+	for lane in lanes:
+		if lane.is_empty(): continue
+		var depth := DEPTH.size()-1
+		for key in lane:
+			if not graph[key].good: continue
+			var seen := {}
+			var todo := [key]
+			while todo and seen.size() <= depth:
+				var k = todo.pop_back()
+				if seen.has(k): continue
+				var node: Dictionary = graph[k]
+				if node.blocked or node.count != node.size or node.needs.has(key):
+					seen.clear()
+					break
+				seen[k] = true
+				todo.append_array(node.needs.keys())
+			if todo.is_empty() and seen.has(key) and seen.size() <= depth:
+				depth = seen.size()-1
+			if depth == 0: break
+		result.append(depth)
+	return result
+
+
+# В запасе только полностью вернувшиеся группы. Летящие в ячейку
+# участники уже входят в occupied, но пока недоступны для запуска.
+static func actions(sim, board: Level, cols: Array, slots: Array, free: int) -> Array:
+	var result := []
+	for action in sim.moves(cols,slots,{},board):
+		if action.group.size() > free: continue
+		if action.group.any(func(s): return s.hidden or s.get("waiting_key",false)): continue
+		result.append(action)
+	return result
+
+
+# Оценка V на три последовательных запуска. Время одновременных
+# выстрелов и фактические возвраты отдельно проверяет mechanic_replay.
+static func route_value(sim, board: Level, cols: Array, slots: Array, action: Dictionary,
+		occupied: int, step := 0) -> float:
 	var copy := board.copy_board()
-	var hits := copy.simulate_lap(item.color, item.ammo)
+	var group: Array = action.group.duplicate(true)
+	var before: int = sim.total_ammo(group)
+	sim.fire_group(copy,group)
+	var left: int = sim.total_ammo(group)
+	var hits := before-left
+	var parked: bool = action.slot >= 0
 	if parked and hits == 0: return -INF
-	var left: int = item.ammo - hits
-	var added := int(left > 0) - int(parked)
+	var added := group.size() * (int(left > 0) - int(parked))
 	if occupied + added > Level.SLOTS: return -INF
-	var value := hits * pow(0.8, step) - added * (4.0 + occupied)
+	var value := hits * pow(0.8,step) - added * (4.0 + occupied)
 	if step == 2: return value
 	var next_cols := cols.duplicate()
 	var next_slots := slots.duplicate()
 	if parked:
-		next_slots.remove_at(move - cols.size())
+		next_slots.remove_at(action.slot)
 	else:
-		next_cols[move] = cols[move].slice(1)
+		for c in action.columns:
+			next_cols[c] = next_cols[c].slice(1)
 	if left > 0:
-		next_slots.append({"color": item.color, "ammo": left})
+		next_slots.append(group)
 	var best := 0.0
-	for k in next_cols.size() + next_slots.size():
-		var future := route_value(copy, next_cols, next_slots, k, occupied + added, step + 1)
-		best = maxf(best, future)
+	for move in actions(sim,copy,next_cols,next_slots,Game.MAX_ON_BELT):
+		best = maxf(best,route_value(sim,copy,next_cols,next_slots,move,occupied+added,step+1))
 	return value + best
 
 
@@ -109,32 +164,24 @@ static func choice_score(values: Array) -> float:
 	return 100.0 * (1.0 - float(viable) / values.size())
 
 
-static func snapshot(board: Level, edge: Dictionary, cols: Array, slots: Array, occupied: int) -> Dictionary:
-	var costs := []
+static func snapshot(sim, board: Level, edge: Dictionary, cols: Array, slots: Array,
+		occupied: int, free: int) -> Dictionary:
+	var costs := depths(cols,edge,board).map(func(i): return DEPTH[i])
 	var values := []
 	var hidden := 0.0
 	var weight := 0.0
 	var ready_slot := false
-	for i in slots.size():
-		ready_slot = ready_slot or useful(slots[i], edge)
-		values.append(route_value(board, cols, slots, cols.size() + i, occupied))
-	for c in cols.size():
-		var lane: Array = cols[c]
-		if lane.is_empty(): continue
-		var locked := board.is_locked(lane[0].lock)
-		var depth := 4
-		for i in lane.size():
-			if i > 0:
-				var w: float = 1.0 / (i * i)
-				weight += w
-				if lane[i].hidden: hidden += w
-			if not locked and useful(lane[i], edge):
-				depth = mini(depth, i)
-		costs.append(DEPTH[depth])
-		if not locked:
-			values.append(route_value(board, cols, slots, c, occupied))
-	return {"G": depth_score(costs, ready_slot), "C": color_score(board, edge),
-		"V": choice_score(values), "S": 100.0 * hidden / maxf(weight, 0.001)}
+	for action in actions(sim,board,cols,slots,free):
+		if action.slot >= 0 and action.group.any(func(s): return useful(s,edge)):
+			ready_slot = true
+		values.append(route_value(sim,board,cols,slots,action,occupied))
+	for lane in cols:
+		for i in range(1,lane.size()):
+			var w := 1.0 / (i*i)
+			weight += w
+			if lane[i].hidden: hidden += w
+	return {"G":depth_score(costs,ready_slot),"C":color_score(board,edge),
+		"V":choice_score(values),"S":100.0*hidden/maxf(weight,0.001)}
 
 
 static func summarize(bands: Array, events: int, starts: int, pressured: int, frames: int) -> Dictionary:

@@ -2,11 +2,13 @@ extends "res://tools/measure_scene.gd"
 
 # Godot --headless --fixed-fps 60 -s tools/measure_difficulty.gd
 const Model = preload("res://tools/difficulty_model.gd")
+const Replay = preload("res://tools/mechanic_replay.gd")
 const Goals = preload("res://tools/generation_plan.gd")
 const SAMPLE := [26, 28, 29, 31, 49]
 const INTERVALS := [21, 26, 30, 34, 39]
 const NORMAL := 31
 const HARD := 26
+var last_outcome := {}
 
 
 func run() -> void:
@@ -53,19 +55,9 @@ func run() -> void:
 	quit(0 if ok else 1)
 
 
-func describe_panda(s: Shooter) -> Dictionary:
-	return {"color": s.color, "ammo": s.ammo, "hidden": s.hidden, "lock": s.lock_id}
-
-
 func take_snapshot(game: Game, occupied: int) -> Dictionary:
-	var cols := []
-	for col in game.columns:
-		cols.append(col.map(describe_panda))
-	var slots := []
-	for s in game.slots:
-		if s and s.state == Shooter.State.IN_SLOT:
-			slots.append(describe_panda(s))
-	return Model.snapshot(game.level, sim.visible_counts(game.level), cols, slots, occupied)
+	var view := Replay.state(game)
+	return Model.snapshot(sim,game.level,sim.visible_counts(game.level),view.cols,view.slots,occupied,view.free)
 
 
 # Возврат или переход на следующий круг завершает измерение первого круга.
@@ -82,8 +74,9 @@ func check_laps(tracked: Array) -> void:
 			lap.distance = lap.panda.distance
 
 
-# Только одиночные панды пилотных карт. Не меняем ни профиль, ни очередь на диске.
+# Данные профиля и раскладки остаются в памяти.
 func measure(n: int, variant: int, interval: int, observe := Callable()) -> Dictionary:
+	last_outcome = {}
 	Progress.test_config = ConfigFile.new()
 	Progress.write("guide_skip", 1)
 	Progress.write("campaign_layout_%d" % (n - 1), variant)
@@ -93,14 +86,15 @@ func measure(n: int, variant: int, interval: int, observe := Callable()) -> Dict
 	Game.level_index = n - 1
 	change_scene_to_file("res://scenes/game.tscn")
 	await scene_changed
-	var game := current_scene as Game
+	return await measure_loaded(current_scene as Game,n,interval,observe)
+
+
+func measure_loaded(game: Game, n: int, interval: int, observe := Callable()) -> Dictionary:
+	last_outcome = {}
 	if paused or game.speed_boost_active or not is_equal_approx(game.get_process_delta_time(), 1.0 / FPS):
 		push_error("Нужна скорость ×1 и --fixed-fps 60")
 		return {}
-	if not game.pipes.is_empty(): return {}
-	for col in game.columns:
-		for s in col:
-			if not s.linked.is_empty(): return {}
+	var replay := Replay.new(game)
 	var total := game.blocks_remaining
 	var bands := []
 	for i in Model.BANDS:
@@ -124,36 +118,47 @@ func measure(n: int, variant: int, interval: int, observe := Callable()) -> Dict
 		band.peak = maxi(band.peak, occupied)
 		pressured += int(occupied >= 4)
 		if frame % interval == 0:
-			var front := []
-			for col in game.columns:
-				if not col.is_empty(): front.append(col[0])
+			var actions := replay.options(game,sim)
+			if actions.is_empty():
+				push_error("Расхождение доступных ходов №%d, кадр %d" % [n,frame])
+				return {}
 			var idle := game.on_belt_count() == 0
 			var before := launches
-			choose(game, occupied, false)
+			choose(game,occupied,false)
 			if before < launches:
-				# Отдельно считаем вынужденные пустые запуски на свободной ленте.
-				var chosen: Shooter
-				for s in front:
-					if s.column < 0:
-						chosen = s
-						break
-				var forced := idle and chosen != null and not edge.has(chosen.color)
-				if forced:
-					for other in front:
-						if other != chosen and other.lock_id.is_empty() and edge.has(other.color):
-							forced = false
-					for other in game.slots:
-						if other and other.state == Shooter.State.IN_SLOT and edge.has(other.color):
-							forced = false
+				if not replay.launched(game,actions):
+					push_error("Расхождение запуска №%d, кадр %d" % [n,frame])
+					return {}
+				var team := game.pending.slice(actions.pending)
+				var launched: Dictionary = actions.actions[team.map(func(s): return s.get_instance_id())]
+				var forced: bool = idle and launched.slot < 0 and not actions.actions.values().any(
+					func(a): return sim.visible_hits(a.group,edge) > 0)
 				if forced and not blocked: events += 1
 				blocked = forced
-				if chosen:
-					band.ammo += chosen.ammo
-					tracked.append({"panda": chosen, "band": band, "distance": 0.0})
+				if launched.slot < 0:
+					for s in team:
+						band.ammo += s.ammo
+						tracked.append({"panda":s,"band":band,"distance":0.0})
+		# scene_changed приходит между кадрами, до первого process_frame.
+		if frame > 0:
+			replay.advance(game)
 		await process_frame
 		frame += 1
-	if not game.board_cleared or used: return {}
+		if not replay.agrees(game):
+			push_error("Расхождение симуляции №%d, кадр %d" % [n,frame])
+			return {}
+	if used or game.level.cells != replay.board.cells: return {}
+	last_outcome = {"frames":frame,"linked":replay.linked,"largest":replay.largest,"returns":replay.returns,
+		"concurrent":replay.concurrent,"dispensed":replay.dispensed,"launches":replay.launches,
+		"outcome":"clear" if game.board_cleared else ("overflow" if replay.overflow else ("timeout" if game.finished else "limit"))}
+	if game.time_label: last_outcome.seconds_left = replay.clock
+	if game.finished:
+		await process_frame
+		await process_frame
+	if not game.board_cleared: return {}
 	if observe.is_valid(): observe.call(game.level, frame, launches)
 	check_laps(tracked)
-	if not tracked.is_empty(): return {}
-	return Model.summarize(bands, events, launches, pressured, frame)
+	if not tracked.is_empty() or launches == 0: return {}
+	var result := Model.summarize(bands,events,launches,pressured,frame)
+	result.merge(last_outcome)
+	return result

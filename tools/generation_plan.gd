@@ -106,19 +106,12 @@ static func select_map(goal: Dictionary, options: Array) -> Array:
 
 # Только сортировка решаемых кандидатов, без подмены полного измерения сцены.
 static func opening_error(goal: Dictionary, columns: Array, edge: Dictionary) -> float:
-	var first := Model.DEPTH.size()
-	for col in columns:
-		for i in mini(col.size(),first-1):
-			var item: Dictionary = col[i]
-			if item.has("pair") or item.get("pipe",false) or not str(item.get("lock","")).is_empty():
-				return 0.0
-			if not item.hide and edge.get(item.color,0) >= item.ammo * Model.GOOD_FRACTION:
-				first = i+1
-				break
+	var depths := Model.depths(columns,edge)
+	var first: int = Model.DEPTH.size() if depths.is_empty() else depths.min()+1
 	return absf(first-goal.first_depth)
 
 
-# Сравниваем только завершённые замеры одиночных раскладок на одной калибровке.
+# Сравниваем только завершённые замеры раскладок на одной калибровке.
 static func compare(goal: Dictionary, raw: float, normal: float, hard: float) -> Dictionary:
 	var score := Model.normalize(raw,normal,hard)
 	return {"score":score, "delta":score-goal.d_target,

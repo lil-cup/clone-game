@@ -32,13 +32,42 @@ func check() -> void:
 	var blue := {"color": "B", "ammo": 1, "hidden": false, "lock": ""}
 	var cols := [[blue], [red]]
 	# Первый ход не стреляет, второй открывает центр, третий забирает синюю из запаса.
-	var route := Model.route_value(board, cols, [], 0, 0)
+	var sim := preload("res://tools/queue_simulation.gd").new()
+	var first: Dictionary = Model.actions(sim,board,cols,[],5)[0]
+	var route := Model.route_value(sim,board,cols,[],first,0)
 	assert(is_equal_approx(route, -4.0 + 8.0 * 0.8 + 0.64 + 5.0))
-	assert(Model.route_value(board, cols, [], 0, 5) == -INF)
+	assert(Model.route_value(sim,board,cols,[],first,5) == -INF)
 	assert(board.blocks_left() == 9 and cols[0].size() == 1 and red.ammo == 8)
 	var secret := red.duplicate()
 	secret.hidden = true
-	assert(Model.route_value(board, [[blue, secret]], [], 0, 0) == -4)
+	assert(Model.route_value(sim,board,[[blue,secret]],[],first,0) == -4)
+	# Нужная пара за одной преградой в соседней колонке.
+	var a := red.duplicate()
+	var b := blue.duplicate()
+	a.merge({"pair":1,"group_size":2,"link_order":0})
+	b.merge({"pair":1,"group_size":2,"link_order":1})
+	assert(Model.depths([[a],[blue,b]],{"R":8}) == [1,1])
+	assert(Model.depths([[a],[]],{"R":8}) == [4])
+	assert(Model.depths([[a],[b]],{"R":8}) == [0,0])
+	var locked := b.duplicate()
+	locked.lock = "K"
+	assert(Model.depths([[a],[locked]],{"R":8}) == [4,4])
+	var pipe := red.duplicate()
+	pipe.pipe = true
+	assert(Model.depths([[blue,pipe]],{"R":8}) == [4])
+	assert(Model.depths([[pipe]],{"R":8}) == [0])
+	# Неполная связка не влезает на ленту. Пустой участник
+	# остаётся в связке до последнего выстрела напарника.
+	assert(Model.actions(sim,board,[[a],[b]],[],1).is_empty())
+	var pair: Dictionary = Model.actions(sim,board,[[a],[b]],[],2)[0]
+	b.ammo = 15
+	assert(Model.route_value(sim,board,[[a],[b]],[],pair,4) == -INF)
+	assert(Model.route_value(sim,board,[[a],[b]],[],pair,3) > -INF)
+	assert(a.ammo == 8 and b.ammo == 15 and board.blocks_left() == 9)
+	a.ammo = 0
+	assert(not Model.useful(a,{"R":8}))
+	assert(Model.actions(sim,board,[],[[a,b]],1).is_empty())
+	assert(Model.actions(sim,board,[],[[a,b]],2).size() == 2)
 	var row := {"frames": 60, "peak": 4, "left": 2, "ammo": 10,
 		"metrics": {"G": 0.0, "C": 0.0, "V": 0.0, "S": 0.0}}
 	var summary := Model.summarize([row], 1, 40, 6, 60)
