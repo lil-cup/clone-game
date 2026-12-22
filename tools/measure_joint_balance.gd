@@ -1,8 +1,26 @@
 extends "res://tools/measure_reserve_balance.gd"
 
 const Joint = preload("res://tools/joint_balance.gd")
+# Номера вариантов из docs/joint-120.csv для повторных прогонов в памяти.
+const CELLS_CHANGED := [18,56,40,11,33]
+const CHOSEN := [[3,3,4,4],[2,0,3,1],[10,3,5,10],[8,2,5,6],[0,2,5,1]]
 var challenge := false
 var mistake := {}
+
+
+func selected(source: Level) -> Level:
+	var joint := Joint.new()
+	var template := Samples.Templates.trial(id)
+	var plan := samples.plan_for(id)
+	var maps := Joint.maps(template,goal).filter(func(o): return o.changed == CELLS_CHANGED[id])
+	assert(maps.size() == 1)
+	var board := Joint.mosaic(source,maps[0].map)
+	for slot in 4:
+		var step: int = CHOSEN[id][slot]
+		var entry := joint.layout(board,plan,goal,slot,step)
+		assert(joint.validate(board,goal,entry,board.campaign_layouts))
+		board.campaign_layouts.append(entry)
+	return board
 
 
 # Ровно одна ошибка при наличии альтернативы. После неё снова используем

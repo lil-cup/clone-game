@@ -1,25 +1,6 @@
 extends "res://tools/measure_joint_balance.gd"
 
-# Фиксируем уже выбранные номера предложений. Эта дополнительная проверка
-# не участвует в подборе. Она начинается точно так же, как reserve5.
-const CELLS_CHANGED := [18,56,40,11,33]
-const CHOSEN := [[3,3,4,4],[2,0,3,1],[10,3,5,10],[8,2,5,6],[0,2,5,1]]
 var switched := {}
-
-
-func selected(source: Level) -> Level:
-	var joint := Joint.new()
-	var template := Samples.Templates.trial(id)
-	var plan := samples.plan_for(id)
-	var maps := Joint.maps(template,goal).filter(func(o): return o.changed == CELLS_CHANGED[id])
-	assert(maps.size() == 1)
-	var board := Joint.mosaic(source,maps[0].map)
-	for slot in 4:
-		var step: int = CHOSEN[id][slot]
-		var entry := joint.layout(board,plan,goal,slot,step)
-		assert(joint.validate(board,goal,entry,board.campaign_layouts))
-		board.campaign_layouts.append(entry)
-	return board
 
 
 func decide(game: Game, occupied: int, mode: String, branch: int) -> void:
