@@ -183,7 +183,10 @@ func _ready() -> void:
 	make_settings_panel()
 	if Trials.return_to_list:
 		Trials.return_to_list = false
-		show_trials()
+		if Trials.point:
+			show_pilot(Trials.point, Trials.layout)
+		else:
+			show_trials()
 	update_install_button()
 	coin_sound = AudioStreamPlayer.new()
 	coin_sound.stream = load("res://sounds/coin.wav")
@@ -927,6 +930,7 @@ func show_settings() -> void:
 		["Фоны", Color("5381ed"), show_wallpapers],
 		["Повторить обучение", UI.GREEN, show_lessons],
 		["Испытания · 120", Color("3188de"), show_trials],
+		["25 тестовых уровней", Color("3188de"), show_pilot],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
@@ -945,9 +949,43 @@ func show_trials() -> void:
 	show_settings_card("Испытания", "Сложность уровня 120\nБез потери жизней и прогресса", actions)
 
 
-func start_trial(id: int) -> void:
+func pilot_choices(values: Array, selected: int, on_select: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	for i in values.size():
+		var color := UI.GREEN if values[i] == selected else SETTINGS_COLOR
+		var button := UI.button(str(values[i]), color, on_select.bind(values[i]), Vector2(102, 72), 30, 18)
+		for state in ["normal", "hover", "pressed", "focus"]:
+			var style := button.get_theme_stylebox(state)
+			style.content_margin_left = 8
+			style.content_margin_right = 8
+		row.add_child(button)
+	return row
+
+
+func show_pilot(point := 30, layout := 0) -> void:
+	show_settings_card("25 тестовых уровней", "Без потери жизней и прогресса", [])
+	var points := Trials.PILOT.keys()
+	settings_buttons.add_child(UI.label("Уровень", 28))
+	settings_buttons.add_child(pilot_choices(points, point, func(n): show_pilot(n, layout)))
+	var variants := [1, 2, 3, 4]
+	settings_buttons.add_child(UI.label("Расстановка пушек", 28))
+	settings_buttons.add_child(pilot_choices(variants, layout + 1, func(n): show_pilot(point, n - 1)))
+	for id in Trials.CARDS.size():
+		var entry := Trials.card_for(id, point)
+		var caption: String = Trials.CARDS[id].label
+		if entry.seconds:
+			caption += " · " + UI.timer_text(entry.seconds)
+		caption += "\n" + entry.name
+		settings_buttons.add_child(UI.button(caption, Trials.color(id),
+			start_trial.bind(id, point, layout), Vector2(550, 92), 28))
+	settings_buttons.add_child(UI.button("Назад", UI.PURPLE, show_settings))
+
+
+func start_trial(id: int, point := 0, layout := 0) -> void:
 	if Trials.active >= 0: return
-	Trials.begin(id)
+	Trials.begin(id, point, layout)
 	start(Trials.STAGE - 1)
 
 

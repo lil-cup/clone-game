@@ -135,8 +135,11 @@ func _ready() -> void:
 	speed_boost_active = Progress.speed_boost_enabled()
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	if Trials.active >= 0:
-		level = Trials.make_level(Trials.active)
-		time_left = Trials.CARDS[Trials.active].seconds
+		level = Trials.make_level(Trials.active, Trials.point)
+		time_left = Trials.card_for(Trials.active, Trials.point).seconds
+		if Trials.point:
+			# Повтор возвращает ту же расстановку во временном профиле испытания.
+			Progress.write("campaign_layout_%d" % level.index, Trials.layout)
 	else:
 		prepare_level(level_index)
 		level = prepared_level
@@ -1138,6 +1141,8 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	var info := UI.label(level.name if badge_tier == 0
 			else "%s · %s" % [level.name, Level.DIFFICULTY_NAMES[badge_tier].to_lower()], 24)
 	if trial >= 0:
+		if Trials.point:
+			title.text = "№%d · %d" % [Trials.point, Trials.layout + 1]
 		info.text = "%s · %s" % [level.name, Trials.CARDS[trial].label.to_lower()]
 	info.add_theme_color_override("font_color", HUD_TEXT)
 	info.modulate = Color(1, 1, 1, 0.7)

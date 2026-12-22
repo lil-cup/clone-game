@@ -1,7 +1,11 @@
 extends RefCounted
 
 const CARDS = preload("res://campaign/trials.gd").CARDS
+const PILOT = preload("res://scripts/pilot_cards.gd").CARDS
 const STAGE := 120
+# Нулевая точка оставляет прежние пять испытаний с автоматической сменой очереди.
+static var point := 0
+static var layout := 0
 static var active := -1
 static var return_to_list := false
 static var parent_profile: ConfigFile
@@ -12,8 +16,10 @@ static func color(id: int) -> Color:
 
 
 # Даже внутри теста по номеру даём испытанию свой временный профиль.
-static func begin(id: int) -> void:
+static func begin(id: int, pilot_point := 0, pilot_layout := 0) -> void:
 	assert(active == -1)
+	point = pilot_point
+	layout = pilot_layout
 	parent_profile = Progress.test_config
 	active = id
 	Progress.test_config = ConfigFile.new()
@@ -31,14 +37,18 @@ static func close() -> void:
 	return_to_list = true
 
 
-static func make_level(id: int) -> Level:
-	var card: Dictionary = CARDS[id]
+static func card_for(id: int, pilot_point: int) -> Dictionary:
+	return CARDS[id] if pilot_point == 0 else PILOT[pilot_point][id]
+
+
+static func make_level(id: int, pilot_point := 0) -> Level:
+	var card := card_for(id, pilot_point)
 	var board := Level.new()
 	board.index = STAGE - 1
 	board.name = card.name
 	board.column_count = card.layouts[0].columns.size()
 	board.settings = {"min_ammo": Level.MIN_AMMO}
-	board.difficulty = card.badge
+	board.difficulty = CARDS[id].badge
 	board.fill_map(card.map)
 	board.campaign_layouts = card.layouts
 	board.cache_lane_fronts()
