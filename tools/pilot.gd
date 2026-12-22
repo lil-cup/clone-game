@@ -57,8 +57,8 @@ func report_card(board: Level) -> void:
 		"seconds":seconds,"goal":goal}))
 
 
-func test_card(board: Level, pace: bool) -> bool:
-	for slot in 4:
+func test_card(board: Level, pace: bool, slots := [0,1,2,3]) -> bool:
+	for slot in slots:
 		if pace:
 			# Отдельный диагностический темп подбора. Не входит в контрольные победы.
 			var scene := await start_match(board,id,slot,2800)
