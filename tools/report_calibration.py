@@ -31,6 +31,10 @@ def runs(log, check, slot):
     return chosen
 
 
+def difficulty(raw):
+    return min(100, max(0, 30 + 40 * (raw - 16.1665013130758) / (29.7359713440213 - 16.1665013130758)))
+
+
 def measure(main, extra, slot):
     assert main["card"] == extra["card"]
     card, = main["card"]
@@ -49,7 +53,7 @@ def measure(main, extra, slot):
     d = None
     if len(wins) == len(plan):
         raw = mean(r["raw"] for r in wins)
-        d = min(100, max(0, 30 + 40 * (raw - 16.1665013130758) / (29.7359713440213 - 16.1665013130758)))
+        d = difficulty(raw)
     reserve = [100 * r["seconds_left"] / card["seconds"] for r in wins if card["seconds"]]
     rates = [sum(r["layout"] == k and r["outcome"] == "clear" for r in spam) * 5 for k in slot_ids]
     low, high = BANDS[g["tier"]]
@@ -82,6 +86,10 @@ def compare(folder, n, tier):
 
     old, before = log("p10"), log("s11-before")
     current, after = log("s11-kept"), log("s11-after")
+    yield from compare_logs(n, tier, old, before, current, after)
+
+
+def compare_logs(n, tier, old, before, current, after):
     a, = old["card"]
     b, = current["card"]
     assert a["goal"] == b["goal"] and a["name"] == b["name"]

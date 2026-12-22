@@ -54,12 +54,12 @@ def fingerprint(version):
                              for p in sorted(files)]])
 
 
-def godot_run(engine, folder, tag, args, marker):
+def godot_run(engine, folder, tag, args, marker, script="tools/batch_pilot.gd"):
     path = folder / (tag + ".txt")
     home = folder / "profile"
     home.mkdir(exist_ok=True)
     command = [engine, "--headless", "--path", str(ROOT), "--log-file", str(folder / (tag + ".log")),
-               "--fixed-fps", "60", "--quit-after", "5000000", "-s", "tools/batch_pilot.gd", "--", *map(str, args)]
+               "--fixed-fps", "60", "--quit-after", "5000000", "-s", script, "--", *map(str, args)]
     with path.open("w") as out, (folder / (tag + ".err")).open("w") as err:
         proc = subprocess.run(command, env=dict(os.environ, HOME=str(home)), stdout=out, stderr=err, timeout=1800)
     lines = path.read_text().splitlines()
