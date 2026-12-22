@@ -15,7 +15,7 @@ DETERMINISTIC = ("careful", "plan", "search")
 OUTCOMES = ("clear", "overflow", "timeout", "limit")
 
 
-def load(paths):
+def load(paths, modes=MODES):
     rows = {}
     for path in paths:
         finished = False
@@ -44,7 +44,7 @@ def load(paths):
             rows[key] = row
         if not finished:
             raise ValueError(f"Нет отметки PASS в {path}")
-    expected = {(mode, i, layout, 500 + t) for mode in MODES
+    expected = {(mode, i, layout, 500 + t) for mode in modes
                 for i in range(5) for layout in range(1, 5)
                 for t in range(5 if mode in DETERMINISTIC else 20)}
     if rows.keys() != expected:
