@@ -55,7 +55,7 @@ func verify_scene(entry: Dictionary, board: Level, id: int) -> float:
 	return wins
 
 
-func play(board: Level, id: int, layout: int, mode: String, trial: int, interval: int, entry := {}) -> Array:
+func start_match(board: Level, id: int, layout: int, trial: int, entry := {}) -> Game:
 	Progress.test_config = ConfigFile.new()
 	Progress.write("guide_skip",1)
 	Progress.write("campaign_layout_%d" % board.index,layout if entry.is_empty() else 0)
@@ -70,6 +70,11 @@ func play(board: Level, id: int, layout: int, mode: String, trial: int, interval
 	assert(game.level == copy and not paused and not game.speed_boost_active)
 	assert(is_equal_approx(game.get_process_delta_time(),1.0/FPS))
 	enable_timer(game,id)
+	return game
+
+
+func play(board: Level, id: int, layout: int, mode: String, trial: int, interval: int, entry := {}) -> Array:
+	var game := await start_match(board,id,layout,trial,entry)
 	var frame := 0
 	var peak := 0
 	launches = 0
