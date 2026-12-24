@@ -1,4 +1,4 @@
-"""Этап 13.3. Подбор очередей на исходной кампании и две полные серии проверки."""
+"""Этапы 13.3 и 13.4. Подбор очередей на исходной кампании и две полные серии проверки."""
 import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -101,15 +101,24 @@ def main():
     parser.add_argument("--godot",default="godot")
     parser.add_argument("--workers",type=int,default=4)
     parser.add_argument("--snapshot",type=Path,help="Повторить обе серии по снимку вместо подбора")
+    parser.add_argument("--start",type=int,choices=(21,31),default=21,
+                        help="Первый номер партии для нового подбора")
     args = parser.parse_args()
     folder = args.folder.resolve()
     cache = folder/"cache"/fingerprint(engine_version(args.godot))
     cards,_ = inventory(args.godot,cache)
     entries = json.loads(args.snapshot.read_text()) if args.snapshot else None
+    start = args.start
+    if entries is not None:
+        if len(entries)!=10 or entries[0]["level"] not in (21,31):
+            raise ValueError("Ожидается снимок десяти уровней начиная с №21 или №31")
+        start = entries[0]["level"]
+        if [r["level"] for r in entries]!=list(range(start,start+10)):
+            raise ValueError("Нарушена последовательность уровней")
     def check(n):
         card = cards[n-1]
         if entries is not None:
-            row = entries[n-21]
+            row = entries[n-start]
             versions = [row["source"],row["candidate"]]
             if card not in versions:
                 raise ValueError(f"Другая версия карты №{n}")
@@ -151,7 +160,7 @@ def main():
         write_json(folder/f"{n}.json",result)
         print(n,result["final"]["stats"],flush=True)
     with ThreadPoolExecutor(args.workers) as pool:
-        list(pool.map(check,range(21,31)))
+        list(pool.map(check,range(start,start+10)))
 
 
 if __name__=="__main__":

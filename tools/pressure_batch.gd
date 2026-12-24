@@ -1,9 +1,23 @@
 extends "res://tools/campaign_batch.gd"
 
+const LESSONS := [27, 30, 40]
+const INNER_COLORS := {
+	21:"WY", 22:"ROYPG", 23:"GH", 24:"RYP", 25:"WV",
+	26:"WB", 27:"YH", 28:"OR", 29:"WSB", 30:"BP",
+	31:"W", 32:"YRG", 33:"WOTYR", 34:"WRM", 35:"WYO",
+	36:"YN", 37:"WR", 38:"GHY", 39:"WY", 40:"WY",
+}
+const EDGE_COLORS := {
+	21:"TB", 22:"VW", 23:"NV", 24:"VD", 25:"TB",
+	26:"PS", 27:"BW", 28:"VN", 29:"NV", 30:"WT",
+	31:"RG", 32:"OM", 33:"NV", 34:"NV", 35:"NV",
+	36:"VP", 37:"BT", 38:"NV", 39:"PV", 40:"BV",
+}
+
 # Меняем только цвет и заряд. Скрытые позиции, сцепки и первый ряд уроков фиксированы.
 func proposal(source: Dictionary, n: int, slot: int, offset: int, k: int) -> Dictionary:
 	var key := n*100000 + slot*10000 + offset + k
-	var lesson := n in [27,30]
+	var lesson := n in LESSONS
 	var random := RandomNumberGenerator.new()
 	random.seed = key
 	var entry := source.duplicate(true)
@@ -67,8 +81,7 @@ func proposal(source: Dictionary, n: int, slot: int, offset: int, k: int) -> Dic
 		return entry
 	if offset >= 2000 and offset < 5000:
 		# Поздние цвета попадают в начало, но одна колонка открывает путь к краю.
-		var groups := {21:"WY",22:"ROYPG",23:"GH",24:"RYP",25:"WV",26:"WB",27:"YH",28:"OR",29:"WSB",30:"BP"}
-		var focus: String = groups[n]
+		var focus: String = INNER_COLORS[n]
 		var ranked := []
 		var width: int = entry.columns.size()
 		var lane := random.randi_range(0,width-1)
@@ -153,7 +166,7 @@ func transfer(base: Dictionary, donor: Dictionary, n: int, slot: int, step: int)
 	for layout in [base, donor]:
 		for column in layout.columns:
 			height = maxi(height, column.size())
-	for j in range(1 if n in [27,30] else 0, height):
+	for j in range(1 if n in LESSONS else 0, height):
 		for i in base.columns.size():
 			var source: Array = donor.columns[(i+shift)%base.columns.size()]
 			if j<source.size(): pattern.append(source[j].color)
@@ -162,8 +175,7 @@ func transfer(base: Dictionary, donor: Dictionary, n: int, slot: int, step: int)
 	var arranged := []
 	if step>=11000:
 		# Оставляем один ранний путь к цвету, открывающему другие участки.
-		var colors := {21:"TB",22:"VW",23:"NV",24:"VD",25:"TB",26:"PS",27:"BW",28:"VN",29:"NV",30:"WT"}
-		var focus: String = colors[n]
+		var focus: String = EDGE_COLORS[n]
 		if step%3!=0: focus=focus[step%2]
 		var width: int = base.columns.size()
 		var weight := random.randf_range(0.55,1.8)
@@ -210,7 +222,7 @@ func run() -> void:
 	var n := int(args[0])
 	var slot := int(args[1])
 	var offset := int(args[2])
-	assert(n in range(21,31) and slot in range(4))
+	assert(n in range(21,41) and slot in range(4))
 	var board := Packs.new().open_playable(n)
 	board.cache_lane_fronts()
 	board.campaign_layouts = board.campaign_layouts.duplicate(true)
