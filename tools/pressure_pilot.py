@@ -58,12 +58,14 @@ def protect(source, new):
     return True
 
 
-def evaluate(engine,dest,key,tag,data):
+def evaluate(engine,dest,key,tag,data,slots=range(4)):
     card, = data["card"]
     n,tier = map(int,key.split("-"))
     options = []
     pool = []
     for k,entry in enumerate(card["layouts"]):
+        if k not in slots:
+            continue
         trials = runs(data,False,k+1)
         if any(r["outcome"]!="clear" for r in trials if r["mode"]=="plan"):
             continue
