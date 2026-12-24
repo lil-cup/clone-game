@@ -216,7 +216,19 @@ func run() -> void:
 	if not board:
 		quit(1)
 		return
-	if args[2] in ["tune0","tune1","tune2"]:
+	if args[2] == "probe":
+		var job: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[3]))
+		for item in job.pool:
+			var slot := int(item.slot)
+			var original: Dictionary = board.campaign_layouts[slot]
+			for col in item.entry.columns:
+				for gun in col: gun.ammo = int(gun.ammo)
+			item.entry.depth = int(item.entry.depth)
+			board.campaign_layouts[slot] = item.entry
+			var stat := await resilience(board,slot)
+			print("probe ",JSON.stringify([item.token,stat]))
+			board.campaign_layouts[slot] = original
+	elif args[2] in ["tune0","tune1","tune2"]:
 		var job: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[3]))
 		if not await propose(board,job,int(args[2].right(1))):
 			await finish(1)

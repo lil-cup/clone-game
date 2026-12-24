@@ -178,6 +178,12 @@ def run_one(engine, dest, card):
     selected, = main["card"]
     write_json(dest/f"selected-{key}.json",dict(card=selected,picks=picks,score=score))
     extra = simulate(engine,dest,n,tier,"confirm",selected)
+    return comparison(n,tier,old,before,main,extra,picks)
+
+
+def comparison(n,tier,old,before,main,extra,picks):
+    card, = old["card"]
+    selected, = main["card"]
     stats = list(compare_logs(n,tier,old,old,main,extra))
     for k,row in enumerate(stats):
         row["source"] = picks[k-1] if k else " ".join(picks)
@@ -191,7 +197,7 @@ def run_one(engine, dest, card):
     return selected,stats
 
 
-def save(folder, results):
+def save(folder, results, source="12.2, tools/storage_pilot.py"):
     cards = {n: [] for n in POINTS}
     rows = []
     for card, stats in results:
@@ -204,7 +210,7 @@ def save(folder, results):
         writer.writeheader()
         writer.writerows(rows)
     write_json(folder/"cards.json",[c for group in cards.values() for c in group])
-    (folder/"pilot_cards.gd").write_text(render(cards).replace("11.1, tools/select_pilot.py","12.2, tools/storage_pilot.py"))
+    (folder/"pilot_cards.gd").write_text(render(cards).replace("11.1, tools/select_pilot.py",source))
 
 
 if __name__ == "__main__":

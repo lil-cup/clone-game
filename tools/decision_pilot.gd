@@ -1,6 +1,7 @@
 extends "res://tools/batch_pilot.gd"
 
 const Access = preload("res://tools/block_access.gd")
+var search_bias := 0.0
 const MOMENTS := {"E":1,"M":2,"H":3,"V":4,"T":2}
 
 
@@ -108,6 +109,8 @@ func search_slot(board: Level, row: Dictionary, slot: int, batch: int) -> Dictio
 		var count := peaks(result.profile)
 		var penalty := maxi(0,MOMENTS[goal.tier]-count)
 		var aim: float = goal.d_target
+		if batch in [4,5]:
+			aim = clampf(aim+search_bias,0.0,100.0)
 		if batch == 2:
 			aim = clampf(aim+[-12,10,16,15,0][id],0.0,100.0)
 		if batch == 3:
@@ -120,7 +123,7 @@ func search_slot(board: Level, row: Dictionary, slot: int, batch: int) -> Dictio
 		var cost: float = absf(d-aim) + 35*Phases.deviation(goal,probe.rate) + 4*probe.buried + 3*penalty
 		option.merge({"cost":cost,"k":k,"d":d,"peaks":count,"rate":probe.rate})
 		options.append(option)
-		if options.size() >= (8 if batch == 2 else 5): break
+		if options.size() >= (8 if batch in [2,4] else 5): break
 	options.sort_custom(func(a,b): return a.cost < b.cost)
 	for option in options:
 		if not await sample_route(board,slot,option.entry,37): continue
@@ -149,6 +152,7 @@ func run() -> void:
 	if args[2].begins_with("pick"):
 		var batch := int(args[2].substr(4))
 		var input: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[3]))
+		search_bias = float(input.get("bias",0.0))
 		if input.has("variant"):
 			var next := Joint.mosaic(board,input.variant)
 			if not Goals.assess_map(goal,input.variant).fits:
