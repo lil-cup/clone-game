@@ -140,6 +140,66 @@ func probe(board: Level, slot: int, trial: int) -> bool:
 	return game.board_cleared
 
 
+# Переносим порядок открытия цветов с удачной очереди на другую.
+# Заряды, число панд, скрытые места и связки остаются у исходной очереди.
+func transfer(base: Dictionary, donor: Dictionary, n: int, slot: int, step: int) -> Dictionary:
+	var random := RandomNumberGenerator.new()
+	random.seed = n*100000 + slot*1000 + step
+	var entry := base.duplicate(true)
+	var targets := []
+	var shift := random.randi_range(0,base.columns.size()-1)
+	var pattern := []
+	var height := 0
+	for layout in [base, donor]:
+		for column in layout.columns:
+			height = maxi(height, column.size())
+	for j in range(1 if n in [27,30] else 0, height):
+		for i in base.columns.size():
+			var source: Array = donor.columns[(i+shift)%base.columns.size()]
+			if j<source.size(): pattern.append(source[j].color)
+			if j<entry.columns[i].size(): targets.append(entry.columns[i][j])
+	var pool := targets.duplicate(true)
+	var arranged := []
+	if step>=11000:
+		# Оставляем один ранний путь к цвету, открывающему другие участки.
+		var colors := {21:"TB",22:"VW",23:"NV",24:"VD",25:"TB",26:"PS",27:"BW",28:"VN",29:"NV",30:"WT"}
+		var focus: String = colors[n]
+		if step%3!=0: focus=focus[step%2]
+		var width: int = base.columns.size()
+		var weight := random.randf_range(0.55,1.8)
+		var ranks := []
+		for gun in pool:
+			ranks.append([random.randf()+(weight if gun.color in focus else 0.0),gun])
+		ranks.sort_custom(func(a,b):return a[0]<b[0])
+		for pair in ranks: arranged.append(pair[1])
+		var depth := random.randi_range(0,2)
+		for j in range(depth*width+shift,mini((depth+2)*width,pool.size()),width):
+			var other := random.randi_range(pool.size()/2,pool.size()-1)
+			var prev: Dictionary = arranged[j]
+			arranged[j]=arranged[other]
+			arranged[other]=prev
+	else:
+		for color in pattern:
+			var options := []
+			for i in pool.size():
+				if pool[i].color==color: options.append(i)
+			if options:
+				arranged.append(pool.pop_at(options[random.randi_range(0,options.size()-1)]))
+		for gun in pool:
+			arranged.insert(random.randi_range(0,arranged.size()),gun)
+		for j in range(step%5):
+			var a := random.randi_range(0,arranged.size()-1)
+			var b := random.randi_range(0,arranged.size()-1)
+			var temp: Dictionary = arranged[a]
+			arranged[a]=arranged[b]
+			arranged[b]=temp
+	for i in targets.size():
+		targets[i].color=arranged[i].color
+		targets[i].ammo=arranged[i].ammo
+	entry.erase("attempt")
+	return entry
+
+
 func run() -> void:
 	Progress.test_config = ConfigFile.new()
 	var args := OS.get_cmdline_user_args()
@@ -163,8 +223,16 @@ func run() -> void:
 	var budget := 32 if offset>=1000 else 70
 	if offset==3000: budget=80
 	if offset>=5000: budget=20
+	var refine := offset>=10000
+	var source_layouts := board.campaign_layouts.duplicate(true)
+	if refine: budget=48 if offset>=11000 else 32
 	for k in budget:
-		var entry := proposal(current,n,slot,offset,k)
+		var entry: Dictionary
+		if refine:
+			var donor: Dictionary = source_layouts[offset%4]
+			entry = transfer(current,donor,n,slot,k+offset) if k%4!=3 else proposal(current,n,slot,5300,k)
+		else:
+			entry = proposal(current,n,slot,offset,k)
 		var cols: Array[Array] = []
 		cols.assign(entry.columns)
 		if seen.has(str(cols)): continue
@@ -172,7 +240,9 @@ func run() -> void:
 		if not builder.solved(board,cols,0): continue
 		entry.proof=0
 		board.campaign_layouts[slot]=entry
-		if offset>=5000:
+		if refine:
+			if await probe(board,slot,20400+k%4): continue
+		elif offset>=5000:
 			if await probe(board,slot,16000) and await probe(board,slot,16001): continue
 		elif offset==3000:
 			if await probe(board,slot,16001) or await probe(board,slot,16002): continue
@@ -188,6 +258,20 @@ func run() -> void:
 			if estimates.size()==2 and absf(estimate-aim)>12: break
 		if estimates.size()!=5: continue
 		var value := Model.normalize(Model.mean(estimates),Balance.X31,Balance.X26)
+		if refine:
+			if absf(value-aim)>7: continue
+			var quick := 0
+			for i in 5:
+				if await probe(board,slot,20500+i): quick+=1
+			var adaptive := 0
+			if quick<=3:
+				for i in 4:
+					var attempt := await match_scene(board,slot,"break5",20500+i,Spam.TAP_FRAMES)
+					adaptive+=int(attempt.outcome=="clear")
+				print("candidate ",JSON.stringify([value,entry,quick,adaptive]))
+				accepted+=1
+			if (quick<=1 and adaptive<=1) or accepted>=2: break
+			continue
 		var wins := 4
 		if absf(value-aim)<7:
 			wins=0
