@@ -109,7 +109,7 @@ func match_scene(board: Level, layout: int, mode: String, trial: int, interval: 
 				else:
 					Spam.tap(game,prefer,rng)
 			if game.on_belt_count() > before:
-				assert(game.on_belt_count() == before+1)
+				assert(game.on_belt_count() == before+game.launch_order(game.pending.back()).size())
 				if mode != "old_plan":
 					launches += 1
 				var s := game.pending.back() as Shooter
