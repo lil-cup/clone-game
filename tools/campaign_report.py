@@ -42,6 +42,38 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
     output.append('<p>'+('Предварительные значения по одному темпу и пяти попыткам каждого вида спама. Подбор отключён.' if quick else
                           'Основная серия на очередь включает 5 темпов и по 20 попыток каждого вида спама. Контроль выбранной версии использует другие 5 темпов и по 50 попыток.')+'</p>')
     output.append('''<button onclick="for(const c of document.querySelectorAll('article.okay'))c.hidden=!c.hidden">Показать или скрыть карты без замечаний</button>''')
+    series = [("before","Было"),("after","Выбрано")]
+    if "control_before" in results[0]:
+        output[0] = output[0].replace("13.0","13.1")
+        series.extend([("control_before","Контроль до"), ("final","Контроль после")])
+        output.append('<article><h2>Сложность по уровням</h2><p>Серый пунктир — исходные очереди. Синий — выбранные. Зелёная полоса — допуск D.</p>')
+        def points(field, reverse=False):
+            coords = []
+            for i, r in enumerate(results):
+                v = r["source"]["goal"][field] if field.startswith("d_") else r[field]["stats"]["d"]
+                if v is None:
+                    return ""
+                coords.append(f"{45+i*90},{175-8*v}")
+            return " ".join(coords[::-1] if reverse else coords)
+        output.append(f'''<svg viewBox="0 0 900 212" style="background:#f5f8fc;height:auto" role="img" aria-label="Основная серия D по десяти уровням">
+<polygon points="{points('d_max')} {points('d_min', True)}" fill="#bcead7"/>
+<polyline points="{points('before')}" stroke="#69758a" stroke-dasharray="7 5" stroke-width="3" fill="none"/>
+<polyline points="{points('after')}" stroke="#2245ac" stroke-width="4" fill="none"/>''')
+        for i,r in enumerate(results):
+            output.append(f'<text x="{45+90*i}" y="202" text-anchor="middle">{r["level"]}</text>')
+        output.append('</svg></article>')
+        output.append('<div class="scroll"><table><tr><th>Уровень</th><th>Цель D</th><th>Было</th><th>Выбрано</th><th>Контроль до</th><th>Контроль после</th></tr>')
+        for r in results:
+            g = r["source"]["goal"]
+            output.append(f'<tr><td>{r["level"]} · {escape(r["source"]["name"])}</td><td>{number(g["d_target"])} ± 3</td>')
+            for key, _ in series:
+                v = r[key]["stats"]["d"]
+                style = "ok" if v is not None and g["d_min"]<=v<=g["d_max"] else "warn"
+                output.append(f'<td class="{style}">{number(v)}</td>')
+            output.append('</tr>')
+        output.append('</table></div><p>Зелёный цвет обозначает попадание в диапазон D. Уровни 1–3 сохраняют учебные очереди. До №20 для спама нет целевого процента.</p>')
+    else:
+        series.append(("final","Контроль"))
     rows = []
     for r in results:
         c,n = r["candidate"],r["level"]
@@ -54,7 +86,7 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
 <p>Цель D {g["d_target"]} ({g["d_min"]}–{g["d_max"]}) · спам {band} · проверено изменений {r["tried"]}</p>
 <div class="pair"><div>Было{art(r["source"],palette)}</div><div>Выбрано{art(c,palette)}</div></div>
 <div class="scroll"><table><tr><th>Серия</th><th>D</th><th>Спам</th><th>Адаптивный</th><th>План</th><th>Лимит спама</th></tr>''')
-        for key,label in [("before","Было"),("after","Выбрано"),("final","Контроль")]:
+        for key,label in series:
             rec = r[key]
             if not rec or (quick and key=="before"): continue
             for k,stats in enumerate([rec["stats"],*rec["slots"]]):
@@ -69,6 +101,9 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
             a,b = (r[tag]["slots"][k] for tag in ("before","after"))
             output.append(f'''<p>Вариант {k+1} · D {number(a["d"])} → {number(b["d"])} · спам {a["spam"]:.1f}% → {b["spam"]:.1f}%</p>
 <div class="pair">{guns(r["source"]["layouts"][k],palette)}{guns(layout,palette)}</div>''')
+        if "indices" in r:
+            values = r["indices"]
+            output.append(f'<p>Индекс I · цель {c["plan"]["index"]} · {number(values["source"]["value"])} → {number(values["candidate"]["value"])}</p>')
         output.append('</details><small>Похожие начала в кампании · '+(', '.join(map(str,r["repeats"])) or 'нет')+'</small></article>')
     (folder/"report.html").write_text("".join(output)+"</body></html>",encoding="utf-8")
     with (folder/"metrics.csv").open("w",encoding="utf-8-sig",newline="") as stream:
