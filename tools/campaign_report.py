@@ -44,34 +44,47 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
     output.append('''<button onclick="for(const c of document.querySelectorAll('article.okay'))c.hidden=!c.hidden">Показать или скрыть карты без замечаний</button>''')
     series = [("before","Было"),("after","Выбрано")]
     if "control_before" in results[0]:
-        output[0] = output[0].replace("13.0","13.1")
+        output[0] = output[0].replace("13.0", results[0].get("stage","13.1"))
+        if results[0].get("active"):
+            output[0] = output[0].replace("КОПИИ КАМПАНИИ","КАМПАНИЯ")
+            output[2] = output[2].replace("Кампания сохранена.","Выбранные расстановки применены в кампании.")
         series.extend([("control_before","Контроль до"), ("final","Контроль после")])
         output.append('<article><h2>Сложность по уровням</h2><p>Серый пунктир — исходные очереди. Синий — выбранные. Зелёная полоса — допуск D.</p>')
-        def points(field, reverse=False):
-            coords = []
-            for i, r in enumerate(results):
-                v = r["source"]["goal"][field] if field.startswith("d_") else r[field]["stats"]["d"]
-                if v is None:
-                    return ""
-                coords.append(f"{45+i*90},{175-8*v}")
-            return " ".join(coords[::-1] if reverse else coords)
-        output.append(f'''<svg viewBox="0 0 900 212" style="background:#f5f8fc;height:auto" role="img" aria-label="Основная серия D по десяти уровням">
-<polygon points="{points('d_max')} {points('d_min', True)}" fill="#bcead7"/>
-<polyline points="{points('before')}" stroke="#69758a" stroke-dasharray="7 5" stroke-width="3" fill="none"/>
-<polyline points="{points('after')}" stroke="#2245ac" stroke-width="4" fill="none"/>''')
+        ceiling = max(20, *(r["source"]["goal"]["d_max"] for r in results),
+                      *(r[k]["stats"]["d"] or 0 for r in results for k in ("before","after")))
+        def xy(i, value):
+            return f"{45+i*90},{175-155*value/ceiling:.2f}"
+        upper = [xy(i,r["source"]["goal"]["d_max"]) for i,r in enumerate(results)]
+        lower = [xy(i,r["source"]["goal"]["d_min"]) for i,r in enumerate(results)]
+        output.append('<svg viewBox="0 0 900 212" style="background:#f5f8fc;height:auto" role="img" aria-label="Основная серия D по десяти уровням">')
+        output.append(f'<polygon points="{" ".join(upper+lower[::-1])}" fill="#bcead7"/>')
+        for field,color,dash in [("before","#69758a","7 5"),("after","#2245ac","none")]:
+            # Не соединяем точки через пропущенную оценку.
+            path = []
+            move = "M"
+            for i,r in enumerate(results):
+                value = r[field]["stats"]["d"]
+                if value is None:
+                    move = "M"
+                    continue
+                point = xy(i,value)
+                path.append(move+point)
+                move = "L"
+                output.append(f'<circle transform="translate({point})" r="4" fill="{color}"><title>№{r["level"]} · D {number(value)}</title></circle>')
+            output.append(f'<path d="{" ".join(path)}" stroke="{color}" stroke-dasharray="{dash}" stroke-width="3" fill="none"/>')
         for i,r in enumerate(results):
             output.append(f'<text x="{45+90*i}" y="202" text-anchor="middle">{r["level"]}</text>')
         output.append('</svg></article>')
         output.append('<div class="scroll"><table><tr><th>Уровень</th><th>Цель D</th><th>Было</th><th>Выбрано</th><th>Контроль до</th><th>Контроль после</th></tr>')
         for r in results:
             g = r["source"]["goal"]
-            output.append(f'<tr><td>{r["level"]} · {escape(r["source"]["name"])}</td><td>{number(g["d_target"])} ± 3</td>')
+            output.append(f'<tr><td>{r["level"]} · {escape(r["source"]["name"])}</td><td>{number(g["d_target"])} ({number(g["d_min"])}–{number(g["d_max"])})</td>')
             for key, _ in series:
                 v = r[key]["stats"]["d"]
                 style = "ok" if v is not None and g["d_min"]<=v<=g["d_max"] else "warn"
                 output.append(f'<td class="{style}">{number(v)}</td>')
             output.append('</tr>')
-        output.append('</table></div><p>Зелёный цвет обозначает попадание в диапазон D. Уровни 1–3 сохраняют учебные очереди. До №20 для спама нет целевого процента.</p>')
+        output.append('</table></div><p>Зелёный цвет обозначает попадание в диапазон D. Прочерк означает, что планировщик не прошёл все темпы. До №20 для спама нет целевого процента.</p>')
     else:
         series.append(("final","Контроль"))
     rows = []
@@ -83,9 +96,9 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
         state = "warn" if reasons else "ok"
         output.append(f'''<article class="{"review" if reasons else "okay"}"><small>№{n} · {g["tier"]} · {escape(c["plan"]["lesson"])}</small>
 <h2>{escape(c["name"])}</h2><b class="{state}">{r["action"]} · {escape(reasons) or "без замечаний по замеру"}</b>
-<p>Цель D {g["d_target"]} ({g["d_min"]}–{g["d_max"]}) · спам {band} · проверено изменений {r["tried"]}</p>
+<p>Цель D {g["d_target"]} ({g["d_min"]}–{g["d_max"]}) · спам {band} · {"заменено очередей" if r.get("active") else "проверено изменений"} {r["tried"]}</p>
 <div class="pair"><div>Было{art(r["source"],palette)}</div><div>Выбрано{art(c,palette)}</div></div>
-<div class="scroll"><table><tr><th>Серия</th><th>D</th><th>Спам</th><th>Адаптивный</th><th>План</th><th>Лимит спама</th></tr>''')
+<div class="scroll"><table><tr><th>Серия</th><th>D</th><th>Спам</th><th>Адаптивный</th><th>План</th><th>Лимит спама</th><th>Лимит адаптивного</th></tr>''')
         for key,label in series:
             rec = r[key]
             if not rec or (quick and key=="before"): continue
@@ -95,7 +108,7 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
                 if not k:
                     output.append(f'''<tr><td>{label}</td><td>{number(stats["d"])}</td><td>{stats["spam"]:.1f}%</td>
 <td>{stats["adaptive"]:.1f}%</td><td>{stats["planned"]-stats["lost"]}/{stats["planned"]}</td>
-<td>{stats["spam_limit"]}/{stats["spam_runs"]}</td></tr>''')
+<td>{stats["spam_limit"]}/{stats["spam_runs"]}</td><td>{stats["adaptive_limit"]}/{stats["adaptive_runs"]}</td></tr>''')
         output.append('</table></div><details><summary>Расстановки и первые пять рядов</summary>')
         for k,layout in enumerate(c["layouts"]):
             a,b = (r[tag]["slots"][k] for tag in ("before","after"))
