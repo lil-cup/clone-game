@@ -13,7 +13,7 @@ const TEMPOS := [20,23,25,31,40]
 const FIRST_SEED := 500
 const REPEATS := 20
 const MAX_BRANCHES := 6
-const THRESHOLD := {"reserve2":2,"reserve":3,"reserve4":4,"reserve5":5,"slow5":5,"break":3,"replay":3}
+const THRESHOLD := {"reserve2":2,"reserve":3,"reserve4":4,"reserve5":5,"slow5":5,"break":3,"break5":5,"replay":3}
 const MODES := ["spam","reserve2","reserve","reserve4","reserve5","slow5","break","color","careful","plan","replay","old_plan"]
 var alternatives := []
 
@@ -91,7 +91,7 @@ func match_scene(board: Level, layout: int, mode: String, trial: int, interval: 
 			var before := game.on_belt_count()
 			var prefer := THRESHOLD.has(mode) and occupied >= int(THRESHOLD[mode])
 			var forced := false
-			if mode == "break" and prefer and frame-maxi(last_progress,last_escape) >= 3*FPS and before < game.belt_limit:
+			if mode in ["break","break5"] and prefer and frame-maxi(last_progress,last_escape) >= 3*FPS and before < game.belt_limit:
 				var available := []
 				for col in game.columns:
 					if not col.is_empty() and Spam.can_launch(game,col[0],game.belt_limit-before):
