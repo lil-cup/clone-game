@@ -1,0 +1,207 @@
+extends "res://tools/campaign_batch.gd"
+
+# Меняем только цвет и заряд. Скрытые позиции, сцепки и первый ряд уроков фиксированы.
+func proposal(source: Dictionary, n: int, slot: int, offset: int, k: int) -> Dictionary:
+	var key := n*100000 + slot*10000 + offset + k
+	var lesson := n in [27,30]
+	var random := RandomNumberGenerator.new()
+	random.seed = key
+	var entry := source.duplicate(true)
+	var guns := []
+	for row in int(entry.columns.map(func(col): return col.size()).max()):
+		for col in entry.columns:
+			if row < col.size() and (row > 0 or not lesson):
+				guns.append(col[row])
+	var size := guns.size()
+	var copies := guns.duplicate(true)
+	# На филине чёрный и синий открывают доступ к центру с разных сторон.
+	if n==29 and offset==3000:
+		var locked := []
+		var keys := []
+		for gun in copies:
+			if gun.color in "NV": keys.append(gun)
+			else: locked.append(gun)
+		for group in [locked,keys]:
+			for i in group.size():
+				var index := random.randi_range(i,group.size()-1)
+				var tmp: Dictionary = group[i]
+				group[i]=group[index]
+				group[index]=tmp
+		var depth := random.randi_range(1,3)
+		var lane := random.randi_range(0,2)
+		for j in size:
+			for i in 3:
+				if j>=entry.columns[i].size(): continue
+				var gun: Dictionary=entry.columns[i][j]
+				var useful: bool = (i==lane and j>=depth) or (key%2==1 and j==2 and i==(lane+1)%3)
+				var src: Dictionary
+				if locked.is_empty() or (useful and not keys.is_empty()): src=keys.pop_back()
+				else: src=locked.pop_back()
+				gun.color=src.color
+				gun.ammo=src.ammo
+		entry.erase("attempt")
+		return entry
+	var swaps := 1+key%size
+	if offset==311: swaps=0
+	if offset>=5000: swaps=1+key%4
+	for i in swaps:
+		var a := random.randi_range(0,size-1)
+		var b := random.randi_range(0,size-1)
+		var tmp: Dictionary = copies[a]
+		copies[a] = copies[b]
+		copies[b] = tmp
+	# У части вариантов один путь к нужному цвету короче остальных.
+	if n==22 and offset==311:
+		# На радуге сначала открываем фон и облака, затем полосы.
+		var order: String = ["VBW","VW","VB","VWB","VWB","VWB"][key%6]
+		var ranks := []
+		for i in size:
+			var color: String = guns[i].color
+			var amount := 0.0 if color in order else (1.3 if color in "PG" else 0.55)
+			ranks.append([amount+random.randf_range(0.0,1.4),i])
+		ranks.sort_custom(func(a,b):return a[0]<b[0])
+		for j in size:
+			guns[j].color=copies[ranks[j][1]].color
+			guns[j].ammo=copies[ranks[j][1]].ammo
+		entry.erase("attempt")
+		return entry
+	if offset >= 2000 and offset < 5000:
+		# Поздние цвета попадают в начало, но одна колонка открывает путь к краю.
+		var groups := {21:"WY",22:"ROYPG",23:"GH",24:"RYP",25:"WV",26:"WB",27:"YH",28:"OR",29:"WSB",30:"BP"}
+		var focus: String = groups[n]
+		var ranked := []
+		var width: int = entry.columns.size()
+		var lane := random.randi_range(0,width-1)
+		var weight := random.randf_range(0.35,1.35)
+		for j in size:
+			ranked.append([random.randf()+(0.0 if copies[j].color in focus else weight),copies[j]])
+		ranked.sort_custom(func(a,b): return a[0]<b[0])
+		for j in size: copies[j]=ranked[j][1]
+		for j in range(lane,mini(width*3,size),width):
+			var other := random.randi_range(size/2,size-1)
+			var previous: Dictionary = copies[j]
+			copies[j]=copies[other]
+			copies[other]=previous
+	elif offset >= 1000 and offset < 2000:
+		var color: String = copies[random.randi_range(0,size-1)].color
+		var ranked := []
+		var lane := random.randi_range(0,entry.columns.size()-1)
+		for j in size:
+			var priority: float = random.randf()
+			if copies[j].color==color:
+				priority += random.randf_range(0.35,1.3)
+			ranked.append([priority,copies[j]])
+		ranked.sort_custom(func(a,b): return a[0]<b[0])
+		for j in size: copies[j]=ranked[j][1]
+		for j in range(size-1,lane,-1):
+			if copies[j].color==color:
+				var previous: Dictionary = copies[lane]
+				copies[lane]=copies[j]
+				copies[j]=previous
+				break
+	elif offset < 1000 and key%4 != 0:
+		var color: String = copies[random.randi_range(0,size-1)].color
+		var front := key%3 == 0
+		var limit := random.randi_range(2,8)
+		for j in size:
+			if copies[j].color != color: continue
+			var index := j
+			var steps := random.randi_range(1,size)
+			for i in steps:
+				var next := index + (-1 if front else 1)
+				if next < 0 or next >= size: break
+				var tmp: Dictionary = copies[next]
+				copies[next] = copies[index]
+				copies[index] = tmp
+				index = next
+			limit -= 1
+			if limit == 0: break
+	for i in size:
+		guns[i].color = copies[i].color
+		guns[i].ammo = copies[i].ammo
+	entry.erase("attempt")
+	return entry
+
+
+# Быстрая оценка риска остановки. В итоговый отчёт идут только полные партии.
+func probe(board: Level, slot: int, trial: int) -> bool:
+	var game := await start_match(board,id,slot,trial)
+	var last := 0
+	var destroyed := 0
+	for frame in Spam.LIMIT:
+		if game.finished or game.board_cleared: break
+		if frame%Spam.TAP_FRAMES == 0:
+			Spam.tap(game,game.free_reserve_slots()==0,rng)
+		await process_frame
+		if game.level.destroyed != destroyed:
+			last = frame
+			destroyed = game.level.destroyed
+		if frame-last > 5*FPS: return false
+	return game.board_cleared
+
+
+func run() -> void:
+	Progress.test_config = ConfigFile.new()
+	var args := OS.get_cmdline_user_args()
+	if args.size()!=3:
+		push_error("Нужны номер карты, индекс очереди и смещение")
+		quit(1)
+		return
+	var n := int(args[0])
+	var slot := int(args[1])
+	var offset := int(args[2])
+	assert(n in range(21,31) and slot in range(4))
+	var board := Packs.new().open_playable(n)
+	board.cache_lane_fronts()
+	board.campaign_layouts = board.campaign_layouts.duplicate(true)
+	var current: Dictionary = board.campaign_layouts[slot]
+	var builder := Builder.new()
+	var seen := {}
+	var aim: float = Goals.profile(Goals.Schedule.generate()[n-1]).d_target
+	for item in board.campaign_layouts: seen[str(item.columns)]=true
+	var accepted := 0
+	var budget := 32 if offset>=1000 else 70
+	if offset==3000: budget=80
+	if offset>=5000: budget=20
+	for k in budget:
+		var entry := proposal(current,n,slot,offset,k)
+		var cols: Array[Array] = []
+		cols.assign(entry.columns)
+		if seen.has(str(cols)): continue
+		seen[str(cols)]=true
+		if not builder.solved(board,cols,0): continue
+		entry.proof=0
+		board.campaign_layouts[slot]=entry
+		if offset>=5000:
+			if await probe(board,slot,16000) and await probe(board,slot,16001): continue
+		elif offset==3000:
+			if await probe(board,slot,16001) or await probe(board,slot,16002): continue
+		elif offset>=2000 and await probe(board,slot,16000): continue
+		var estimates := []
+		for tempo in [30,39,21,26,34]:
+			var game := await start_match(board,n,slot,12000+tempo)
+			var result := await measure_loaded(game,n,tempo)
+			if not result: break
+			estimates.append(result.raw)
+			var estimate := Model.normalize(Model.mean(estimates),Balance.X31,Balance.X26)
+			if estimates.size()==1 and absf(estimate-aim)>22: break
+			if estimates.size()==2 and absf(estimate-aim)>12: break
+		if estimates.size()!=5: continue
+		var value := Model.normalize(Model.mean(estimates),Balance.X31,Balance.X26)
+		var wins := 4
+		if absf(value-aim)<7:
+			wins=0
+			for i in range(3):
+				if await probe(board,slot,16000+i): wins+=1
+			accepted+=1
+		print("option ",JSON.stringify([value,entry,wins]))
+		if offset>=1000:
+			if (wins==0 and absf(value-aim)<4) or accepted>=3: break
+		elif (wins<=1 and absf(value-aim)<3) or accepted>=5: break
+	if root.has_node("Soundtrack"): root.get_node("Soundtrack").stop()
+	unload_current_scene()
+	for i in 12:
+		OS.delay_msec(15)
+		await process_frame
+	print("PASS ",n," ",slot)
+	quit()
