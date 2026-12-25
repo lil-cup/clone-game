@@ -58,8 +58,11 @@ def godot_run(engine, folder, tag, args, marker, script="tools/batch_pilot.gd"):
     path = folder / (tag + ".txt")
     home = folder / "profile"
     home.mkdir(exist_ok=True)
+    # В контроле кампании до 820 партий по 18 000 кадров плюс смены сцен.
+    # Общий предел процесса не должен обрывать последнюю очередь.
+    frames = 16000000 if script == "tools/campaign_batch.gd" and args[0] == "final" else 5000000
     command = [engine, "--headless", "--path", str(ROOT), "--log-file", str(folder / (tag + ".log")),
-               "--fixed-fps", "60", "--quit-after", "5000000", "-s", script, "--", *map(str, args)]
+               "--fixed-fps", "60", "--quit-after", str(frames), "-s", script, "--", *map(str, args)]
     with path.open("w") as out, (folder / (tag + ".err")).open("w") as err:
         proc = subprocess.run(command, env=dict(os.environ, HOME=str(home)), stdout=out, stderr=err, timeout=1800)
     lines = path.read_text().splitlines()

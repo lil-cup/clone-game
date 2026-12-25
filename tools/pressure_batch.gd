@@ -1,6 +1,6 @@
 extends "res://tools/campaign_batch.gd"
 
-const LESSONS := [27, 30, 40, 41, 50]
+const LESSONS := [27, 30, 40, 41, 50, 55]
 const INNER_COLORS := {
 	21:"WY", 22:"ROYPG", 23:"GH", 24:"RYP", 25:"WV",
 	26:"WB", 27:"YH", 28:"OR", 29:"WSB", 30:"BP",
@@ -8,6 +8,8 @@ const INNER_COLORS := {
 	36:"YN", 37:"WR", 38:"GHY", 39:"WY", 40:"WY",
 	41:"ROY", 42:"RSGDM", 43:"OYNRW", 44:"STNW", 45:"BYT",
 	46:"RMW", 47:"WTOY", 48:"WYTH", 49:"ONYW", 50:"YORW",
+	51:"YNOW", 52:"YROW", 53:"RW", 54:"WDS", 55:"GYRNW",
+	56:"WS", 57:"VTW", 58:"RSYW", 59:"PTYB", 60:"YOW",
 }
 const EDGE_COLORS := {
 	21:"TB", 22:"VW", 23:"NV", 24:"VD", 25:"TB",
@@ -16,6 +18,8 @@ const EDGE_COLORS := {
 	36:"VP", 37:"BT", 38:"NV", 39:"PV", 40:"BV",
 	41:"BT", 42:"NV", 43:"TVB", 44:"VB", 45:"MN",
 	46:"SP", 47:"VN", 48:"NV", 49:"BG", 50:"HD",
+	51:"BT", 52:"TBHV", 53:"NO", 54:"NTV", 55:"TBV",
+	56:"NDY", 57:"DH", 58:"MG", 59:"NV", 60:"HTD",
 }
 
 # Меняем только цвет и заряд. Скрытые позиции, сцепки и первый ряд уроков фиксированы.
@@ -226,7 +230,7 @@ func run() -> void:
 	var n := int(args[0])
 	var slot := int(args[1])
 	var offset := int(args[2])
-	assert(n in range(21,51) and slot in range(4))
+	assert(n in range(21,61) and slot in range(4))
 	var board := Packs.new().open_playable(n)
 	board.cache_lane_fronts()
 	board.campaign_layouts = board.campaign_layouts.duplicate(true)
