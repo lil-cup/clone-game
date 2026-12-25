@@ -396,8 +396,7 @@ func launch_group(group: Array[Shooter]) -> void:
 			columns[s.column].erase(s)
 			s.column = -1
 		else:
-			slots[s.slot] = null
-			s.slot = -1
+			release_slot(s)
 		s.state = Shooter.State.WAITING
 		s.hop()
 		pending.append(s)
@@ -549,8 +548,7 @@ func vanish(s: Shooter) -> void:
 	if s.landing and s.landing.is_valid():
 		s.landing.kill()
 	if s.slot >= 0:
-		slots[s.slot] = null
-		s.slot = -1
+		release_slot(s)
 		compact_slots()
 	s.state = Shooter.State.MOVING
 	var t := create_tween()
@@ -575,6 +573,8 @@ func finish_lap(s: Shooter) -> void:
 		# На ×2 несколько панд могут ещё лететь в уже занятые ими ячейки.
 		# Перед окном проигрыша показываем все пять на своих местах.
 		for panda: Shooter in slots:
+			if panda.slot_slide and panda.slot_slide.is_valid():
+				panda.slot_slide.custom_step(MOVE_TIME + 0.01)
 			if panda.landing and panda.landing.is_valid():
 				panda.landing.custom_step(MOVE_TIME + 0.01)
 		show_result(false, "Запас заполнен")
@@ -582,6 +582,7 @@ func finish_lap(s: Shooter) -> void:
 	slots[i] = s
 	update_reserve_alert()
 	s.slot = i
+	s.slot_target = slot_position(i)
 	s.state = Shooter.State.MOVING
 	# Сначала спускаемся вдоль левого края, затем поворачиваем к свободному слоту.
 	var start := s.position
@@ -590,7 +591,7 @@ func finish_lap(s: Shooter) -> void:
 	s.landing = t
 	t.tween_method(func(progress: float):
 		if s.slot >= 0:
-			s.position = start.bezier_interpolate(bend, bend, slot_position(s.slot), progress),
+			s.position = start.bezier_interpolate(bend, bend, s.slot_target, progress),
 		0.0, 1.0, MOVE_TIME)
 	t.parallel().tween_property(s, "rotation:y", nearest_turn(s.rotation.y, PI), MOVE_TIME)
 	s.face_player(true)
@@ -598,6 +599,7 @@ func finish_lap(s: Shooter) -> void:
 	t.tween_callback(func():
 		if s.slot < 0:
 			return
+		s.position = s.slot_target
 		s.state = Shooter.State.IN_SLOT
 		if tutorial:
 			tutorial.landed_in_slot(s))
@@ -865,6 +867,14 @@ func slot_position(i: int) -> Vector3:
 	return Vector3((i - (slots.size() - 1) / 2.0) * SLOT_STEP, 0, bottom_edge() + 4.85)
 
 
+func release_slot(s: Shooter) -> void:
+	if s.slot_slide:
+		s.slot_slide.kill()
+		s.slot_slide = null
+	slots[s.slot] = null
+	s.slot = -1
+
+
 # Сдвигает стрелков в слотах влево, чтобы свободные места всегда были справа.
 func compact_slots() -> void:
 	update_reserve_alert()
@@ -874,8 +884,11 @@ func compact_slots() -> void:
 		slots[i] = s
 		if s and s.slot != i:
 			s.slot = i
-			if s.state == Shooter.State.IN_SLOT:
-				move(s, slot_position(i))
+			# Цель сдвигается и во время посадки, включая кадр перед IN_SLOT.
+			if s.slot_slide:
+				s.slot_slide.kill()
+			s.slot_slide = s.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			s.slot_slide.tween_property(s, "slot_target", slot_position(i), MOVE_TIME)
 
 
 func column_position(c: int, tier: int) -> Vector3:
