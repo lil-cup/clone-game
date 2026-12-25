@@ -73,7 +73,7 @@ func attempt(n: int, layout: int, trial: int, mode: String, speed: int) -> void:
 
 
 # Выбор без доступа к цвету, зарядам и мозаике. Занятая лента пропускает нажатие.
-static func tap(game: Game, prefer_slots: bool, random: RandomNumberGenerator) -> bool:
+static func tap(game: Game, prefer_slots: bool, random: RandomNumberGenerator, mixed := false) -> bool:
 	var free := game.belt_limit - game.on_belt_count()
 	if free <= 0:
 		return false
@@ -81,13 +81,21 @@ static func tap(game: Game, prefer_slots: bool, random: RandomNumberGenerator) -
 	for s in game.slots:
 		if s and can_launch(game, s, free):
 			options.append(s)
+	var stored := options.size()
 	if options.is_empty() or not prefer_slots:
 		for col in game.columns:
 			if not col.is_empty() and can_launch(game, col[0], free):
 				options.append(col[0])
 	if options.is_empty():
 		return false
-	game.send_to_belt(options[random.randi_range(0, options.size() - 1)])
+	var first := 0
+	var last := options.size() - 1
+	if mixed and stored > 0 and stored <= last:
+		if random.randi_range(0, 1) == 0:
+			last = stored - 1
+		else:
+			first = stored
+	game.send_to_belt(options[random.randi_range(first, last)])
 	return true
 
 

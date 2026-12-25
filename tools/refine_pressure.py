@@ -1,4 +1,4 @@
-"""13.3.1. Сравнение очередей на неизменном поле с двумя видами спама."""
+"""13.3.1. Сравнение очередей на неизменном поле с четырьмя видами спама."""
 import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -6,7 +6,7 @@ from itertools import product
 from pathlib import Path
 
 from campaign_batch import (analyse, compare_openings, engine_version, fingerprint,
-                            godot_run, inventory, sample, validate_runs, write_json)
+                            godot_run, inventory, sample, spam_gap, validate_runs, write_json)
 from campaign_report import report
 from spam_profile import Profiler, safe_change, unresolved
 
@@ -24,7 +24,8 @@ def select_queues(card, original, offers, profiler):
             pools[slot].append((layout, runs))
 
     initial = profiler(card)
-    best_score = 0
+    goal = card["goal"]
+    best_score = (0, 0)
     best = card, before
     for combination in product(*pools):
         chosen = dict(card, layouts=[pair[0] for pair in combination])
@@ -43,15 +44,16 @@ def select_queues(card, original, offers, profiler):
             if set(record["reasons"])-{"спам"}:
                 break
             records.append(record)
-        if len(records) != 2 or not safe_change(before, records):
+        if len(records) != 2 or not safe_change(before, records, goal):
             continue
         for old, new in zip(before, records):
-            for strategy in ("spam", "adaptive"):
+            for strategy in ("adaptive", "random") if "mixed" in old["stats"] else ("spam", "adaptive"):
                 a, b = old["stats"], new["stats"]
                 gain += a[strategy] - b[strategy] + unresolved(a, strategy) - unresolved(b, strategy)
         gain = gain/4 + .1*(initial["penalty"] - profiler(chosen)["penalty"])
-        if gain > best_score:
-            best_score = gain
+        score = (sum(spam_gap(goal,a["stats"])-spam_gap(goal,b["stats"]) for a,b in zip(before,records)), gain)
+        if score > best_score:
+            best_score = score
             best = chosen, records
     chosen, (after, final) = best
     count = sum(x!=y for x,y in zip(card["layouts"], chosen["layouts"]))
@@ -77,7 +79,7 @@ def generate(engine, cache, card, slot, donor, offset):
 def refine(engine, cache, card):
     runs = [sample(engine,cache,card,m,list(range(4))) for m in MODES]
     slots = analyse(card,runs[0])["slots"]
-    donor = min(range(4), key=lambda k: slots[k]["spam"]+slots[k]["adaptive"])
+    donor = min(range(4), key=lambda k: (spam_gap(card["goal"],slots[k]), slots[k]["adaptive"]))
     offers = []
     for slot in range(4):
         seen = set()

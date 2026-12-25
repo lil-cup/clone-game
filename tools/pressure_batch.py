@@ -51,10 +51,12 @@ def select(source, options):
     return card
 
 
-def measure(engine, cache, card, mode):
+def measure(engine, cache, card, mode, legacy=False):
     run = sample(engine,cache,card,mode,list(range(4)))
     if not run:
         raise ValueError(f'Не подтверждено решение №{card["level"]}')
+    if legacy:
+        run["run"] = [r for r in run["run"] if r[1] not in ("mixed","random")]
     return run, analyse(card,run)
 
 
@@ -77,7 +79,8 @@ def combine(source, pools, profiler=None):
         return (sum(s["lost"] for s in stats), structural,
                 sum(deviation(goal,s["d"]) for s in stats),
                 sum("разброс D" in r["reasons"] for r in records),
-                spam_gap(goal,primary)+.55*primary["adaptive"]
+                sum(spam_gap(goal,s) for s in stats),
+                .55*primary["adaptive"]
                 + .45*abs((primary["d"] or 0)-goal["d_target"]))
 
     best = None
@@ -102,12 +105,12 @@ def combine(source, pools, profiler=None):
             baseline = key, records
         if key[:4] > baseline[0][:4] or (best and key[:4] > best[0][:4]):
             continue
-        if key[:4] == baseline[0][:4] and not safe_change(baseline[1], records):
+        if key[:4] == baseline[0][:4] and not safe_change(baseline[1], records, goal):
             continue
         if profiler is not None and not any(key[:4]):
             stats = records[0]["stats"]
             extra = unresolved(stats, "spam") + .55*unresolved(stats, "adaptive")
-            key = (*key[:4], key[4] + extra + .1*profiler(card)["penalty"])
+            key = (*key[:5], key[5] + extra + .1*profiler(card)["penalty"])
         if best is None or key<best[0]:
             best = key,card,runs,records,[x[0] for x in rows]
     for mode,run in zip(("main","final"),best[2]):
@@ -169,7 +172,8 @@ def main():
         for version, keys in zip(versions,[("before","control_before"),("after","final")]):
             runs.append([])
             for mode,key in zip(("main","final"),keys):
-                run,result[key] = measure(args.godot,cache,version,mode)
+                legacy = entries is not None and "mixed" not in row[key]["stats"]
+                run,result[key] = measure(args.godot,cache,version,mode,legacy)
                 runs[-1].append(run)
                 if entries is not None and result[key]!=row[key]:
                     raise ValueError(f"Расхождение №{n} в серии {key}")

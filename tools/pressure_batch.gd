@@ -144,7 +144,7 @@ func probe(board: Level, slot: int, trial: int) -> bool:
 	for frame in Spam.LIMIT:
 		if game.finished or game.board_cleared: break
 		if frame%Spam.TAP_FRAMES == 0:
-			Spam.tap(game,game.free_reserve_slots()==0,rng)
+			Spam.tap(game,false,rng,true)
 		await process_frame
 		if game.level.destroyed != destroyed:
 			last = frame

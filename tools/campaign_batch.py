@@ -64,10 +64,13 @@ def inventory(engine,cache):
     return cards,data["palette"][0]
 
 
-def validate_runs(rows,mode,slots):
+def validate_runs(rows,mode,slots,*,full=False):
     count,tempos = ROUNDS[mode]
     expected = [(s,"plan",i) for s in slots for i in tempos]
-    expected += [(s,m,i) for s in slots for m in ("reserve5","break5") for i in range(count)]
+    strategies = ["reserve5","break5"]
+    if full or any(r[1] in ("mixed","random") for r in rows):
+        strategies.extend(["mixed","random"])
+    expected += [(s,m,i) for s in slots for m in strategies for i in range(count)]
     if sorted(tuple(r[:3]) for r in rows)!=sorted(expected):
         raise ValueError("Пропущенные или повторные попытки")
     pairs = {(s,i):(result,frames) for s,m,i,result,frames,_ in rows if m=="reserve5"}
@@ -80,12 +83,12 @@ def validate_runs(rows,mode,slots):
 
 def sample(engine,cache,card,mode,slots):
     job = {k:card[k] for k in ("level","map","layouts","signature")}
-    result = execute(engine,cache,mode,dict(job,slots=slots))
+    result = execute(engine,cache,mode,dict(job,slots=slots,protocol="13.4.11"))
     if "rejected" in result:
         return None
     if [r[0] for r in result["checked"]]!=list(range(len(card["layouts"]))):
         raise ValueError("Неполная проверка очередей")
-    validate_runs(result["run"],mode,slots)
+    validate_runs(result["run"],mode,slots,full=True)
     return result
 
 
@@ -93,13 +96,21 @@ def metrics(rows):
     plan = [r for r in rows if r[1]=="plan"]
     lost = sum(r[3]!="clear" for r in plan)
     result = dict(lost=lost,planned=len(plan),d=None if lost else difficulty(mean(r[4] for r in plan)))
-    for mode,name in [("reserve5","spam"),("break5","adaptive")]:
+    # Архивы до 13.4.11 содержат только две стратегии спама.
+    mixed = any(r[1]=="mixed" for r in rows)
+    strategies = [("reserve5","reserve5" if mixed else "spam"),("break5","adaptive")]
+    if mixed:
+        strategies.extend([("mixed","mixed"),("random","random")])
+    for mode,name in strategies:
         group = [r for r in rows if r[1]==mode]
         wins = sum(r[3]=="clear" for r in group)
         result[name] = 100*wins/len(group)
         result[name+"_wins"] = wins
         result[name+"_limit"] = sum(r[3]=="limit" for r in group)
         result[name+"_runs"] = len(group)
+    if mixed:
+        for suffix in ("","_wins","_limit","_runs"):
+            result["spam"+suffix] = result["mixed"+suffix]
     return result
 
 

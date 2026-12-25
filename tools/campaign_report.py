@@ -42,6 +42,9 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
     output.append('<p>'+('Предварительные значения по одному темпу и пяти попыткам каждого вида спама. Подбор отключён.' if quick else
                           'Основная серия на очередь включает 5 темпов и по 20 попыток каждого вида спама. Контроль выбранной версии использует другие 5 темпов и по 50 попыток.')+'</p>')
     output.append('''<button onclick="for(const c of document.querySelectorAll('article.okay'))c.hidden=!c.hidden">Показать или скрыть карты без замечаний</button>''')
+    mixed = "mixed" in results[0]["after"]["stats"]
+    if mixed:
+        output.append("<p>Цель спама относится к смешанному выбору. Бот сначала выбирает между запасом и колонками с равными шансами, затем выбирает пушку. Остальные стратегии служат для диагностики.</p>")
     series = [("before","Было"),("after","Выбрано")]
     if "control_before" in results[0]:
         output[0] = output[0].replace("13.0", results[0].get("stage","13.1"))
@@ -98,7 +101,7 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
 <h2>{escape(c["name"])}</h2><b class="{state}">{r["action"]} · {escape(reasons) or "без замечаний по замеру"}</b>
 <p>Цель D {g["d_target"]} ({g["d_min"]}–{g["d_max"]}) · спам {band} · {"заменено очередей" if r.get("active") else "проверено изменений"} {r["tried"]}</p>
 <div class="pair"><div>Было{art(r["source"],palette)}</div><div>Выбрано{art(c,palette)}</div></div>
-<div class="scroll"><table><tr><th>Серия</th><th>D</th><th>Спам</th><th>Адаптивный</th><th>План</th><th>Лимит спама</th><th>Лимит адаптивного</th></tr>''')
+<div class="scroll"><table><tr><th>Серия</th><th>D</th><th>{"Смешанный" if mixed else "Спам"}</th>{"<th>Запас 5</th><th>Случайный</th>" if mixed else ""}<th>Адаптивный</th><th>План</th><th>Лимит спама</th><th>Лимит адаптивного</th></tr>''')
         for key,label in series:
             rec = r[key]
             if not rec or (quick and key=="before"): continue
@@ -106,8 +109,9 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
                 rows.append(dict(level=n,name=c["name"],series=key,layout=k,target=g["d_target"],
                                  low=g["d_min"],high=g["d_max"],action=r["action"],review=reasons,**stats))
                 if not k:
+                    extra = f'<td>{stats["reserve5"]:.1f}%</td><td>{stats["random"]:.1f}%</td>' if mixed else ""
                     output.append(f'''<tr><td>{label}</td><td>{number(stats["d"])}</td><td>{stats["spam"]:.1f}%</td>
-<td>{stats["adaptive"]:.1f}%</td><td>{stats["planned"]-stats["lost"]}/{stats["planned"]}</td>
+{extra}<td>{stats["adaptive"]:.1f}%</td><td>{stats["planned"]-stats["lost"]}/{stats["planned"]}</td>
 <td>{stats["spam_limit"]}/{stats["spam_runs"]}</td><td>{stats["adaptive_limit"]}/{stats["adaptive_runs"]}</td></tr>''')
         output.append('</table></div><details><summary>Расстановки и первые пять рядов</summary>')
         for k,layout in enumerate(c["layouts"]):

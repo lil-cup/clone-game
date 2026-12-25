@@ -92,7 +92,7 @@ func sample(job: Dictionary,mode: String) -> void:
 			assert(row.has("outcome"))
 			print("run ",JSON.stringify([slot,"plan",tempo,row.outcome,row.get("raw"),row.get("seconds_left")]))
 		for i in spec[0]:
-			for strategy in ["reserve5","break5"]:
+			for strategy in ["reserve5","break5","mixed","random"]:
 				var attempt := await match_scene(board,slot,strategy,spec[1]+i,Spam.TAP_FRAMES)
 				print("run ",JSON.stringify([slot,strategy,i,attempt.outcome,attempt.frames,attempt.escapes]))
 

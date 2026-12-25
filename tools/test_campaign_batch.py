@@ -1,7 +1,7 @@
 """Проверки пакетной обработки без записи игровых уровней."""
 import unittest
 from unittest.mock import patch
-from campaign_batch import layout_key, process, rearrange, validate_runs, spam_gap
+from campaign_batch import metrics, layout_key, process, rearrange, validate_runs, spam_gap
 
 
 class BatchTest(unittest.TestCase):
@@ -49,6 +49,27 @@ class BatchTest(unittest.TestCase):
             validate_runs(rows,"quick",[0])
         with self.assertRaises(ValueError):
             validate_runs(rows[1:],"quick",[0])
+
+    def test_mixed_target(self):
+        from spam_profile import safe_change
+        rows = [[0,m,i,"clear",500,0] for m in ("reserve5","break5") for i in range(5)]
+        rows.append([0,"plan",27,"clear",12,None])
+        self.assertEqual(metrics(rows)["spam"],100)
+        with self.assertRaises(ValueError):
+            validate_runs(rows,"quick",[0],full=True)
+        rows.extend([0,m,i,"clear" if i<2 else "overflow",500,0]
+                    for m in ("mixed","random") for i in range(5))
+        validate_runs(rows,"quick",[0],full=True)
+        with self.assertRaises(ValueError):
+            validate_runs(rows[:-1],"quick",[0],full=True)
+        goal = self.card["goal"]
+        stats = metrics(rows)
+        self.assertEqual((stats["spam"],stats["reserve5"]),(40,100))
+        self.assertEqual(spam_gap(goal,stats),0)
+        low = [dict(stats=dict(stats,spam=0,mixed=0))]
+        target = [dict(stats=stats)]
+        self.assertTrue(safe_change(low,target,goal))
+        self.assertFalse(safe_change(target,low,goal))
 
     def test_lesson(self):
         self.assertEqual(spam_gap(dict(level=1,tier="E"),dict(spam=100)),0)

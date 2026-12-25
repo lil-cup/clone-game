@@ -107,7 +107,7 @@ func match_scene(board: Level, layout: int, mode: String, trial: int, interval: 
 				elif mode in ["color","careful","plan"]:
 					decide(game,occupied,mode,branch)
 				else:
-					Spam.tap(game,prefer,rng)
+					Spam.tap(game,prefer,rng,mode=="mixed")
 			if game.on_belt_count() > before:
 				assert(game.on_belt_count() == before+game.launch_order(game.pending.back()).size())
 				if mode != "old_plan":

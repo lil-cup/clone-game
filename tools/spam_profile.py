@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from statistics import mean
 
-from campaign_batch import digest, write_json
+from campaign_batch import digest, spam_gap, write_json
 from decision_cost import FORCES, path, simulate
 
 # Экспериментальные ориентиры, не критерии приёмки.
@@ -127,11 +127,17 @@ class Profiler:
         return profile(card, [self.slot(card, k) for k in range(len(card["layouts"]))])
 
 
-def safe_change(before, after):
-    """Каждая стратегия в каждой серии проверяется отдельно, включая верхнюю границу."""
+def safe_change(before, after, goal=None):
+    """В обеих сериях держим коридор смешанного спама. Для архивов действует прежний фильтр."""
     for old, new in zip(before, after):
+        a, b = old["stats"], new["stats"]
+        if "mixed" in a or "mixed" in b:
+            if goal is None or "mixed" not in a or "mixed" not in b:
+                raise ValueError("Для сравнения нужны цель и две серии смешанного спама")
+            if spam_gap(goal,b) > spam_gap(goal,a) or unresolved(b,"spam") > unresolved(a,"spam"):
+                return False
+            continue
         for strategy in ("spam", "adaptive"):
-            a, b = old["stats"], new["stats"]
             if b[strategy] > a[strategy]:
                 return False
             if b[strategy]+unresolved(b, strategy) > a[strategy]+unresolved(a, strategy)+1e-9:
