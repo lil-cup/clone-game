@@ -7,6 +7,8 @@ from itertools import product
 from pathlib import Path
 from statistics import mean
 
+from spam_profile import Profiler, safe_change, unresolved
+
 from campaign_batch import (BANDS, analyse, engine_version, fingerprint, godot_run,
                             deviation, inventory, layout_key, sample, spam_gap, validate_runs, write_json)
 
@@ -56,7 +58,7 @@ def measure(engine, cache, card, mode):
     return run, analyse(card,run)
 
 
-def combine(source, pools):
+def combine(source, pools, profiler=None):
     """Каждый вариант содержит метку, очередь и два замера с тем же индексом.
 
     Боты начинают каждую партию с чистого профиля. При перестановке очереди
@@ -79,6 +81,14 @@ def combine(source, pools):
                 + .45*abs((primary["d"] or 0)-goal["d_target"]))
 
     best = None
+    baseline = None
+    # В каждом пуле первым идёт исходный вариант с замерами.
+    # Архив 13.4.2 собирает один фиксированный набор без нового подбора.
+    selecting = any(len(pool) > 1 for pool in pools)
+    if selecting and profiler is None:
+        raise ValueError("Для подбора нужен профиль спама")
+    if selecting and [pool[0][1] for pool in pools] != source["layouts"]:
+        raise ValueError("Нет исходных очередей для сравнения")
     for rows in product(*pools):
         card = dict(source,layouts=[x[1] for x in rows])
         runs = []
@@ -88,6 +98,16 @@ def combine(source, pools):
             runs.append(dict(checked=checks,run=games))
         records = [analyse(card,run) for run in runs]
         key = score(records)
+        if baseline is None:
+            baseline = key, records
+        if key[:4] > baseline[0][:4] or (best and key[:4] > best[0][:4]):
+            continue
+        if key[:4] == baseline[0][:4] and not safe_change(baseline[1], records):
+            continue
+        if profiler is not None and not any(key[:4]):
+            stats = records[0]["stats"]
+            extra = unresolved(stats, "spam") + .55*unresolved(stats, "adaptive")
+            key = (*key[:4], key[4] + extra + .1*profiler(card)["penalty"])
         if best is None or key<best[0]:
             best = key,card,runs,records,[x[0] for x in rows]
     for mode,run in zip(("main","final"),best[2]):
@@ -155,7 +175,10 @@ def main():
                     raise ValueError(f"Расхождение №{n} в серии {key}")
         if entries is None:
             pools = [[(i,card["layouts"][k],runs[i]) for i,card in enumerate(versions)] for k in range(4)]
-            _,result["candidate"],_,records,_ = combine(versions[0],pools)
+            profiler = Profiler(args.godot, cache)
+            key,result["candidate"],_,records,_ = combine(versions[0],pools,profiler)
+            if not any(key[:4]):
+                result["profiles"] = {name: profiler(result[name]) for name in ("source", "candidate")}
             result["after"],result["final"] = records
         write_json(folder/f"{n}.json",result)
         print(n,result["final"]["stats"],flush=True)

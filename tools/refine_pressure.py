@@ -8,11 +8,12 @@ from pathlib import Path
 from campaign_batch import (analyse, compare_openings, engine_version, fingerprint,
                             godot_run, inventory, sample, validate_runs, write_json)
 from campaign_report import report
+from spam_profile import Profiler, safe_change, unresolved
 
 MODES = ("main", "final")
 
 
-def select_queues(card, original, offers):
+def select_queues(card, original, offers, profiler):
     """Место очереди фиксировано, поскольку от него зависит последовательность ходов."""
     before = [analyse(card, run) for run in original]
     pools = [[(layout, original)] for layout in card["layouts"]]
@@ -22,6 +23,7 @@ def select_queues(card, original, offers):
         if layout not in [item[0] for item in pools[slot]]:
             pools[slot].append((layout, runs))
 
+    initial = profiler(card)
     best_score = 0
     best = card, before
     for combination in product(*pools):
@@ -40,19 +42,21 @@ def select_queues(card, original, offers):
             record = analyse(chosen, dict(checked=checks, run=games))
             if set(record["reasons"])-{"спам"}:
                 break
-            # В обеих сериях исключаем ухудшение хотя бы одной стратегии.
-            differences = [before[i]["stats"][key]-record["stats"][key]
-                           for key in ("spam", "adaptive")]
-            if min(differences)<0:
-                break
-            gain += sum(differences)
             records.append(record)
-        if len(records)==2 and gain>best_score:
+        if len(records) != 2 or not safe_change(before, records):
+            continue
+        for old, new in zip(before, records):
+            for strategy in ("spam", "adaptive"):
+                a, b = old["stats"], new["stats"]
+                gain += a[strategy] - b[strategy] + unresolved(a, strategy) - unresolved(b, strategy)
+        gain = gain/4 + .1*(initial["penalty"] - profiler(chosen)["penalty"])
+        if gain > best_score:
             best_score = gain
             best = chosen, records
     chosen, (after, final) = best
     count = sum(x!=y for x,y in zip(card["layouts"], chosen["layouts"]))
-    return dict(level=card["level"], stage="13.3.1", source=card, candidate=chosen,
+    return dict(level=card["level"], stage="13.4.4", profiles=dict(source=initial, candidate=profiler(chosen)),
+                 source=card, candidate=chosen,
                 action="очереди" if count else "сохранено", tried=count,
                 before=before[0], control_before=before[1], after=after, final=final,
                 reasons=list(dict.fromkeys(after["reasons"]+final["reasons"])),
@@ -89,7 +93,7 @@ def refine(engine, cache, card):
                 tests = [sample(engine,cache,copy,m,[slot]) for m in MODES]
                 if all(tests):
                     offers.append((slot,entry,tests))
-    return select_queues(card,runs,offers)
+    return select_queues(card,runs,offers,Profiler(engine,cache))
 
 
 def main():
