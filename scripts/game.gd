@@ -1,6 +1,7 @@
 class_name Game
 extends Node3D
 
+const Choice = preload("res://scripts/choice_trials.gd")
 const Trials = preload("res://scripts/trials.gd")
 const Soundtrack := preload("res://scripts/soundtrack.gd")
 
@@ -136,6 +137,8 @@ func _ready() -> void:
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	if Trials.active >= 0:
 		level = Trials.make_level(Trials.active, Trials.point)
+		if Trials.point == Choice.POINT:
+			Choice.begin(level.index + 1, Trials.layout)
 		time_left = Trials.card_for(Trials.active, Trials.point).seconds
 		if Trials.point:
 			# Повтор возвращает ту же расстановку во временном профиле испытания.
@@ -381,6 +384,8 @@ func can_go(s: Shooter, group: Array[Shooter]) -> bool:
 
 func launch_group(group: Array[Shooter]) -> void:
 	var from_columns := group[0].state == Shooter.State.IN_COLUMN
+	if Trials.active >= 0 and Trials.point == Choice.POINT:
+		Choice.record(self, from_columns)
 	for s in group:
 		s.lap_ammo = s.ammo
 		if s.state == Shooter.State.IN_COLUMN:
@@ -1142,7 +1147,7 @@ func make_hud(background_layer: CanvasLayer) -> void:
 			else "%s · %s" % [level.name, Level.DIFFICULTY_NAMES[badge_tier].to_lower()], 24)
 	if trial >= 0:
 		if Trials.point:
-			title.text = "№%d · %d" % [Trials.point, Trials.layout + 1]
+			title.text = "№%d · %d" % [level.index + 1 if Trials.point == Choice.POINT else Trials.point, Trials.layout + 1]
 		info.text = "%s · %s" % [level.name, Trials.CARDS[trial].label.to_lower()]
 	info.add_theme_color_override("font_color", HUD_TEXT)
 	info.modulate = Color(1, 1, 1, 0.7)
@@ -1309,13 +1314,15 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 		return
 	finished = true
 	if Trials.active >= 0:
+		if Trials.point == Choice.POINT:
+			Choice.finish("clear" if won else "overflow")
 		if won:
 			win_sound.play()
 		else:
 			fail_sound.play()
 		show_panel("Победа!" if won else reason, level.name)
 		add_button("Ещё раз", retry, UI.GREEN)
-		add_button("К испытаниям", go_to_menu, UI.PURPLE)
+		add_button("К диагностике" if Trials.point == Choice.POINT else "К испытаниям", go_to_menu, UI.PURPLE)
 		return
 	Tutorial.record_result(won)
 	if tutorial:
@@ -1367,7 +1374,7 @@ func show_pause() -> void:
 	add_button("Продолжить", resume, UI.GREEN)
 	if Trials.active >= 0:
 		add_button("Заново", retry, UI.ORANGE)
-		add_button("К испытаниям", go_to_menu, UI.PURPLE)
+		add_button("К диагностике" if Trials.point == Choice.POINT else "К испытаниям", go_to_menu, UI.PURPLE)
 		return
 	if Progress.test_config != null and not Tutorial.replaying:
 		add_button("Сменить уровень", show_test_picker, UI.PURPLE)
@@ -1408,6 +1415,8 @@ func leave(action: String, then: Callable) -> void:
 
 # Ещё попытка — если остались жизни, иначе на главный экран ждать новую.
 func retry() -> void:
+	if Trials.active >= 0 and Trials.point == Choice.POINT:
+		Choice.finish("retry")
 	if Progress.lives() > 0 or level_index < Progress.FREE_LEVELS:
 		restart()
 	else:
@@ -1430,6 +1439,8 @@ func resume() -> void:
 
 
 func go_to_menu() -> void:
+	if Trials.active >= 0 and Trials.point == Choice.POINT:
+		Choice.finish("exit")
 	Trials.close()
 	Tutorial.end_replay()
 	get_tree().paused = false

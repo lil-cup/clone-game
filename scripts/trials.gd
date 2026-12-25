@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Choice = preload("res://scripts/choice_trials.gd")
 const CARDS = preload("res://campaign/trials.gd").CARDS
 const PILOT = preload("res://scripts/pilot_cards.gd").CARDS
 const STAGE := 120
@@ -38,10 +39,12 @@ static func close() -> void:
 
 
 static func card_for(id: int, pilot_point: int) -> Dictionary:
+	if pilot_point == Choice.POINT: return Choice.CARDS[id]
 	return CARDS[id] if pilot_point == 0 else PILOT[pilot_point][id]
 
 
 static func make_level(id: int, pilot_point := 0) -> Level:
+	if pilot_point == Choice.POINT: return Choice.board(id)
 	var card := card_for(id, pilot_point)
 	var board := Level.new()
 	board.index = STAGE - 1

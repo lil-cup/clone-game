@@ -1,5 +1,6 @@
 extends Control
 
+const Choice = preload("res://scripts/choice_trials.gd")
 const Trials = preload("res://scripts/trials.gd")
 const Soundtrack := preload("res://scripts/soundtrack.gd")
 
@@ -183,7 +184,9 @@ func _ready() -> void:
 	make_settings_panel()
 	if Trials.return_to_list:
 		Trials.return_to_list = false
-		if Trials.point:
+		if Trials.point == Choice.POINT:
+			show_choice_trials(Trials.layout)
+		elif Trials.point:
 			show_pilot(Trials.point, Trials.layout)
 		else:
 			show_trials()
@@ -931,6 +934,7 @@ func show_settings() -> void:
 		["Повторить обучение", UI.GREEN, show_lessons],
 		["Испытания · 120", Color("3188de"), show_trials],
 		["25 тестовых уровней", Color("3188de"), show_pilot],
+		["Диагностика · 33, 36, 39", Color("3188de"), show_choice_trials],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
@@ -983,10 +987,66 @@ func show_pilot(point := 30, layout := 0) -> void:
 	settings_buttons.add_child(UI.button("Назад", UI.PURPLE, show_settings))
 
 
+func show_choice_trials(layout := 0) -> void:
+	Choice.load_history()
+	show_settings_card("Диагностика", "Жизни и прогресс сохраняются\nЖурнал хранится на устройстве", [])
+	settings_buttons.add_child(UI.label("Расстановка пушек", 28))
+	settings_buttons.add_child(pilot_choices([1, 2, 3, 4], layout+1, func(n): show_choice_trials(n-1)))
+	for id in [3, 2, 0]:
+		var entry: Dictionary = Choice.CARDS[id]
+		var caption := "№%d · %s" % [entry.number, entry.name]
+		settings_buttons.add_child(UI.button(caption, Trials.color(id),
+			start_trial.bind(id, Choice.POINT, layout), Vector2(550, 92), 31))
+	settings_buttons.add_child(UI.button("Результаты · %d" % Choice.history.size(), UI.GREEN,
+		show_choice_results.bind(layout)))
+	if not Choice.saved:
+		settings_buttons.add_child(UI.label("Журнал доступен до закрытия игры", 26))
+	settings_buttons.add_child(UI.button("Назад", UI.PURPLE, show_settings))
+
+
+func show_choice_results(layout: int) -> void:
+	var back := show_choice_trials.bind(layout)
+	if Choice.history.is_empty():
+		show_settings_card("Результаты", "Сыграйте хотя бы одну партию", [["Назад", UI.PURPLE, back]])
+		return
+	show_settings_card("Результаты", Choice.summary(), [])
+	var report := TextEdit.new()
+	report.custom_minimum_size = Vector2(540, 180)
+	report.editable = false
+	report.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	report.add_theme_font_size_override("font_size", 22)
+	report.text = Choice.report()
+	settings_buttons.add_child(report)
+	var status := UI.label("Скопируйте отчёт и вставьте в чат", 26)
+	settings_buttons.add_child(status)
+	settings_buttons.add_child(UI.button("Скопировать отчёт", UI.GREEN, func():
+		report.grab_focus()
+		report.select_all()
+		DisplayServer.clipboard_set(report.text)
+		status.text = "Вставьте отчёт в чат" if not OS.has_feature("web") else "Если буфер пуст, скачайте файл"
+	))
+	if OS.has_feature("web"):
+		settings_buttons.add_child(UI.button("Скачать JSON", Color("3188de"), func():
+			JavaScriptBridge.download_buffer(report.text.to_utf8_buffer(), "panda-13-4-10.json", "application/json")
+		))
+	settings_buttons.add_child(UI.button("Очистить журнал", Color("cf6659"), func():
+		show_settings_card("Очистить журнал?", "Будут удалены только результаты\nдиагностики этих трёх копий", [
+			["Отмена", UI.PURPLE, show_choice_results.bind(layout)],
+			["Удалить", Color("cf6659"), clear_choice_results.bind(layout)]])
+	))
+	settings_buttons.add_child(UI.button("Назад", UI.PURPLE, back))
+
+
+func clear_choice_results(layout: int) -> void:
+	Choice.history.clear()
+	Choice.persist()
+	show_choice_trials(layout)
+
+
 func start_trial(id: int, point := 0, layout := 0) -> void:
 	if Trials.active >= 0: return
 	Trials.begin(id, point, layout)
-	start(Trials.STAGE - 1)
+	start(Choice.CARDS[id].number - 1 if point == Choice.POINT else Trials.STAGE - 1)
 
 
 func show_stats() -> void:
