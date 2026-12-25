@@ -1,17 +1,21 @@
 extends "res://tools/campaign_batch.gd"
 
-const LESSONS := [27, 30, 40]
+const LESSONS := [27, 30, 40, 41, 50]
 const INNER_COLORS := {
 	21:"WY", 22:"ROYPG", 23:"GH", 24:"RYP", 25:"WV",
 	26:"WB", 27:"YH", 28:"OR", 29:"WSB", 30:"BP",
 	31:"W", 32:"YRG", 33:"WOTYR", 34:"WRM", 35:"WYO",
 	36:"YN", 37:"WR", 38:"GHY", 39:"WY", 40:"WY",
+	41:"ROY", 42:"RSGDM", 43:"OYNRW", 44:"STNW", 45:"BYT",
+	46:"RMW", 47:"WTOY", 48:"WYTH", 49:"ONYW", 50:"YORW",
 }
 const EDGE_COLORS := {
 	21:"TB", 22:"VW", 23:"NV", 24:"VD", 25:"TB",
 	26:"PS", 27:"BW", 28:"VN", 29:"NV", 30:"WT",
 	31:"RG", 32:"OM", 33:"NV", 34:"NV", 35:"NV",
 	36:"VP", 37:"BT", 38:"NV", 39:"PV", 40:"BV",
+	41:"BT", 42:"NV", 43:"TVB", 44:"VB", 45:"MN",
+	46:"SP", 47:"VN", 48:"NV", 49:"BG", 50:"HD",
 }
 
 # Меняем только цвет и заряд. Скрытые позиции, сцепки и первый ряд уроков фиксированы.
@@ -222,7 +226,7 @@ func run() -> void:
 	var n := int(args[0])
 	var slot := int(args[1])
 	var offset := int(args[2])
-	assert(n in range(21,41) and slot in range(4))
+	assert(n in range(21,51) and slot in range(4))
 	var board := Packs.new().open_playable(n)
 	board.cache_lane_fronts()
 	board.campaign_layouts = board.campaign_layouts.duplicate(true)
