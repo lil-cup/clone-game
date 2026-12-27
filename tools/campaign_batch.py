@@ -126,8 +126,16 @@ def spam_gap(g,stat):
     return max(0,low-stat["spam"],stat["spam"]-high)
 
 
+def adaptive_gap(g,stat,baseline=None):
+    """Красные карты ограничены и потолком, и результатом исходной серии."""
+    if g["tier"] != "V" or "mixed" not in stat:
+        return 0
+    limit = 40 if baseline is None else min(40, baseline["adaptive"])
+    return max(0, stat["adaptive"] - limit)
+
+
 def cost(g,stat):
-    return (stat["lost"]*1000 + 5*deviation(g,stat["d"]) + spam_gap(g,stat)
+    return (stat["lost"]*1000 + 5*deviation(g,stat["d"]) + spam_gap(g,stat) + adaptive_gap(g,stat)
             + abs((stat["d"] if stat["d"] is not None else 100)-g["d_target"]))
 
 
@@ -174,6 +182,8 @@ def analyse(card,run):
         reasons.append("D")
     if spam_gap(g,stats):
         reasons.append("спам")
+    if adaptive_gap(g,stats):
+        reasons.append("адаптивный спам")
     if not card["fits"]:
         reasons.append("параметры мозаики")
     if not shape(card["map"],card["map"])["valid"]:
@@ -197,7 +207,7 @@ def rank(g,record):
     stats = record["stats"]
     scores = [s["d"] for s in record["slots"] if s["d"] is not None]
     spread = max(scores)-min(scores) if scores else 100
-    return (stats["lost"],deviation(g,stats["d"])>0,spam_gap(g,stats)>0,
+    return (stats["lost"],deviation(g,stats["d"])>0,spam_gap(g,stats)>0,adaptive_gap(g,stats),
             cost(g,stats)+.5*max(0,spread-12))
 
 
@@ -252,7 +262,8 @@ def process(engine,cache,source,attempts,screen_only):
                 run = candidate_run(engine,cache,candidate,all_slots,current)
                 if run:
                     result = analyse(candidate,run)
-                    if rank(g,result)<rank(g,record):
+                    if (rank(g,result)<rank(g,record) and
+                        not adaptive_gap(g,result["stats"],before["stats"])):
                         best,record,current = candidate,result,run
     final = None
     if not screen_only:
@@ -260,6 +271,14 @@ def process(engine,cache,source,attempts,screen_only):
         if not check:
             raise ValueError(f"Кандидат №{n} не прошёл проверку")
         final = analyse(best,check)
+        if g["tier"] == "V" and best != source:
+            original = sample(engine,cache,source,"final",all_slots)
+            if not original:
+                raise ValueError(f"Исходный контроль №{n} не подтверждён")
+            control = analyse(source,original)
+            if (adaptive_gap(g,record["stats"],before["stats"]) or
+                    adaptive_gap(g,final["stats"],control["stats"])):
+                best,record,final = source,before,control
     reasons = list(record["reasons"])
     if final:
         for reason in final["reasons"]:

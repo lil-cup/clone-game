@@ -51,8 +51,12 @@ func run() -> void:
 	await process_frame
 	current_scene.show_settings()
 	await check_panel()
+	for button in current_scene.settings_buttons.get_children():
+		if button is Button:
+			assert(button.text not in ["Испытания · 120", "25 тестовых уровней", "Диагностика · 33, 36, 39"])
+	# Архивные испытания по-прежнему проверяем напрямую.
 	var saved := profile.encode_to_text()
-	press(current_scene.settings_buttons, "25 тестовых уровней")
+	current_scene.show_pilot()
 	assert(Trials.PILOT.keys() == POINTS)
 	for point in POINTS:
 		var cards: Array = Trials.PILOT[point]
@@ -87,7 +91,7 @@ func run() -> void:
 				assert(Progress.test_config == profile and profile.encode_to_text() == saved)
 		print("PASS ", point)
 	press(current_scene.settings_buttons, "Назад")
-	press(current_scene.settings_buttons, "Испытания · 120")
+	current_scene.show_trials()
 	current_scene.settings_buttons.get_child(0).pressed.emit()
 	await scene_changed
 	assert(Trials.point == 0)

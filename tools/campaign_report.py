@@ -44,7 +44,7 @@ td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{color:
     output.append('''<button onclick="for(const c of document.querySelectorAll('article.okay'))c.hidden=!c.hidden">Показать или скрыть карты без замечаний</button>''')
     mixed = "mixed" in results[0]["after"]["stats"]
     if mixed:
-        output.append("<p>Цель спама относится к смешанному выбору. Бот сначала выбирает между запасом и колонками с равными шансами, затем выбирает пушку. Остальные стратегии служат для диагностики.</p>")
+        output.append("<p>Цель спама относится к смешанному выбору. Бот сначала выбирает между запасом и колонками с равными шансами, затем выбирает пушку. Для красных уровней адаптивный спам должен оставаться в пределах 40% и не расти относительно исходной серии.</p>")
     series = [("before","Было"),("after","Выбрано")]
     if "control_before" in results[0]:
         output[0] = output[0].replace("13.0", results[0].get("stage","13.1"))

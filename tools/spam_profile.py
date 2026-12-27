@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from statistics import mean
 
-from campaign_batch import digest, spam_gap, write_json
+from campaign_batch import adaptive_gap, digest, spam_gap, write_json
 from decision_cost import FORCES, path, simulate
 
 # Экспериментальные ориентиры, не критерии приёмки.
@@ -134,6 +134,8 @@ def safe_change(before, after, goal=None):
         if "mixed" in a or "mixed" in b:
             if goal is None or "mixed" not in a or "mixed" not in b:
                 raise ValueError("Для сравнения нужны цель и две серии смешанного спама")
+            if adaptive_gap(goal,b,a):
+                return False
             if spam_gap(goal,b) > spam_gap(goal,a) or unresolved(b,"spam") > unresolved(a,"spam"):
                 return False
             continue

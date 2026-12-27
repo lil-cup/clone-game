@@ -74,3 +74,15 @@ class BatchTest(unittest.TestCase):
     def test_lesson(self):
         self.assertEqual(spam_gap(dict(level=1,tier="E"),dict(spam=100)),0)
         self.assertGreater(spam_gap(dict(level=23,tier="E"),dict(spam=100)),0)
+
+    def test_red_adaptive(self):
+        from spam_profile import safe_change
+        goal = dict(level=38,tier="V")
+        def series(*rates):
+            return [dict(stats=dict(mixed=2,spam=2,spam_runs=80,spam_limit=0,
+                                    adaptive=x)) for x in rates]
+        base = series(86,34)
+        self.assertTrue(safe_change(base,series(40,34),goal))
+        self.assertFalse(safe_change(base,series(41,34),goal))
+        self.assertFalse(safe_change(base,series(39,35),goal))
+        self.assertTrue(safe_change(base,series(45,50),dict(goal,tier="H")))

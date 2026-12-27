@@ -19,7 +19,7 @@ func run() -> void:
 	current_scene.settings_text.text = "Сборка 12345678"
 	current_scene.settings_text.show()
 	await check_panel()
-	press(current_scene.settings_buttons, "Диагностика · 33, 36, 39")
+	current_scene.show_choice_trials()
 	await check_panel()
 	var snapshots: Array = JSON.parse_string(FileAccess.get_file_as_string("res://docs/mosaic-trial.json"))
 	var rng := RandomNumberGenerator.new()
@@ -97,7 +97,7 @@ func run() -> void:
 	press(current_scene.settings_buttons, "Удалить")
 	assert(Choice.history.is_empty())
 	press(current_scene.settings_buttons, "Назад")
-	press(current_scene.settings_buttons, "25 тестовых уровней")
+	current_scene.show_pilot()
 	await check_panel()
 	assert(profile.encode_to_text() == saved)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Choice.path))

@@ -7,6 +7,7 @@ from itertools import product
 from pathlib import Path
 from statistics import mean
 
+from campaign_batch import adaptive_gap
 from spam_profile import Profiler, safe_change, unresolved
 
 from campaign_batch import (BANDS, analyse, engine_version, fingerprint, godot_run,
@@ -75,7 +76,7 @@ def combine(source, pools, profiler=None):
                          for r in records)
         primary = stats[0]
         # Контроль отсеивает непроходимые варианты и выбросы D.
-        # Для адаптивного бота пока нет утверждённого процента.
+        # Красные карты дополнительно проверяем против исходных серий.
         return (sum(s["lost"] for s in stats), structural,
                 sum(deviation(goal,s["d"]) for s in stats),
                 sum("разброс D" in r["reasons"] for r in records),
@@ -105,7 +106,10 @@ def combine(source, pools, profiler=None):
             baseline = key, records
         if key[:4] > baseline[0][:4] or (best and key[:4] > best[0][:4]):
             continue
-        if key[:4] == baseline[0][:4] and not safe_change(baseline[1], records, goal):
+        if records is not baseline[1] and any(adaptive_gap(goal,new["stats"],old["stats"])
+                 for old,new in zip(baseline[1],records)):
+            continue
+        if key[:4] == baseline[0][:4] and records is not baseline[1] and not safe_change(baseline[1], records, goal):
             continue
         if profiler is not None and not any(key[:4]):
             stats = records[0]["stats"]
