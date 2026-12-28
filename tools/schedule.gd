@@ -121,6 +121,33 @@ static func link_size(n: int, width: int, tier: String, rng: RandomNumberGenerat
 	return size
 
 
+# План следующей сотни хранится отдельно от активных пакетов и их CSV.
+# Один символ на номер, одна строка на десятку. Сохраняем все размеры связок.
+const NEXT_WIDTHS := [
+	"3434454434", "3454343434", "4344344534", "4345434343", "4354344344",
+	"3433443445", "4434345344", "3434344534", "4345344344", "5443433434",
+]
+
+
+static func next_chapter() -> Array:
+	# Меняем ширину после розыгрыша связок, чтобы не сдвигать RNG у №201–3000.
+	var rows := generate()
+	for i in 100:
+		var row: Dictionary = rows[i + 100]
+		row.columns = int(NEXT_WIDTHS[floori(i / 10.0)][i % 10])
+		row.min_rows = 8 if row.columns == 5 else 7
+		row.preferred_min = 8 if row.columns == 4 else 9
+		row.preferred_max = 12 if row.columns == 3 else 11
+		row.timed = row.tier == "T"
+		if row.timed:
+			# T остаётся в календаре, для очередей и D используется профиль H.
+			var hard := P.target(row.level, "H", rows[i + 99].tier)
+			row.tier = "H"
+			row.index = float("%.2f" % hard.index)
+			row.planner_win = snappedf(hard.planner_win, 0.0001)
+	return rows
+
+
 static func generate() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 300005

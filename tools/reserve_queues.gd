@@ -11,6 +11,12 @@ var schedule := Schedule.generate()
 var solver := Solver.new()
 
 
+# Явное включение плана для черновиков. Подготовка действующих пакетов
+# и архивные испытания используют прежнее расписание.
+func use_next_chapter() -> void:
+	schedule = Schedule.next_chapter()
+
+
 func stage(n: int) -> Dictionary:
 	return schedule[n-1]
 
@@ -68,11 +74,20 @@ func distribute(board: Level, plan: Dictionary, attempt: int, prefer_edge := fal
 	var low: int = 7 * board.column_count if n == 65 else size[4]
 	var high: int = size[5]
 	var blocks := board.blocks_left()
+	var goal := Goals.profile(plan) if plan.has("min_rows") else {}
+	if not goal.is_empty():
+		if board.column_count != plan.columns:
+			return []
+		if plan.columns == 5 and board.cells.size() - board.cells.count("") < goal.blocks_min:
+			return []
+		low = maxi(low, plan.columns * plan.min_rows)
 	var target := clampi(roundi(blocks/23.0), low+2, high-4)
 	var gentle := n in EDGE or prefer_edge
 	if gentle or n in CHARGE:
 		var amount: int = charge if charge > 0 else CHARGE.get(n,20)
 		target = clampi(roundi(float(blocks)/amount),low,high-2)
+	if plan.has("min_rows"):
+		target = clampi(target, plan.preferred_min * plan.columns, plan.preferred_max * plan.columns)
 	var cap := maxi(11,roundi(float(blocks)/target)+rng.randi_range(-2,2))
 	board.settings = {"min_ammo":Level.MIN_AMMO,"caps":[maxi(10,cap-3),cap,cap+3],
 		"spread":lerpf(0.85,0.42,plan.index/100.0)}
@@ -89,6 +104,8 @@ func distribute(board: Level, plan: Dictionary, attempt: int, prefer_edge := fal
 		panda.hide = false
 		columns[shortest].append(panda)
 	if n == 65 and not columns.any(func(c): return c[0].color != c[1].color):
+		return []
+	if plan.has("min_rows") and not Goals.depth_ok(goal, columns):
 		return []
 	mark_hidden(columns,plan,rng)
 	return columns

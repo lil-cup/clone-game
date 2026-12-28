@@ -81,6 +81,7 @@ func match_scene(board: Level, layout: int, mode: String, trial: int, interval: 
 	var escapes := 0
 	var last_escape := 0
 	var flights := []
+	var blank_group: Array[Shooter] = []
 	alternatives.clear()
 	launches = 0
 	used = false
@@ -91,7 +92,14 @@ func match_scene(board: Level, layout: int, mode: String, trial: int, interval: 
 			var before := game.on_belt_count()
 			var prefer := THRESHOLD.has(mode) and occupied >= int(THRESHOLD[mode])
 			var forced := false
-			if mode in ["break","break5"] and prefer and frame-maxi(last_progress,last_escape) >= 3*FPS and before < game.belt_limit:
+			if mode == "break5" and before < game.belt_limit:
+				var stale := frame - maxi(last_change, last_escape) >= 3 * FPS
+				var changed := adaptive_tap(game, game.belt_limit - before, occupied, blank_group, stale)
+				forced = changed >= 0
+				if changed > 0:
+					last_escape = frame
+					escapes += 1
+			if mode == "break" and prefer and frame-maxi(last_progress,last_escape) >= 3*FPS and before < game.belt_limit:
 				var available := []
 				for col in game.columns:
 					if not col.is_empty() and Spam.can_launch(game,col[0],game.belt_limit-before):
@@ -109,6 +117,7 @@ func match_scene(board: Level, layout: int, mode: String, trial: int, interval: 
 				else:
 					Spam.tap(game,prefer,rng,mode=="mixed")
 			if game.on_belt_count() > before:
+				blank_group.clear()
 				assert(game.on_belt_count() == before+game.launch_order(game.pending.back()).size())
 				if mode != "old_plan":
 					launches += 1
@@ -132,6 +141,8 @@ func match_scene(board: Level, layout: int, mode: String, trial: int, interval: 
 				var hits: int = flights[k][1]-s.ammo
 				resumed_hits += hits
 				blanks += int(hits == 0 and s.slot >= 0)
+				if mode == "break5" and hits == 0 and s.slot >= 0:
+					blank_group = game.launch_order(s)
 				flights.remove_at(k)
 	assert(not used)
 	var outcome := "limit"
@@ -237,3 +248,36 @@ func search(board: Level, layout: int, first: Dictionary) -> Dictionary:
 	result.merge({"attempts":attempts,"branch":chosen,"total_frames":spent,"total_launches":actions})
 	result.mode = "search"
 	return result
+
+
+# Mirror the ordinary blind roll before applying observable reserve pressure.
+# -1 no legal move, 0 ordinary group, 1 genuinely different group.
+func adaptive_tap(game: Game, free: int, occupied: int, blank: Array[Shooter], stale: bool) -> int:
+	var stored: Array[Shooter] = []
+	var fresh: Array[Shooter] = []
+	for s in game.slots:
+		if s and Spam.can_launch(game, s, free):
+			stored.append(s)
+	for col in game.columns:
+		if not col.is_empty() and Spam.can_launch(game, col[0], free):
+			fresh.append(col[0])
+	var pool := stored.duplicate()
+	if occupied < Level.SLOTS or stored.is_empty():
+		pool.append_array(fresh)
+	if pool.is_empty():
+		return -1
+	var original: Shooter = pool[rng.randi_range(0, pool.size() - 1)]
+	var options: Array[Shooter] = []
+	if stale and not fresh.is_empty() and stored.has(original):
+		options = fresh
+	elif occupied >= Level.SLOTS - 1 or blank.has(original):
+		for s in stored:
+			if not blank.has(s):
+				options.append(s)
+		if options.is_empty() and blank.has(original):
+			options = fresh
+	var pick := original
+	if not options.is_empty() and not options.has(original):
+		pick = options[rng.randi_range(0, options.size() - 1)]
+	game.send_to_belt(pick)
+	return int(pick != original)

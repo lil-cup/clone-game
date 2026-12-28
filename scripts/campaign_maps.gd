@@ -81,6 +81,8 @@ func open(number: int) -> Level:
 			return null
 	if data.has("snake") and not level.add_snake(data.snake):
 		return null
+	if data.has("second_snake") and not level.add_snake(data.second_snake, true):
+		return null
 	for cell in data.get("ice", {}):
 		if not level.add_ice(cell, data.ice[cell]):
 			return null
@@ -134,7 +136,7 @@ static func valid(data: Variant) -> bool:
 	var boxes: Variant = data.get("egg_boxes", [])
 	if not boxes is Array or not boxes.all(func(box): return box is Rect2i):
 		return false
-	for field in ["hidden_blocks", "snake"]:
+	for field in ["hidden_blocks", "snake", "second_snake"]:
 		var path: Variant = data.get(field, [])
 		if not path is Array or not path.all(func(cell): return cell is Vector2i):
 			return false

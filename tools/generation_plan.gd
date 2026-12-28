@@ -62,7 +62,7 @@ static func profile(row: Dictionary) -> Dictionary:
 	var scale := score / float(SCORE[tier][3])
 	var size := sizes(n)
 	var min_count: int = 7 * row.columns if n == 65 else size[4]
-	return {
+	var goal := {
 		"level":n, "tier":tier, "index":row.index, "d_target":score,
 		"d_min":maxf(LIMITS[tier][0],score-3), "d_max":minf(LIMITS[tier][1],score+3),
 		"blocks_min":size[0], "blocks_max":size[1], "colors_min":size[2], "colors_max":size[3],
@@ -72,6 +72,41 @@ static func profile(row: Dictionary) -> Dictionary:
 		"columns":row.columns, "link":row.link, "layouts":row.layouts,
 		"planner_win":row.planner_win, "reserve":row.reserve,
 	}
+	if row.has("min_rows"):
+		goal.merge({"min_rows":row.min_rows, "preferred_min":row.preferred_min,
+			"preferred_max":row.preferred_max, "timed":row.timed})
+		goal.pandas_min = maxi(min_count, row.columns * row.min_rows)
+		if row.columns == 5:
+			# 40 панд с ориентиром 20 блоков на заряд без дробления маленькой карты.
+			goal.blocks_min = maxi(goal.blocks_min, 20 * goal.pandas_min)
+	return goal
+
+
+static func depth_ok(goal: Dictionary, columns: Array) -> bool:
+	if columns.size() != goal.columns:
+		return false
+	var count := 0
+	for col in columns:
+		if col.size() < goal.get("min_rows", 0):
+			return false
+		count += col.size()
+	return count >= goal.pandas_min and count <= goal.pandas_max
+
+
+# Замеры побед без ускорения и помощи в секундах, по всем четырём очередям.
+# Как в batch_pilot, округляем вверх с шагом в пять секунд.
+static func timer_seconds(goal: Dictionary, runs: Array) -> int:
+	if not goal.get("timed", false) or runs.size() != goal.layouts or not (0 < goal.reserve and goal.reserve < 1):
+		return 0
+	var longest := 0.0
+	for samples in runs:
+		if samples.is_empty():
+			return 0
+		for seconds in samples:
+			if not is_finite(seconds) or seconds <= 0:
+				return 0
+			longest = maxf(longest, seconds)
+	return 5 * ceili(longest / (5.0 * (1.0 - goal.reserve)))
 
 
 # Ограничения на форму и мягкое отклонение от желаемой открытости края.
@@ -119,7 +154,7 @@ static func compare(goal: Dictionary, raw: float, normal: float, hard: float) ->
 
 
 func _initialize() -> void:
-	var rows := Schedule.generate()
+	var rows := Schedule.next_chapter().slice(100,200) if OS.get_cmdline_user_args().has("next") else Schedule.generate()
 	print(",".join(profile(rows[0]).keys()))
 	for row in rows:
 		print(",".join(profile(row).values()))

@@ -80,6 +80,7 @@ var reward_claimed := false
 var belt_speed := SPEED
 var speed_boost_available := false
 var speed_boost_active := false
+var timed_round := false
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
 var link_cylinder: CylinderMesh
 var link_sphere: SphereMesh
@@ -132,9 +133,6 @@ var result_buttons: VBoxContainer
 
 func _ready() -> void:
 	Soundtrack.play(get_tree(), Soundtrack.LEVEL)
-	speed_boost_available = Progress.can_use_speed_boost()
-	speed_boost_active = Progress.speed_boost_enabled()
-	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	if Trials.active >= 0:
 		level = Trials.make_level(Trials.active, Trials.point)
 		if Trials.point == Choice.POINT:
@@ -148,6 +146,11 @@ func _ready() -> void:
 		level = prepared_level
 		prepared_level = null
 		time_left = Level.time_limit_for(level_index)
+	# Ограничение действует до выхода из раунда, даже когда таймер обнулился.
+	timed_round = time_left > 0.0
+	speed_boost_available = Progress.can_use_speed_boost()
+	speed_boost_active = not timed_round and Progress.speed_boost_enabled()
+	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	blocks_remaining = level.blocks_left()
 	bullet_mesh.radius = 0.25
 	bullet_mesh.height = 0.5
@@ -453,6 +456,8 @@ func columns_empty() -> bool:
 
 # Ускоряем ленту, когда на всём уровне осталось не больше пяти пушек.
 func target_belt_speed() -> float:
+	if timed_round:
+		return SPEED
 	return SPEED * ENDGAME_BOOST if speed_boost_active or endgame() else SPEED
 
 
@@ -676,7 +681,7 @@ func update_shot_effects(delta: float) -> void:
 			for opened in bullet.reveals:
 				grid.reveal_block(opened)
 			if bullet.impact == Level.Hit.SNAKE:
-				grid.retreat_snake()
+				grid.retreat_snake(bullet.cell)
 				pop_effect(bullet.target, bullet.color)
 			elif bullet.impact == Level.Hit.GATE:
 				grid.tick_device(bullet.cell)
@@ -1150,21 +1155,28 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	hud.add_child(header)
 	var trial := Trials.active
 	var title := UI.label("Испытание" if trial >= 0 else "Уровень %d" % (level_index + 1), 40)
-	var tint := Trials.color(trial) if trial >= 0 else UI.level_color(level_index)
+	var tint := Trials.color(trial, Trials.point) if trial >= 0 else UI.level_color(level_index)
 	title.add_theme_color_override("font_color", tint.lightened(0.42))
 	title.add_theme_color_override("font_outline_color", Color("171b3b"))
 	title.add_theme_constant_override("outline_size", 7)
 	header.add_child(title)
 	var badge_tier := Level.display_difficulty(level_index)
-	var info := UI.label(level.name if badge_tier == 0
-			else "%s · %s" % [level.name, Level.DIFFICULTY_NAMES[badge_tier].to_lower()], 24)
+	var subtitle: String = Level.DIFFICULTY_NAMES[badge_tier] if badge_tier != 0 else ""
 	if trial >= 0:
-		if Trials.point:
+		if Trials.point == Trials.PREVIEW:
+			title.text = "Проба %d · %d" % [level.index + 1, Trials.layout + 1]
+		elif Trials.point == Trials.CHAPTER:
+			title.text = "Тест %02d · %d" % [trial + 1, Trials.layout + 1]
+		elif Trials.point:
 			title.text = "№%d · %d" % [level.index + 1 if Trials.point == Choice.POINT else Trials.point, Trials.layout + 1]
-		info.text = "%s · %s" % [level.name, Trials.CARDS[trial].label.to_lower()]
-	info.add_theme_color_override("font_color", HUD_TEXT)
-	info.modulate = Color(1, 1, 1, 0.7)
-	header.add_child(info)
+		subtitle = Trials.card_for(trial, Trials.point).label if Trials.point in [Trials.CHAPTER, Trials.PREVIEW] else Trials.CARDS[trial].label
+	if not subtitle.is_empty():
+		var info := UI.label(subtitle, 24)
+		info.add_theme_color_override("font_color", HUD_TEXT)
+		info.modulate = Color(1, 1, 1, 0.7)
+		header.add_child(info)
+	elif time_left <= 0.0:
+		header.position.y = UI.header_row_center(get_viewport()) - title.get_combined_minimum_size().y * 0.5
 	if time_left > 0.0:
 		time_label = UI.label("", 30)
 		# Резервируем ширину для всех цифр, чтобы секундомер не смещался.
@@ -1283,7 +1295,7 @@ func make_pause_button() -> Button:
 
 
 func toggle_speed() -> void:
-	if finished:
+	if finished or timed_round:
 		return
 	speed_boost_active = not speed_boost_active
 	belt_speed = target_belt_speed()

@@ -5,6 +5,7 @@ extends Node3D
 const BLOCK_SIZE := Vector3(0.9, 0.6, 0.9)
 const BLOCK_RADIUS := 0.14
 
+const Trials = preload("res://scripts/trials.gd")
 const ObstacleIcon = preload("res://scripts/obstacle_icon.gd")
 var key_icons: Dictionary[Vector2i, Sprite3D] = {}
 var cover_cells: Dictionary[Vector2i, Label3D] = {}
@@ -12,12 +13,18 @@ var counters: Dictionary[Vector2i, Label3D] = {}
 var masks: Dictionary[Vector2i, int] = {}
 var mask_layer: MultiMesh
 var question_layer: MultiMesh
-var snake_path: Array[Vector2i] = []
-var joints: MultiMesh
-var snake_head: MeshInstance3D
-var face: Node3D
-var nest: MeshInstance3D
-var retreat: Tween
+const Serpent = preload("res://scripts/serpent_view.gd")
+
+class SnakeView:
+	var model: Serpent
+	var path: Array[Vector2i]
+	var joints: MultiMesh
+	var head: MeshInstance3D
+	var nest: MeshInstance3D
+	var retreat: Tween
+
+var snakes: Array[SnakeView] = []
+var snake_cells := {}
 var trays: Dictionary[Rect2i, int] = {}
 var pockets: Dictionary[Vector2i, Rect2i] = {}
 var socket_indices: Dictionary[Vector2i, int] = {}
@@ -214,7 +221,7 @@ func remove_block(cell: Vector2i) -> void:
 		var moved: Array = blocks[last]
 		moved[1] = index
 		var place := Transform3D(Basis(), cell_center(last))
-		if masks.has(last) or snake_path.has(last):
+		if masks.has(last) or snake_cells.has(last):
 			place = place.scaled_local(Vector3.ZERO)
 		multimesh.set_instance_transform(index, place)
 		multimesh.set_instance_color(index, moved[2])
@@ -404,47 +411,66 @@ func oval(parent: Node3D, size: Vector3, pos: Vector3, tint: Color) -> MeshInsta
 
 
 func build_snake() -> void:
-	if retreat:
-		retreat.kill()
-	snake_path = level.snake.duplicate()
-	if snake_path.is_empty():
-		return
-	var start := snake_path[0]
+	for view in snakes:
+		if view.retreat:
+			view.retreat.kill()
+	snakes.clear()
+	snake_cells.clear()
+	for path in [level.snake, level.second_snake]:
+		if not path.is_empty():
+			build_serpent(path)
+
+
+func build_serpent(path: Array[Vector2i]) -> void:
+	var view := SnakeView.new()
+	view.path = path.duplicate()
+	snakes.append(view)
+	for cell in path:
+		snake_cells[cell] = view
+	var start := view.path[0]
 	var tint: Color = Level.COLORS[level.get_cell(start.x, start.y)]
+	if (Trials.active >= 0 and Trials.point == Trials.PREVIEW) or (Trials.active < 0 and level.index in [103, 107]):
+		for cell in path:
+			var segment: Array = blocks[cell]
+			segment[0].set_instance_transform(segment[1], Transform3D(Basis.from_scale(Vector3.ZERO),cell_center(cell)))
+		view.model = Serpent.new()
+		add_child(view.model)
+		view.model.setup(path,level.get_cell(start.x,start.y))
+		return
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.73
 	ring.outer_radius = 1.09
 	ring.rings = 24
 	ring.ring_segments = 8
-	nest = MeshInstance3D.new()
-	nest.mesh = ring
-	nest.position = cell_center(start) + Vector3.UP * 0.71
+	view.nest = MeshInstance3D.new()
+	view.nest.mesh = ring
+	view.nest.position = cell_center(start) + Vector3.UP * 0.71
 	var rim := StandardMaterial3D.new()
 	rim.albedo_color = tint.lightened(0.35)
-	nest.material_override = rim
-	add_child(nest)
-	oval(nest, Vector3(1.63, 0.28, 1.63), Vector3.ZERO, Color("231e3a"))
-	for cell in snake_path:
+	view.nest.material_override = rim
+	add_child(view.nest)
+	oval(view.nest, Vector3(1.63, 0.28, 1.63), Vector3.ZERO, Color("231e3a"))
+	for cell in view.path:
 		var block: Array = blocks[cell]
 		block[0].set_instance_transform(block[1], Transform3D(Basis().scaled(Vector3.ZERO), cell_center(cell)))
 	# Скруглённые звенья перекрываются на поворотах.
 	var stripe := tint.darkened(0.18) if tint.get_luminance() > 0.65 else tint.lightened(0.29)
 	var tube := CapsuleMesh.new()
 	tube.radius = 0.64
-	tube.height = 2.28
+	tube.height = 1.0 + tube.radius * 2.0
 	tube.radial_segments = 16
 	tube.rings = 5
-	joints = obstacle_layer(tube, snake_path.size() - 1, stripe)
-	for i in range(1, snake_path.size()):
-		var a := cell_center(snake_path[i - 1])
-		var b := cell_center(snake_path[i])
+	view.joints = obstacle_layer(tube, view.path.size() - 1, stripe)
+	for i in range(1, view.path.size()):
+		var a := cell_center(view.path[i-1])
+		var b := cell_center(view.path[i])
 		var turn := Basis(Vector3.RIGHT if a.x == b.x else Vector3.FORWARD, PI / 2.0)
-		joints.set_instance_transform(i - 1, Transform3D(turn, (a + b) * 0.5 + Vector3.UP * 0.35))
+		view.joints.set_instance_transform(i - 1, Transform3D(turn, (a + b) * 0.5 + Vector3.UP * 0.35))
 	# Голова проходит весь шаг вместе с мордочкой, даже если исходный блок уже убран.
-	snake_head = oval(self, Vector3.ONE, cell_center(snake_path.back()), tint)
-	oval(snake_head, Vector3(2.15, 1.4, 2.02), Vector3.UP * 0.27, tint)
-	face = Node3D.new()
-	snake_head.add_child(face)
+	view.head = oval(self, Vector3.ONE, cell_center(view.path.back()), tint)
+	oval(view.head, Vector3(2.15, 1.4, 2.02), Vector3.UP * 0.27, tint)
+	var face := Node3D.new()
+	view.head.add_child(face)
 	for side in [-1, 1]:
 		var eye := Vector3(0.43 * side, 0.72, 0.03)
 		oval(face, Vector3(0.65, 0.32, 0.78), eye + Vector3.UP * 0.29, Color.WHITE)
@@ -453,21 +479,26 @@ func build_snake() -> void:
 	oval(face, Vector3(0.38, 0.12, 0.35), Vector3(0, 0.78, 0.85), Color("ff617a"))
 
 
-func retreat_snake() -> void:
-	if retreat:
-		retreat.kill()
-	remove_block(snake_path.pop_back())
-	if snake_path.is_empty():
-		retreat = create_tween().set_parallel()
-		retreat.tween_property(snake_head, "position", nest.position, 0.13)
-		retreat.tween_property(snake_head, "scale", Vector3.ZERO, 0.13)
-		retreat.tween_property(nest, "scale", Vector3.ZERO, 0.10).set_delay(0.10)
-		retreat.chain().tween_callback(snake_head.queue_free)
-		retreat.tween_callback(nest.queue_free)
+func retreat_snake(cell: Vector2i) -> void:
+	var view: SnakeView = snake_cells[cell]
+	# Залп одного кадра может прилететь в обратном порядке. Маршрут закреплён за змейкой до конца раунда.
+	if view.retreat:
+		view.retreat.kill()
+	remove_block(view.path.pop_back())
+	if view.model:
+		view.model.retreat(view.path.size())
 		return
-	joints.visible_instance_count = snake_path.size() - 1
-	retreat = create_tween()
-	retreat.tween_property(snake_head, "position", cell_center(snake_path.back()), 0.09)
+	if view.path.is_empty():
+		view.retreat = create_tween().set_parallel()
+		view.retreat.tween_property(view.head, "position", view.nest.position, 0.13)
+		view.retreat.tween_property(view.head, "scale", Vector3.ZERO, 0.13)
+		view.retreat.tween_property(view.nest, "scale", Vector3.ZERO, 0.10).set_delay(0.10)
+		view.retreat.chain().tween_callback(view.head.queue_free)
+		view.retreat.tween_callback(view.nest.queue_free)
+		return
+	view.joints.visible_instance_count = view.path.size() - 1
+	view.retreat = create_tween()
+	view.retreat.tween_property(view.head, "position", cell_center(view.path.back()), 0.09)
 
 
 # Нумерация по ходу ленты. Поворот переносит нижний ряд на остальные стороны.

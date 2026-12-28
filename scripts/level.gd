@@ -39,6 +39,7 @@ var melted: Array[Vector2i] = []
 var hidden_blocks: Dictionary[Vector2i, bool] = {}
 var revealed: Array[Vector2i] = []
 # Путь от гнезда до головы. Сегменты уже входят в число целей мозаики.
+var second_snake: Array[Vector2i] = []
 var snake: Array[Vector2i] = []
 
 var gate_hits: Dictionary[Rect2i, int] = {}
@@ -113,6 +114,7 @@ func fill_map(rows: Array) -> void:
 	hidden_blocks.clear()
 	revealed.clear()
 	snake.clear()
+	second_snake.clear()
 	gate_hits.clear()
 	outlets.clear()
 	glacier = Rect2i()
@@ -155,6 +157,7 @@ func copy_board() -> Level:
 	board.egg_counts = egg_counts.duplicate()
 	board.ice = ice.duplicate()
 	board.hidden_blocks = hidden_blocks.duplicate()
+	board.second_snake = second_snake.duplicate()
 	board.snake = snake.duplicate()
 	board.gate_hits = gate_hits.duplicate()
 	board.outlets = outlets.duplicate()
@@ -180,7 +183,7 @@ func gate_at(cell: Vector2i) -> Rect2i:
 
 func occupied_by_device(cell: Vector2i) -> bool:
 	return plates.has(cell) or outlets.has(cell) or generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
-		or snake.has(cell) or egg_cells.has(cell) or ice.has(cell) or glacier.has_point(cell)
+		or snake.has(cell) or second_snake.has(cell) or egg_cells.has(cell) or ice.has(cell) or glacier.has_point(cell)
 
 
 func free_block(cell: Vector2i) -> bool:
@@ -339,8 +342,9 @@ func add_hidden(cell: Vector2i) -> bool:
 	return true
 
 
-func add_snake(path: Array) -> bool:
-	if not snake.is_empty() or path.size() < 2:
+func add_snake(path: Array, second := false) -> bool:
+	var destination := second_snake if second else snake
+	if not destination.is_empty() or path.size() < 2:
 		return false
 	var seen := {}
 	var color := ""
@@ -353,7 +357,7 @@ func add_snake(path: Array) -> bool:
 		seen[cell] = true
 		previous = cell
 		color = get_cell(cell.x, cell.y)
-	snake.assign(path)
+	destination.assign(path)
 	return true
 
 
@@ -473,6 +477,9 @@ func hit(cell: Vector2i, color: String) -> Hit:
 		revealed.clear()
 	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color or hidden_blocks.has(cell) or ice.has(cell) or glacier.has_point(cell):
 		return Hit.MISS
+	if not second_snake.is_empty() and second_snake.has(cell):
+		remove(second_snake.pop_back())
+		return Hit.SNAKE
 	if not snake.is_empty() and snake.has(cell):
 		remove(snake.pop_back())
 		return Hit.SNAKE

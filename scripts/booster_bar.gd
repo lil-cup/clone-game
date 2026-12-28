@@ -113,7 +113,10 @@ func make_speed_booster() -> Button:
 
 
 func refresh_speed_button() -> void:
+	speed_button.disabled = game.timed_round
 	speed_button.accessibility_name = "Скорость ×2" if game.speed_boost_active else "Скорость ×1"
+	if game.timed_round:
+		speed_button.accessibility_name = "Скорость ×1. Ускорение недоступно на время."
 	speed_button.queue_redraw()
 
 

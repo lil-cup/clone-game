@@ -186,6 +186,8 @@ func _ready() -> void:
 		Trials.return_to_list = false
 		if Trials.point == Choice.POINT:
 			show_choice_trials(Trials.layout)
+		elif Trials.point in [Trials.CHAPTER, Trials.PREVIEW]:
+			show_settings()
 		elif Trials.point:
 			show_pilot(Trials.point, Trials.layout)
 		else:
@@ -936,6 +938,8 @@ func show_settings() -> void:
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
 	])
+	for button in settings_buttons.get_children():
+		button.custom_minimum_size.y = 90
 
 
 func show_trials() -> void:
@@ -963,6 +967,8 @@ func pilot_choices(values: Array, selected: int, on_select: Callable) -> HBoxCon
 			style.content_margin_right = 8
 		row.add_child(button)
 	return row
+
+
 
 
 func show_pilot(point := 30, layout := 0) -> void:
@@ -1043,6 +1049,9 @@ func clear_choice_results(layout: int) -> void:
 func start_trial(id: int, point := 0, layout := 0) -> void:
 	if Trials.active >= 0: return
 	Trials.begin(id, point, layout)
+	if point in [Trials.CHAPTER, Trials.PREVIEW]:
+		start(Trials.card_for(id, point).number - 1)
+		return
 	start(Choice.CARDS[id].number - 1 if point == Choice.POINT else Trials.STAGE - 1)
 
 
