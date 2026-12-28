@@ -429,7 +429,7 @@ func build_serpent(path: Array[Vector2i]) -> void:
 		snake_cells[cell] = view
 	var start := view.path[0]
 	var tint: Color = Level.COLORS[level.get_cell(start.x, start.y)]
-	if (Trials.active >= 0 and Trials.point == Trials.PREVIEW) or (Trials.active < 0 and level.index in [103, 107]):
+	if (Trials.active >= 0 and Trials.point == Trials.PREVIEW) or (Trials.active < 0 and level.index in [103, 107, 112, 116]):
 		for cell in path:
 			var segment: Array = blocks[cell]
 			segment[0].set_instance_transform(segment[1], Transform3D(Basis.from_scale(Vector3.ZERO),cell_center(cell)))
