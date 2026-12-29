@@ -48,6 +48,14 @@ var glacier := Rect2i()
 var gates: Dictionary[Rect2i, int] = {}
 var generators: Dictionary[Vector2i, int] = {}
 
+# Труба на поле восстанавливает блоки. Трубы выдачи панд в очереди от неё независимы.
+const PIPE_SIDE := 6
+const PIPE_CAPACITY := 8
+var pipe_area := Rect2i()
+var pipe_key := ""
+var pipe_extra := 0  # запас и выпущенные, но ещё не приземлившиеся кубики
+var pipe_targets: Array[Vector2i] = []
+
 var covers: Dictionary[Vector2i, int] = {}
 var keys: Dictionary[Vector2i, String] = {}
 # Одна цель на прямоугольник. В covers остаются только дополнительные заряды.
@@ -120,6 +128,10 @@ func fill_map(rows: Array) -> void:
 	glacier = Rect2i()
 	gates.clear()
 	generators.clear()
+	pipe_area = Rect2i()
+	pipe_key = ""
+	pipe_extra = 0
+	pipe_targets = []
 	plates.clear()
 	dents.clear()
 	vaults.clear()
@@ -164,6 +176,10 @@ func copy_board() -> Level:
 	board.glacier = glacier
 	board.gates = gates.duplicate()
 	board.generators = generators.duplicate()
+	board.pipe_area = pipe_area
+	board.pipe_key = pipe_key
+	board.pipe_extra = pipe_extra
+	board.pipe_targets = pipe_targets  # исходные координаты после загрузки не меняются
 	return board
 
 
@@ -182,7 +198,7 @@ func gate_at(cell: Vector2i) -> Rect2i:
 
 
 func occupied_by_device(cell: Vector2i) -> bool:
-	return plates.has(cell) or outlets.has(cell) or generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
+	return pipe_area.has_point(cell) or plates.has(cell) or outlets.has(cell) or generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
 		or snake.has(cell) or second_snake.has(cell) or egg_cells.has(cell) or ice.has(cell) or glacier.has_point(cell)
 
 
@@ -205,6 +221,87 @@ func add_gate(span: Rect2i, hits: int) -> bool:
 	gate_hits[span] = hits
 	gates[span] = hits
 	return true
+
+
+func add_block_pipe(origin: Vector2i, key: String) -> bool:
+	var area := Rect2i(origin, Vector2i.ONE * PIPE_SIDE)
+	if pipe_extra > 0 or not COLORS.has(key) or not Rect2i(0, 0, size, size).encloses(area):
+		return false
+	var targets: Array[Vector2i] = []
+	for y in size:
+		for x in size:
+			var cell := Vector2i(x, y)
+			if area.has_point(cell):
+				if occupied_by_device(cell) or covers.has(cell) or keys.has(cell):
+					return false
+			elif get_cell(x, y) == key and free_block(cell):
+				targets.append(cell)
+	if targets.is_empty():
+		return false
+	for y in range(origin.y, area.end.y):
+		for x in range(origin.x, area.end.x):
+			cells[y * size + x] = ""
+	pipe_targets = targets
+	pipe_area = area
+	pipe_key = key
+	pipe_extra = PIPE_CAPACITY
+	lane_fronts.clear()
+	return true
+
+
+# До попадания снаряда удалённый логически блок ещё закрывает трубу.
+# Передаём снимок видимых кубиков либо состояние пошагового расчёта.
+func block_pipe_open(visible: Array[String]) -> bool:
+	if not pipe_area.has_area():
+		return false
+	for side in 4:
+		var step: Vector2i = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT][side]
+		for offset in PIPE_SIDE:
+			var x := pipe_area.position.x + offset
+			var y := pipe_area.position.y + offset
+			var lane: int = [x, size - 1 - y, size - 1 - x, y][side]
+			if walls.has(Vector2i(side, lane)):
+				continue
+			var cell: Vector2i = [Vector2i(x, size - 1), Vector2i(size - 1, y),
+					Vector2i(x, 0), Vector2i(0, y)][side]
+			while not pipe_area.has_point(cell):
+				if visible[cell.y * size + cell.x] != "" or egg_cells.has(cell):
+					break
+				cell += step
+			if pipe_area.has_point(cell):
+				return true
+	return false
+
+
+func restore_pipe_block(cell: Vector2i) -> void:
+	assert(pipe_extra > 0 and get_cell(cell.x, cell.y) == "" and cell in pipe_targets)
+	cells[cell.y * size + cell.x] = pipe_key
+	pipe_extra -= 1
+	rescan_front(0, cell.x)
+	rescan_front(1, size - 1 - cell.y)
+	rescan_front(2, size - 1 - cell.x)
+	rescan_front(3, cell.y)
+
+
+func clear_pipe_area() -> void:
+	pipe_area = Rect2i()
+	cache_lane_fronts()
+
+
+# В пошаговом решателе между ходами посадки завершаются сразу.
+# В игровой сцене и покадровой проверке время каждого полёта считает BlockPipe.
+func settle_block_pipe() -> void:
+	if pipe_extra == 0:
+		return
+	for cell in pipe_targets:
+		if get_cell(cell.x, cell.y) != "":
+			continue
+		if not block_pipe_open(cells):
+			return
+		restore_pipe_block(cell)
+		if pipe_extra == 0:
+			clear_pipe_area()
+			return
 
 
 func add_dispenser(span: Rect2i, stock: int) -> bool:
@@ -274,6 +371,7 @@ func reachable_geometry() -> bool:
 		var shots := 0
 		for color in COLORS:
 			shots += probe.simulate_lap(color, size * 4)
+		probe.settle_block_pipe()
 		if shots == 0:
 			return false
 	return true
@@ -601,14 +699,14 @@ func refresh_lane(side: int, lane: int, removed: Vector2i, direction: Vector2i) 
 		if get_cell(candidate.x, candidate.y) != "":
 			lane_fronts[index] = candidate
 			return
-		if egg_cells.has(candidate):
+		if pipe_area.has_point(candidate) or egg_cells.has(candidate):
 			break
 		candidate += direction
 	lane_fronts[index] = Vector2i(-1, -1)
 
 
 func blocks_left() -> int:
-	var total := cells.size() - cells.count("")
+	var total := cells.size() - cells.count("") + pipe_extra
 	for cell in generators:
 		total += generators[cell]
 	return total
@@ -643,7 +741,7 @@ func scan_front(side: int, lane: int) -> Vector2i:
 	for step in size:
 		if get_cell(cell.x, cell.y) != "":
 			return cell
-		if egg_cells.has(cell):
+		if pipe_area.has_point(cell) or egg_cells.has(cell):
 			break
 		cell += dir
 	return Vector2i(-1, -1)
@@ -668,6 +766,7 @@ func simulate_laps(color: String, ammo: int) -> int:
 	var shots := 0
 	while shots < ammo:
 		var n := simulate_lap(color, ammo - shots)
+		settle_block_pipe()
 		if n == 0:
 			break
 		shots += n
@@ -711,6 +810,8 @@ func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
 func tail_safe_ammo(sim: Level, color: String, ammo: int) -> int:
 	var min_ammo: int = settings.min_ammo
 	var rest := sim.cells.count(color) - ammo
+	if sim.pipe_key == color:
+		rest += sim.pipe_extra
 	for span in sim.gates:
 		if sim.get_cell(span.end.x - 1, span.end.y - 1) == color:
 			rest += sim.gates[span]

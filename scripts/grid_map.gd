@@ -229,6 +229,19 @@ func remove_block(cell: Vector2i) -> void:
 	multimesh.visible_instance_count = cells.size()
 
 
+# remove_block уплотняет MultiMesh. При восстановлении используем свободный хвост.
+func restore_block(cell: Vector2i, batch: MultiMesh, key: String) -> void:
+	var cells := batch_cells[batch]
+	var index := cells.size()
+	assert(not blocks.has(cell) and index < batch.instance_count)
+	var tint := block_tint(cell, key)
+	cells.append(cell)
+	batch.set_instance_transform(index, Transform3D(Basis(), cell_center(cell)))
+	batch.set_instance_color(index, tint)
+	batch.visible_instance_count = cells.size()
+	blocks[cell] = [batch, index, tint]
+
+
 func cell_to_world(cell: Vector2i) -> Vector3:
 	if pockets.has(cell):
 		return to_global(egg_center(cell))

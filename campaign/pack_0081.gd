@@ -593,7 +593,7 @@ const MAPS := {
 		".DDDDDDDDDHHHHHHHHHHH.DDDDDDDDD.",
 		"..DDDDDDD......H.......DDDDDDD..",
 		".....D....................D....."
-	], "dispensers": {Rect2i(0, 16, 2, 2): 8}},
+	], "block_pipe": {Vector2i(0, 14): "D"}},
 	103: {"name": "№103",
 		"columns": 3, "map": [
 		"RRRRNNTTTTTTNNYOOOOONNTTTTTTNNYR",
@@ -768,7 +768,7 @@ const MAPS := {
 		"..HHHHGGGGGGGGGGGGGGGGGGGGHHHHH.",
 		"......GGGGGGGGGGGGGGGGGGGG......",
 		"................................"
-	], "dispensers": {Rect2i(4, 10, 3, 3): 11}},
+	], "block_pipe": {Vector2i(3, 9): "O"}},
 	108: {"name": "№108",
 		"columns": 4, "map": [
 		"...........R.........R..........",
@@ -908,7 +908,7 @@ const MAPS := {
 		".MMMMMMMMMMMMMMMMMMMMMMMMMMMMMM.",
 		"................................",
 		"................................"
-	], "dispensers": {Rect2i(4, 18, 2, 2): 8}},
+	], "block_pipe": {Vector2i(2, 16): "V"}},
 	112: {"name": "№112",
 		"columns": 4, "map": [
 		".....BBBBBBBBBBBBBBBBBBBBBV.....",
@@ -1153,7 +1153,7 @@ const MAPS := {
 		".......YYYYYYYYYYYYYYYYYY.......",
 		"................................",
 		"................................"
-	], "dispensers": {Rect2i(15, 14, 2, 2): 8}},
+	], "block_pipe": {Vector2i(13, 12): "R"}},
 	119: {"name": "№119",
 		"columns": 3, "map": [
 		"........................",

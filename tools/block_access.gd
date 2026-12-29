@@ -4,6 +4,8 @@ extends RefCounted
 const BANDS := preload("res://tools/difficulty_model.gd").BANDS
 var total := 0
 var previous := -1
+var pipe_extra_seen := -1
+var pipe_area_seen := Rect2i()
 var last_frame := 0
 var edge := {}
 var history := {}
@@ -36,6 +38,8 @@ static func stock(board: Level) -> Dictionary:
 	for key in board.cells:
 		if not key.is_empty():
 			result[key] = result.get(key,0) + 1
+	if board.pipe_extra:
+		result[board.pipe_key] = result.get(board.pipe_key, 0) + board.pipe_extra
 	for cell in board.generators:
 		result[board.get_cell(cell.x,cell.y)] += board.generators[cell]
 	return result
@@ -65,7 +69,7 @@ static func inspect(board: Level) -> Dictionary:
 				pos += directions[side]
 				var key := board.get_cell(cell.x,cell.y)
 				if key.is_empty():
-					if board.egg_cells.has(cell): break
+					if board.pipe_area.has_point(cell) or board.egg_cells.has(cell): break
 					continue
 				depth[key] = mini(above,depth.get(key,board.size))
 				above += 1
@@ -89,13 +93,16 @@ static func inspect(board: Level) -> Dictionary:
 # не меняет ни геометрию, ни множество цветов, по которым разрешено стрелять.
 func observe(board: Level, frame: int, launches: int) -> void:
 	var removed := board.destroyed
-	if previous == removed: return
+	if previous == removed and pipe_extra_seen == board.pipe_extra and pipe_area_seen == board.pipe_area:
+		return
+	pipe_extra_seen = board.pipe_extra
+	pipe_area_seen = board.pipe_area
 	if previous == -1:
 		total = board.blocks_left()
 		assert(total > 0 and removed == 0)
 		for key in stock(board):
 			history[key] = {"first":-1,"peak":0,"frames":0,"opens":[],"closes":[]}
-	assert(removed > previous and removed <= total and frame >= last_frame)
+	assert(removed >= previous and removed <= total and frame >= last_frame)
 	var current := targets(board)
 	for key in history:
 		var item: Dictionary = history[key]

@@ -49,6 +49,7 @@ func play(source: Level, start_columns: Array[Array], strategy: int, rng: Random
 				columns[col].pop_front()
 		group = group.duplicate(true)
 		fire_group(level, group)
+		level.settle_block_pipe()
 		var ammo := total_ammo(group)
 		launches += 1
 		empty_launches += int(ammo == before)

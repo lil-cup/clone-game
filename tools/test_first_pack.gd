@@ -36,6 +36,8 @@ func run() -> void:
 		ref.fill_map(art.map)
 		for origin in board.vaults:
 			assert(ref.add_vault(board.vaults[origin], board.keys[origin]))
+		if board.pipe_extra:
+			assert(ref.add_block_pipe(board.pipe_area.position, board.pipe_key))
 		assert(board.cells == ref.cells and board.name == art.name)
 		var seen := {}
 		for entry in board.campaign_layouts:
@@ -67,6 +69,8 @@ func run() -> void:
 				totals[board.get_cell(cell.x, cell.y)] -= board.covers[cell]
 			for span in board.gates:
 				totals[board.get_cell(span.position.x, span.position.y)] -= board.gates[span]
+			if board.pipe_extra:
+				totals[board.pipe_key] -= board.pipe_extra
 			for cell in board.generators:
 				totals[board.get_cell(cell.x, cell.y)] -= board.generators[cell]
 			for color in Level.COLORS:

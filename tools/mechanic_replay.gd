@@ -5,6 +5,8 @@ extends RefCounted
 const Model = preload("res://tools/difficulty_model.gd")
 const DT := 1.0/60
 var board: Level
+var block_pipe: Game.BlockPipe
+var pipe_shots := []
 var total: int
 var clock: float
 var ammo := {}
@@ -20,6 +22,8 @@ var dispensed := 0
 
 func _init(game: Game) -> void:
 	board = game.level.copy_board()
+	if board.pipe_extra:
+		block_pipe = Game.BlockPipe.new(board)
 	total = game.blocks_remaining
 	clock = game.time_left
 	parked = game.slots.filter(func(s): return s != null)
@@ -113,6 +117,15 @@ func launched(game: Game, before: Dictionary) -> bool:
 
 
 func advance(game: Game) -> void:
+	if block_pipe:
+		block_pipe.advance(DT)
+		for i in range(pipe_shots.size() - 1, -1, -1):
+			var shot: Array = pipe_shots[i]
+			shot[1] += DT
+			if shot[1] >= Game.BULLET_TIME:
+				block_pipe.impact(shot[0])
+				pipe_shots.remove_at(i)
+		block_pipe.commit()
 	if game.time_label:
 		clock = maxf(0.0,clock-DT)
 		if clock == 0.0: return
@@ -145,7 +158,11 @@ func advance(game: Game) -> void:
 			if next == lane: continue
 			lane = next
 			if lane.x < 0 or ammo[s] <= 0: continue
-			if board.hit(board.first_block(lane.x,lane.y),s.color) == Level.Hit.MISS: continue
+			var target := board.first_block(lane.x, lane.y)
+			var impact := board.hit(target, s.color)
+			if impact == Level.Hit.MISS: continue
+			if block_pipe and impact == Level.Hit.BLOCK:
+				pipe_shots.append([target, 0.0])
 			ammo[s] -= 1
 			if ammo[s] == 0 and s.linked.all(func(m): return ammo[m] == 0):
 				for member in s.linked:
@@ -156,6 +173,11 @@ func advance(game: Game) -> void:
 
 
 func agrees(game: Game) -> bool:
+	if block_pipe:
+		if game.block_pipe == null or block_pipe.stock != game.block_pipe.stock: return false
+		if block_pipe.pending != game.block_pipe.pending or block_pipe.reserved != game.block_pipe.reserved: return false
+		if board.pipe_extra != game.level.pipe_extra or board.pipe_area != game.level.pipe_area: return false
+		if board.cells != game.level.cells: return false
 	if not is_equal_approx(game.time_left,clock): return false
 	if game.finished != (overflow or (game.time_label != null and clock == 0.0)): return false
 	if game.board_cleared != (total == board.destroyed) or game.blocks_remaining != total-board.destroyed:

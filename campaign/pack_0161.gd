@@ -29,7 +29,7 @@ const MAPS := {
 		"......VVVVVV..............",
 		"..........................",
 	]},
-	162: {"name": "Мандарин", "columns": 5, "dispensers": {Rect2i(2, 15, 3, 3): 11}, "map": [
+	162: {"name": "Мандарин", "columns": 5, "block_pipe": {Vector2i(0, 14): "O"}, "map": [
 		"..............NNNNNNNN....",
 		".........NNNNNNHHHHHHNN...",
 		".........NMMNNHHHHHHHHNN..",
@@ -174,7 +174,7 @@ const MAPS := {
 		"...VVPPVVVVVVVVVVVVVVV.....",
 		"....VVVV...................",
 	]},
-	167: {"name": "Вишнёвый пирог", "columns": 5, "dispensers": {Rect2i(0, 17, 3, 3): 11}, "map": [
+	167: {"name": "Вишнёвый пирог", "columns": 5, "block_pipe": {Vector2i(0, 16): "G"}, "map": [
 		"...TTTTTTTTTTTTTTTTTT...",
 		".TTTTTTTTTTTTTTTTTTTTTT.",
 		".TTTTTTTTTTTTTTTTTTTTTT.",
@@ -336,7 +336,7 @@ const MAPS := {
 		".TTTTTTTTTTTTTTTTTTTTTT.",
 		"...TTTTTTTTTTTTTTTTTT...",
 	]},
-	173: {"name": "Бурундук", "columns": 3, "dispensers": {Rect2i(1, 15, 3, 3): 11}, "map": [
+	173: {"name": "Бурундук", "columns": 3, "block_pipe": {Vector2i(0, 14): "O"}, "map": [
 		"....NNNNN........NNNNN....",
 		"..NNNMMMNN......NNMMMNNN..",
 		".NNMMMMMMNNN..NNNMMMMMMNN.",
@@ -536,7 +536,7 @@ const MAPS := {
 		".DDDDDDDDDDDDDDDDDDDDDD.",
 		"...DDDDDDDDDDDDDDDDDD...",
 	]},
-	180: {"name": "Ночная совушка", "columns": 4, "dispensers": {Rect2i(20, 12, 3, 3): 11}, "map": [
+	180: {"name": "Ночная совушка", "columns": 4, "block_pipe": {Vector2i(18, 11): "Y"}, "map": [
 		"...NNNN................NNN",
 		"...NMMNNN............NNNMN",
 		"...NMMMMNNN........NNNMMMN",
@@ -710,7 +710,7 @@ const MAPS := {
 		"VTTTTTTTTTTTTTTTVVVVVVVV....",
 		"VVVVVVVVVVVVVVVVV...........",
 	]},
-	186: {"name": "Гранатовый сок", "columns": 5, "dispensers": {Rect2i(4, 15, 3, 3): 11}, "map": [
+	186: {"name": "Гранатовый сок", "columns": 5, "block_pipe": {Vector2i(1, 14): "W"}, "map": [
 		".............NNNNNNNNNNN.",
 		".............NRRRRRRRRRN.",
 		"..NNNNNNN....NRRRRRRRRRN.",
@@ -874,7 +874,7 @@ const MAPS := {
 		".VVVVVVVVVVVVVVVVVVVVVV.",
 		"...VVVVVVVVVVVVVVVVVV...",
 	]},
-	192: {"name": "Тост с джемом", "columns": 4, "dispensers": {Rect2i(5, 17, 3, 3): 11}, "map": [
+	192: {"name": "Тост с джемом", "columns": 4, "block_pipe": {Vector2i(3, 16): "Y"}, "map": [
 		".......NNNNNNNNNNNN.......",
 		"....NNNNMMMMMMMMMMNNNN....",
 		"..NNNMMMMMMMMMMMMMMMMNNN..",

@@ -139,7 +139,7 @@ const MAPS := {
 		".PPPPPPPPPPPPPHPPPPPPPP.",
 		"...PPPPVVVVPPPPPPPVVV...",
 	]},
-	126: {"name": "Портативная консоль", "columns": 4, "dispensers": {Rect2i(1, 16, 3, 3): 11}, "map": [
+	126: {"name": "Портативная консоль", "columns": 4, "block_pipe": {Vector2i(0, 17): "R"}, "map": [
 		"...........................",
 		"...........................",
 		"...........................",
@@ -253,7 +253,7 @@ const MAPS := {
 		"............VVVVVVV............",
 		"...............................",
 	]},
-	130: {"name": "Речной буксир", "columns": 5, "dispensers": {Rect2i(0, 10, 3, 3): 11}, "map": [
+	130: {"name": "Речной буксир", "columns": 5, "block_pipe": {Vector2i(1, 6): "S"}, "map": [
 		"...BBBBBBBTTTBBBBBBBB...",
 		".TTBWWWBTTTTTTBBBBBTTTT.",
 		".BBWWWWWBBBBBBBBBBBBBBB.",
@@ -692,7 +692,7 @@ const MAPS := {
 		"VVNNNNNNNNNNVVVNNNNNNNNN",
 		"NNNNNNNNNNNNNNNNNNNNNNNN",
 	]},
-	146: {"name": "Морской конёк", "columns": 4, "dispensers": {Rect2i(0, 14, 3, 3): 11}, "map": [
+	146: {"name": "Морской конёк", "columns": 4, "block_pipe": {Vector2i(0, 13): "B"}, "map": [
 		"...TTTTTTTTTTTTTTTTTT...",
 		".WWTWWTTTTWWWWTTTTTTTWW.",
 		".WWWWWWTWWWWWWWWTTTWWWW.",
@@ -974,7 +974,7 @@ const MAPS := {
 		"..VBBBBVV....................",
 		"..VVVVVV.....................",
 	]},
-	156: {"name": "Кораблик из бумаги", "columns": 4, "dispensers": {Rect2i(0, 16, 3, 3): 11}, "map": [
+	156: {"name": "Кораблик из бумаги", "columns": 4, "block_pipe": {Vector2i(0, 14): "B"}, "map": [
 		"...SSSSSSSSSSSSSSSSSS...",
 		".SSSSSSSSSSRRRRRRSSSSSS.",
 		".SSSSSSSSSSRRRRRRSSSSSS.",

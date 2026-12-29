@@ -76,6 +76,8 @@ var time_left := 0.0
 var time_label: Label
 var board_cleared := false
 var blocks_remaining := 0
+const BlockPipe = preload("res://scripts/block_pipe.gd")
+var block_pipe: BlockPipe
 var reward_claimed := false
 var belt_speed := SPEED
 var speed_boost_available := false
@@ -166,6 +168,8 @@ func _ready() -> void:
 		get_viewport().msaa_3d = Viewport.MSAA_4X
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD)
+	if level.pipe_extra:
+		block_pipe = BlockPipe.new(level, grid)
 	conveyor.build(FIELD, level.size)
 	make_slot_visuals()
 	var background_layer := make_wallpaper()
@@ -260,7 +264,11 @@ func offer_gift() -> void:
 
 
 func _process(delta: float) -> void:
+	if block_pipe:
+		block_pipe.advance(delta)
 	update_shot_effects(delta)
+	if block_pipe:
+		block_pipe.commit()
 	if finished:
 		update_links()
 		return
@@ -695,6 +703,8 @@ func update_shot_effects(delta: float) -> void:
 				for origin in bullet.freed:
 					collect_key(origin)
 				grid.remove_block(bullet.cell)
+				if block_pipe:
+					block_pipe.impact(bullet.cell)
 				pop_effect(bullet.target, bullet.color)
 			release_effect(flying_bullets, bullet_pool, i)
 			hit = true

@@ -86,6 +86,9 @@ func open(number: int) -> Level:
 	for cell in data.get("ice", {}):
 		if not level.add_ice(cell, data.ice[cell]):
 			return null
+	for origin in data.get("block_pipe", {}):
+		if not level.add_block_pipe(origin, data.block_pipe[origin]):
+			return null
 	if not level.reachable_geometry():
 		return null
 	# На крупных картинах увеличиваем заряды, чтобы не удлинять очередь вдвое.
@@ -142,6 +145,12 @@ static func valid(data: Variant) -> bool:
 			return false
 	if not data.get("shell_hits", 1) is int:
 		return false
+	var pipe: Variant = data.get("block_pipe", {})
+	if not pipe is Dictionary or pipe.size() > 1:
+		return false
+	for origin in pipe:
+		if not origin is Vector2i or not pipe[origin] is String or not Level.COLORS.has(pipe[origin]):
+			return false
 	for field in ["glacier", "dispensers", "plates", "vaults", "durability", "keys", "gates", "generators", "walls", "ice"]:
 		var entries: Variant = data.get(field, {})
 		if not entries is Dictionary:
