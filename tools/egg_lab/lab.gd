@@ -1,10 +1,18 @@
 extends Node3D
 ## Отдельная сцена проверки коробок. Нет доступа к профилю или картам кампании.
-signal sound_cue(kind: String, moment: float)
+signal sound_cue(kind: String, moment: float, volume_db: float)
 const KIT := preload("res://models/egg_kit.glb")
 const CRACK := preload("res://sounds/egg_crack.wav")
 const BREAK := preload("res://sounds/egg_break.wav")
 const COLORS := {2:"RY", 4:"BYTR", 6:"VYRSTG", 8:"YBRGSOTV"}
+# Число попаданий по местам слева направо, начиная с верхнего ряда.
+const LEFT_STRENGTH := {
+	2: [4, 2],
+	4: [3, 4, 2, 3],
+	6: [2, 4, 3, 4, 3, 2],
+	8: [4, 2, 3, 4, 2, 3, 2, 4],
+}
+const RIGHT_STRENGTH := [3, 2, 3, 4]
 const ANGLE := 1.22
 const PICTURE := [
 	"...TTBBBBBTTTTTTBBBBB...",
@@ -49,6 +57,7 @@ var caption := Label.new()
 var demo_button: Button
 var cleanup_time := -1.0
 var sfx := true
+var last_target := -1
 
 func _ready() -> void:
 	if get_tree().current_scene == self:
@@ -148,8 +157,9 @@ func reset(n: int, auto: bool) -> void:
 	capacity = n
 	showing = auto
 	demo_button.text = "Остановить" if auto else "Автопоказ"
-	place(n,0)
-	place(4,20)
+	last_target = -1
+	place(LEFT_STRENGTH[n],0)
+	place(RIGHT_STRENGTH,20)
 	# Сначала резервируем лотки. Под лунками никогда нет обычных кубиков.
 	for y in 24:
 		for x in 24:
@@ -160,13 +170,16 @@ func reset(n: int, auto: bool) -> void:
 	if auto:
 		var due := 1.45
 		for i in shells.size():
-			orders.append([due,i])
-			due += 0.92 if i==0 else 0.47
-			orders.append([due,i])
+			for hit in shells[i].strength:
+				if hit>0:
+					due += 0.62 if i==0 else 0.47
+				orders.append([due,i])
 			due += 1.9 if i==n-1 else 0.63
 	update_status()
 
-func place(n: int, x0: int) -> void:
+func place(strengths: Array, x0: int) -> void:
+	var n := strengths.size()
+	assert(COLORS.has(n))
 	var cols := 2 if n==2 else n/2
 	var rows := n/cols
 	var area := Rect2i(x0,24-rows*2,cols*2,rows*2)
@@ -191,7 +204,9 @@ func place(n: int, x0: int) -> void:
 				var c := area.position+slot*2+Vector2i(dx,dy)
 				assert(not footprints.has(c))
 				footprints[c] = shells.size()
-		shells.append({"node":whole,"key":key,"hits":2,"tray":tray,"at":at,
+		var strength: int = strengths[i]
+		assert(strength in [2,3,4])
+		shells.append({"node":whole,"key":key,"hits":strength,"strength":strength,"tray":tray,"at":at,
 			"scar":scar,"last":-10.0,"parts":[]})
 
 func eggs_left() -> int:
@@ -205,18 +220,25 @@ func won() -> bool:
 func blocked(c: Vector2i) -> bool:
 	return footprints.has(c) and shells[footprints[c]].tray.left>0
 
+func cue_volume(e: Dictionary) -> float:
+	# Усиливаем треск по мере роста трещины. Хруст слышен только при расколе.
+	if e.hits == 0:
+		return -5.0
+	return -4.0 - 2.0 * (e.hits - 1)
+
 func strike(i: int, color: String) -> bool:
 	if i<0 or i>=shells.size():return false
 	var e := shells[i]
 	if e.hits<=0 or color!=e.key or clock-e.last<0.24:return false
 	e.hits -= 1
 	e.last = clock
-	var cracked: bool = e.hits==1
-	sound_cue.emit("crack" if cracked else "break",clock)
+	last_target = i
+	var cracked: bool = e.hits>0
+	sound_cue.emit("crack" if cracked else "break",clock,cue_volume(e))
 	if sfx:
 		var player := AudioStreamPlayer.new()
 		player.stream = CRACK if cracked else BREAK
-		player.volume_db = -4.0 if cracked else -5.0
+		player.volume_db = cue_volume(e)
 		add_child(player)
 		player.finished.connect(player.queue_free)
 		player.play()
@@ -238,12 +260,16 @@ func update_status() -> void:
 	if won():
 		info.text = "Уровень пройден"
 		caption.text = "Все яйца разбиты. Мозаика очищена."
-	elif cells.is_empty():
-		caption.text = "Мозаика очищена. Разбей оставшиеся яйца."
 	elif not eggs_left():
 		caption.text = "Все яйца разбиты. Теперь убери оставшиеся блоки."
+	elif last_target >= 0 and shells[last_target].hits > 0:
+		var e := shells[last_target]
+		var state := "Мозаика очищена. " if cells.is_empty() else ""
+		caption.text = state + "Попадание %d из %d. До раскола ещё %d." % [e.strength-e.hits,e.strength,e.hits]
+	elif cells.is_empty():
+		caption.text = "Мозаика очищена. Разбей оставшиеся яйца."
 	else:
-		caption.text = "Первый удар даёт трещину, второй разбивает яйцо." if showing else "Нажимай на яйца и блоки. Цифры меняют размер левого лотка."
+		caption.text = "Для раскола нужно 2, 3 или 4 попадания. Следи за трещиной." if showing else "На яйцо нужно от 2 до 4 ударов. Цифры меняют размер левого лотка."
 
 func _unhandled_input(event: InputEvent) -> void:
 	if showing or not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):return
@@ -266,11 +292,15 @@ func _process(delta: float) -> void:
 	advance(clock+delta)
 
 func advance(now: float) -> void:
-	clock=now
+	# Обрабатываем удары по их времени, даже если на один кадр пришлись два события.
 	while not orders.is_empty() and now+0.00001>=orders[0][0]:
-		var i: int = orders.pop_front()[1]
+		var event: Array = orders.pop_front()
+		clock = event[0]
+		var i: int = event[1]
 		strike(i,shells[i].key)
-	if showing and orders.size()<=2 and cleanup_time<0:clear_mosaic()
+		if i==shells.size()-2 and shells[i].hits==0:
+			clear_mosaic()
+	clock=now
 	if showing and orders.is_empty() and won():
 		showing=false
 		demo_button.text="Автопоказ"
@@ -285,8 +315,13 @@ func advance(now: float) -> void:
 		update_status()
 	for e in shells:
 		var t: float = now-e.last
-		if e.hits==1:
-			for j in 6:e.scar[j].visible=t>=0.028*j
+		if e.hits>0 and e.hits<e.strength:
+			# Шесть участков раскрываются за один, два или три удара.
+			# Старые ветви трещины остаются на месте во время следующего удара.
+			var step: int = e.scar.size() / (e.strength-1)
+			var previous: int = (e.strength-e.hits-1) * step
+			for j in e.scar.size():
+				e.scar[j].visible = j < previous + step and (j-previous)*0.028 <= t
 			var flex := sin(t*30)*exp(-t*10)
 			e.node.scale = Vector3(1+.068*flex,1-.115*flex,1+.068*flex)
 			e.node.rotation.z = .102*flex
