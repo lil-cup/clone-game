@@ -40,6 +40,9 @@ static func stock(board: Level) -> Dictionary:
 			result[key] = result.get(key,0) + 1
 	if board.pipe_extra:
 		result[board.pipe_key] = result.get(board.pipe_key, 0) + board.pipe_extra
+	var extra := board.barrier_cost()
+	for key in extra:
+		result[key] = result.get(key, 0) + extra[key]
 	for cell in board.generators:
 		result[board.get_cell(cell.x,cell.y)] += board.generators[cell]
 	return result
@@ -64,6 +67,13 @@ static func inspect(board: Level) -> Dictionary:
 				continue
 			var pos: Vector2i = starts[side]
 			var above := 0
+			if board.barrier_blocks(side, lane):
+				var arm := board.barrier_keys[side]
+				visible[arm] = visible.get(arm, 0) + 1
+				guarded[arm] = guarded.get(arm, 0) + 1
+				sides[arm] = sides.get(arm, 0) | (1 << side)
+				depth[arm] = 0
+				above = 1
 			for i in board.size:
 				var cell := pos
 				pos += directions[side]

@@ -13,6 +13,8 @@ var counters: Dictionary[Vector2i, Label3D] = {}
 var masks: Dictionary[Vector2i, int] = {}
 var mask_layer: MultiMesh
 var question_layer: MultiMesh
+const BarrierView = preload("res://scripts/barrier_view.gd")
+var barriers: BarrierView
 const Serpent = preload("res://scripts/serpent_view.gd")
 
 class SnakeView:
@@ -85,6 +87,7 @@ func build_level(new_level: Level, field: float) -> void:
 		instance.set_meta("base_color", Level.COLORS[color])
 		instance.material_override = block_material(Level.COLORS[color])
 		add_child(instance)
+	build_barriers()
 	build_walls()
 	build_eggs()
 	build_ice()
@@ -241,8 +244,35 @@ func restore_block(cell: Vector2i, batch: MultiMesh, key: String) -> void:
 	batch.visible_instance_count = cells.size()
 	blocks[cell] = [batch, index, tint]
 
+func build_barriers() -> void:
+	barriers = null
+	if level.barrier_keys.is_empty():
+		return
+	barriers = BarrierView.new()
+	barriers.position = Vector3(level.size * 0.5, 0, level.size * 0.5)
+	add_child(barriers)
+	var specs := []
+	for side in 4:
+		var key := level.barrier_keys[side]
+		if not key.is_empty():
+			specs.append({"side": Level.BARRIER_SIDES[side], "color": Level.COLORS[key],
+				"reverse": level.barrier_reversed[side]})
+	var configured := barriers.configure(Vector2i.ONE * level.size, specs)
+	assert(configured)
+
 
 func cell_to_world(cell: Vector2i) -> Vector3:
+	if cell.x >= level.size:
+		var side := cell.x - level.size
+		var lane := level.barrier_lane(side, cell.y) + 0.5
+		var outward: Vector3 = BarrierView.OUTWARD[Level.BARRIER_SIDES[side]]
+		var point := barriers.position + outward * (level.size * 0.5 + BarrierView.OFFSET * barriers.thickness)
+		point.y = BarrierView.AXLE_HEIGHT * barriers.thickness
+		if side % 2 == 0:
+			point.x = lane
+		else:
+			point.z = lane
+		return to_global(point)
 	if pockets.has(cell):
 		return to_global(egg_center(cell))
 	return to_global(cell_center(cell))

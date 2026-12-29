@@ -89,6 +89,8 @@ func open(number: int) -> Level:
 	for origin in data.get("block_pipe", {}):
 		if not level.add_block_pipe(origin, data.block_pipe[origin]):
 			return null
+	if data.has("barriers") and not level.set_barriers(data.barriers):
+		return null
 	if not level.reachable_geometry():
 		return null
 	# На крупных картинах увеличиваем заряды, чтобы не удлинять очередь вдвое.
@@ -135,6 +137,8 @@ static func valid(data: Variant) -> bool:
 		return false
 	var rows: Variant = data.get("map")
 	if not rows is Array or rows.is_empty() or not rows[0] is String:
+		return false
+	if data.has("barriers") and not data.barriers is Array:
 		return false
 	var boxes: Variant = data.get("egg_boxes", [])
 	if not boxes is Array or not boxes.all(func(box): return box is Rect2i):

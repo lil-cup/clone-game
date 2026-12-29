@@ -690,6 +690,12 @@ func update_shot_effects(delta: float) -> void:
 			if bullet.impact == Level.Hit.SNAKE:
 				grid.retreat_snake(bullet.cell)
 				pop_effect(bullet.target, bullet.color)
+			elif bullet.impact == Level.Hit.BARRIER:
+				var side := bullet.cell.x - level.size
+				var moved := grid.barriers.hit(Level.BARRIER_SIDES[side], bullet.color)
+				assert(moved)
+				pop_effect(bullet.target, bullet.color)
+				cover_hit = true
 			elif bullet.impact == Level.Hit.GATE:
 				grid.tick_device(bullet.cell)
 				cover_hit = true

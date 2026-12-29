@@ -956,7 +956,7 @@ const MAPS := {
 		".VWWWTTTTTTTTTTTTTTTTTTTV.",
 		".VVVVVVVVVVVVVVVVVVVVVVVV.",
 	]},
-	195: {"name": "Дынная долька", "columns": 3, "gates": {Rect2i(0, 9, 15, 1): 8}, "map": [
+	195: {"name": "Дынная долька", "columns": 3, "barriers": [{"key": "B", "reverse": false, "side": "right"}], "map": [
 		"TTTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTTTTTTTTTTTTTTTTTTT",
 		"TTTTTTTTTTTTTTTTTTTTTTTT",
@@ -1014,7 +1014,7 @@ const MAPS := {
 		"..............................",
 		"..............................",
 	]},
-	197: {"name": "Сумка курьера", "columns": 3, "gates": {Rect2i(0, 15, 1, 10): 5}, "map": [
+	197: {"name": "Сумка курьера", "columns": 3, "barriers": [{"key": "Y", "reverse": false, "side": "left"}], "map": [
 		"..........NNNNNN..........",
 		".......NNNNMMMMNNNN.......",
 		"......NNMMMMMMMMMMNN......",

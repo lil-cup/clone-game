@@ -178,6 +178,7 @@ func agrees(game: Game) -> bool:
 		if block_pipe.pending != game.block_pipe.pending or block_pipe.reserved != game.block_pipe.reserved: return false
 		if board.pipe_extra != game.level.pipe_extra or board.pipe_area != game.level.pipe_area: return false
 		if board.cells != game.level.cells: return false
+	if board.barrier_lengths != game.level.barrier_lengths: return false
 	if not is_equal_approx(game.time_left,clock): return false
 	if game.finished != (overflow or (game.time_label != null and clock == 0.0)): return false
 	if game.board_cleared != (total == board.destroyed) or game.blocks_remaining != total-board.destroyed:

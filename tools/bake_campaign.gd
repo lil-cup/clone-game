@@ -45,7 +45,7 @@ func _initialize() -> void:
 		var layouts := []
 		# При частичной пересборке переносим только совместимые комплекты.
 		# Ручной подбор устройств не воспроизводится старым SELECTED.
-		var device := level != null and level.pipe_extra > 0
+		var device := level != null and (level.pipe_extra > 0 or not level.barrier_keys.is_empty())
 		if device or (not selected.is_empty() and not selected.has(number)):
 			var saved := packs.open_playable(number)
 			if not saved:

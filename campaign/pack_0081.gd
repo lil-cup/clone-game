@@ -733,7 +733,7 @@ const MAPS := {
 		"DDDYYYYYYYYYYYYYPPPPPPPPPPPPPPPP",
 		"DDDYYYYYYYYYYYYYPPPPPPPPPPPPPPPP",
 		"DDDYYYYYYYYYYYYYPPPPPPPPPPPPPPPP"
-	], "gates": {Rect2i(0, 3, 1, 9): 5}},
+	], "barriers": [{"key": "V", "reverse": false, "side": "top"}, {"key": "P", "reverse": false, "side": "right"}, {"key": "Y", "reverse": true, "side": "bottom"}, {"key": "D", "reverse": true, "side": "left"}]},
 	107: {"name": "№107",
 		"columns": 4, "map": [
 		"................................",
@@ -1013,7 +1013,7 @@ const MAPS := {
 		"........VVVVVVVVVVVVVVVVV.......",
 		"................V...............",
 		"................................"
-	], "gates": {Rect2i(10, 26, 10, 1): 5}},
+	], "barriers": [{"key": "V", "reverse": true, "side": "left"}]},
 	115: {"name": "№115",
 		"columns": 3, "map": [
 		"............BBBBBBBB............",
@@ -1083,7 +1083,7 @@ const MAPS := {
 		"...........OOOOOOOOOO...........",
 		"...........OOOOOOOOOO...........",
 		"................................"
-	], "gates": {Rect2i(14, 7, 5, 1): 4}},
+	], "barriers": [{"key": "Y", "reverse": false, "side": "left"}, {"key": "R", "reverse": true, "side": "bottom"}]},
 	117: {"name": "№117",
 		"columns": 3, "map": [
 		"............VVVVVVVV............",

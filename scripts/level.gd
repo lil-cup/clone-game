@@ -28,7 +28,7 @@ const Campaign = preload("res://scripts/campaign.gd")
 var index := 0
 var revised_through := Campaign.REVISED_THROUGH
 var size := 0
-enum Hit { MISS, COVER, BLOCK, GATE, REFILL, SNAKE }
+enum Hit { MISS, COVER, BLOCK, GATE, REFILL, SNAKE, BARRIER }
 
 # Ключ стены — сторона ленты и номер линии по ходу движения.
 var walls: Dictionary[Vector2i, bool] = {}
@@ -42,6 +42,11 @@ var revealed: Array[Vector2i] = []
 var second_snake: Array[Vector2i] = []
 var snake: Array[Vector2i] = []
 
+# Шлагбаум лежит за пределами мозаики. Индекс стороны идёт по ходу ленты.
+const BARRIER_SIDES := ["bottom", "right", "top", "left"]
+var barrier_keys: Array[String] = []
+var barrier_lengths: Array[int] = []
+var barrier_reversed: Array[bool] = []
 var gate_hits: Dictionary[Rect2i, int] = {}
 var outlets: Dictionary[Vector2i, Rect2i] = {}
 var glacier := Rect2i()
@@ -123,6 +128,9 @@ func fill_map(rows: Array) -> void:
 	revealed.clear()
 	snake.clear()
 	second_snake.clear()
+	barrier_keys.clear()
+	barrier_lengths.clear()
+	barrier_reversed.clear()
 	gate_hits.clear()
 	outlets.clear()
 	glacier = Rect2i()
@@ -150,6 +158,9 @@ func fill_map(rows: Array) -> void:
 
 
 func get_cell(col: int, row: int) -> String:
+	if col >= size:
+		var side := col - size
+		return barrier_keys[side] if side < 4 and barrier_blocks(side, row) else ""
 	return cells[row * size + col]
 
 
@@ -171,6 +182,10 @@ func copy_board() -> Level:
 	board.hidden_blocks = hidden_blocks.duplicate()
 	board.second_snake = second_snake.duplicate()
 	board.snake = snake.duplicate()
+	if not barrier_keys.is_empty():
+		board.barrier_keys = barrier_keys.duplicate()
+		board.barrier_lengths = barrier_lengths.duplicate()
+		board.barrier_reversed = barrier_reversed.duplicate()
 	board.gate_hits = gate_hits.duplicate()
 	board.outlets = outlets.duplicate()
 	board.glacier = glacier
@@ -181,6 +196,52 @@ func copy_board() -> Level:
 	board.pipe_extra = pipe_extra
 	board.pipe_targets = pipe_targets  # исходные координаты после загрузки не меняются
 	return board
+
+
+func set_barriers(specs: Array) -> bool:
+	if specs.is_empty() or specs.size() > 4 or size < 3 or not gates.is_empty():
+		return false
+	var seen := {}
+	for spec in specs:
+		if not spec is Dictionary or not spec.get("reverse", false) is bool:
+			return false
+		var side := BARRIER_SIDES.find(spec.get("side"))
+		if side < 0 or seen.has(side) or not COLORS.has(spec.get("key")):
+			return false
+		seen[side] = true
+	for wall in walls:
+		if seen.has(wall.x):
+			return false
+	barrier_keys = ["", "", "", ""]
+	barrier_lengths = [0, 0, 0, 0]
+	barrier_reversed = [false, false, false, false]
+	for spec in specs:
+		var side := BARRIER_SIDES.find(spec.side)
+		barrier_keys[side] = spec.key
+		barrier_lengths[side] = size
+		barrier_reversed[side] = spec.get("reverse", false)
+	return true
+
+
+# Справа и сверху лента движется против оси мозаики.
+func barrier_lane(side: int, lane: int) -> int:
+	return size - 1 - lane if side == 1 or side == 2 else lane
+
+
+func barrier_blocks(side: int, lane: int) -> bool:
+	if barrier_lengths.is_empty() or barrier_lengths[side] == 0 or lane < 0 or lane >= size:
+		return false
+	var pos := barrier_lane(side, lane)
+	return (size - 1 - pos if barrier_reversed[side] else pos) < barrier_lengths[side]
+
+
+func barrier_cost() -> Dictionary:
+	var result := {}
+	for side in barrier_lengths.size():
+		if barrier_lengths[side] > 0:
+			var key := barrier_keys[side]
+			result[key] = result.get(key, 0) + barrier_lengths[side]
+	return result
 
 
 # Привод у дальнего конца полосы. Освобождённые линии сразу доступны.
@@ -209,6 +270,8 @@ func free_block(cell: Vector2i) -> bool:
 
 # Один счётчик на всю перекладину. Цвет общий, поэтому расход зарядов однозначен.
 func add_gate(span: Rect2i, hits: int) -> bool:
+	if not barrier_keys.is_empty():
+		return false
 	if hits < 1 or hits > 99 or not span.has_area() or not Rect2i(0, 0, size, size).encloses(span):
 		return false
 	if mini(span.size.x, span.size.y) != 1 or span.get_area() < 2:
@@ -329,6 +392,8 @@ func add_generator(cell: Vector2i, stock: int) -> bool:
 
 func add_wall(start: Vector2i, length: int) -> bool:
 	if start.x < 0 or start.x >= 4 or start.y < 0 or length < 1 or length > size - start.y:
+		return false
+	if not barrier_keys.is_empty() and not barrier_keys[start.x].is_empty():
 		return false
 	for i in length:
 		if walls.has(start + Vector2i(0, i)):
@@ -575,6 +640,14 @@ func hit(cell: Vector2i, color: String) -> Hit:
 		revealed.clear()
 	if cell.x < 0 or color == "" or get_cell(cell.x, cell.y) != color or hidden_blocks.has(cell) or ice.has(cell) or glacier.has_point(cell):
 		return Hit.MISS
+	if cell.x >= size:
+		var side := cell.x - size
+		barrier_lengths[side] -= 1
+		destroyed += 1
+		if not hidden_blocks.is_empty():
+			var tip := barrier_lengths[side]
+			reveal_front(side, barrier_lane(side, size - 1 - tip if barrier_reversed[side] else tip))
+		return Hit.BARRIER
 	if not second_snake.is_empty() and second_snake.has(cell):
 		remove(second_snake.pop_back())
 		return Hit.SNAKE
@@ -686,7 +759,8 @@ func cache_lane_fronts() -> void:
 	var fronts: Array[Vector2i] = []
 	for side in 4:
 		for lane in size:
-			fronts.append(first_block(side, lane))
+			# Кэш хранит блок за шлагбаумом, даже когда линия пока закрыта.
+			fronts.append(scan_front(side, lane))
 	lane_fronts = fronts
 
 
@@ -707,6 +781,8 @@ func refresh_lane(side: int, lane: int, removed: Vector2i, direction: Vector2i) 
 
 func blocks_left() -> int:
 	var total := cells.size() - cells.count("") + pipe_extra
+	for length in barrier_lengths:
+		total += length
 	for cell in generators:
 		total += generators[cell]
 	return total
@@ -715,6 +791,9 @@ func blocks_left() -> int:
 # Первый блок, в который попадёт выстрел с дорожки.
 # side: 0 низ, 1 право, 2 верх, 3 лево (по ходу ленты), lane: номер полосы на этой стороне.
 func first_block(side: int, lane: int) -> Vector2i:
+	# У внешней цели x кодирует сторону, y — линию выстрела.
+	if not barrier_lengths.is_empty() and barrier_blocks(side, lane):
+		return Vector2i(size + side, lane)
 	if not lane_fronts.is_empty():
 		return lane_fronts[side * size + lane]
 	return scan_front(side, lane)
@@ -785,7 +864,7 @@ func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
 		var gains := {}
 		var best := 0
 		for color in color_order:
-			if not sim.cells.has(color):
+			if not sim.cells.has(color) and not sim.barrier_cost().has(color):
 				continue
 			var test := sim.copy_board()
 			var n := test.simulate_laps(color, cap)
@@ -809,7 +888,7 @@ func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
 # либо стреляем меньше и оставляем хвост побольше.
 func tail_safe_ammo(sim: Level, color: String, ammo: int) -> int:
 	var min_ammo: int = settings.min_ammo
-	var rest := sim.cells.count(color) - ammo
+	var rest := sim.cells.count(color) - ammo + int(sim.barrier_cost().get(color, 0))
 	if sim.pipe_key == color:
 		rest += sim.pipe_extra
 	for span in sim.gates:

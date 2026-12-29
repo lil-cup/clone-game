@@ -71,6 +71,9 @@ func run() -> void:
 				totals[board.get_cell(span.position.x, span.position.y)] -= board.gates[span]
 			if board.pipe_extra:
 				totals[board.pipe_key] -= board.pipe_extra
+			var barriers := board.barrier_cost()
+			for color in barriers:
+				totals[color] -= barriers[color]
 			for cell in board.generators:
 				totals[board.get_cell(cell.x, cell.y)] -= board.generators[cell]
 			for color in Level.COLORS:
