@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const extract = html => html.slice(html.indexOf('window.pandaDiagnostics ='), html.indexOf('// Проверяем сборку'));
+const source = name => extract(fs.readFileSync(__dirname + '/../web/' + name, 'utf8'));
+const code = source('shell.html');
+assert.equal(code, source('shell_template.html'));
+if (process.argv[2]) assert.equal(code, extract(fs.readFileSync(process.argv[2], 'utf8')));
+const listeners = new Map(), controls = {};
+const on = (key, fn) => listeners.set(key, fn);
+const off = key => listeners.delete(key);
+const element = key => controls[key] ??= { focus() {}, select() {this.selected = true;} };
+const panel = { querySelector: element, setAttribute() {}, showModal(){this.open = true;}, close(){this.open = false;} };
+const document = {hidden:false, addEventListener:on, removeEventListener:off, createElement:()=>panel, body:{appendChild(){}}};
+let now = 0, frame, timeout, copied;
+const audio = {state:'running',currentTime:0,sampleRate:48000,addEventListener:on,removeEventListener:off};
+const window = {pandaAudio:{inspect:()=>audio},addEventListener:on,removeEventListener:off};
+const navigator = {standalone:true,userAgent:'iPhone OS 26_0',clipboard:{writeText:async text=>{copied=text;}}};
+vm.runInNewContext(code,{window,document,navigator,screen:{width:390,height:844},devicePixelRatio:3,
+ PAGE_BUILD:'test',performance:{now:()=>now},requestAnimationFrame:f=>{frame=f;},cancelAnimationFrame:()=>{frame=null;},
+ setTimeout:f=>{timeout=f;},clearTimeout:()=>{timeout=null;}});
+const d = window.pandaDiagnostics;
+const click = key => element('[data-'+key+']').onclick();
+assert.equal(d.needed(),false);
+d.open();
+click('start');
+click('close');
+assert(d.needed());
+d.sample(108,60,55,1048576);
+for(let i=0;i<50;i++){now+=20;audio.currentTime+=.02;frame();}
+document.hidden=true;listeners.get('visibilitychange')();now+=12000;
+document.hidden=false;listeners.get('visibilitychange')();
+now+=1100;frame();
+d.open();click('mark');
+(async()=>{
+ await click('copy');
+ assert.match(copied,/P2 test PWA/);
+ assert.match(copied,/50 20 0 108 60 55 1 running 0/);
+ assert.match(copied,/худший кадр 1100 мс/);
+ assert.match(copied,/running -1100/);
+ assert.match(copied,/возврат/);
+ assert.match(copied,/метка/);
+ assert.equal(listeners.size,0);
+ assert(!frame && !timeout);
+ navigator.clipboard=undefined;
+ await click('copy');
+ assert(element('textarea').selected);
+ assert.equal(element('textarea').value,copied);
+ click('start');timeout();click('close');
+ assert(!d.needed());
+ console.log('PASS P2 web recording, background gap, audio clock stall, copy, fallback, cleanup');
+})().catch(err=>{console.error(err);process.exitCode=1;});

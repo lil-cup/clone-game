@@ -322,7 +322,164 @@ window.pandaAudio = (() => {
 		};
 		return true;
 	}
-	return { open, resume, promptIfBlocked };
+	return { open, resume, promptIfBlocked, inspect: () => context };
+})();
+
+// Диагностика P2. Только чтение аудиочасов. Данные не покидают вкладку.
+window.pandaDiagnostics = (() => {
+	let panel, recording = false, start, frame, last, since, audioTime, audio;
+	let frames, slow, longest, observations, worst, flags, returns, keep, samples, events, stopTimer;
+	let metrics = 'ожидание Godot';
+	const now = () => performance.now();
+	const ms = s => Number.isFinite(s) ? Math.round(s * 1000) : 'н/д';
+	const stamp = () => ((now() - start) / 1000).toFixed(1);
+	function mark(name) {
+		if (!recording) return;
+		events.push(stamp() + ' ' + name + ' ' + (audio?.state || 'нет аудио'));
+		if (events.length > 60) events.shift();
+	}
+	function reset(t) {
+		last = since = t;
+		frames = slow = longest = 0;
+		audioTime = audio?.currentTime;
+	}
+	function tick() {
+		if (!recording) return;
+		frame = requestAnimationFrame(tick);
+		if (document.hidden) return;
+		const t = now(), dt = t - last;
+		last = t;
+		frames++;
+		longest = Math.max(longest, dt);
+		if (dt > 50) slow++;
+		const elapsed = t - since;
+		if (elapsed < 1000) return;
+		const fps = Math.round(frames * 1000 / elapsed);
+		const drift = ms(audio?.currentTime - audioTime - elapsed / 1000);
+		const row = [stamp(), fps, Math.round(longest), slow, metrics, audio?.state || '-', drift,
+			ms(audio?.baseLatency), ms(audio?.outputLatency)].join(' ');
+		observations++;
+		worst = Math.max(worst, Math.round(longest));
+		if (keep > 0) {
+			returns.push(row);
+			if (returns.length > 15) returns.shift();
+			keep--;
+		}
+		samples.push(row);
+		if (samples.length > 30) samples.shift();
+		if (slow || Math.abs(drift) > 100 || audio?.state !== 'running') {
+			flags.push(row);
+			if (flags.length > 15) flags.shift();
+		}
+		reset(t);
+		refresh();
+	}
+	function visibility() {
+		if (!document.hidden) keep = 5;
+		mark(document.hidden ? 'фон' : 'возврат');
+		reset(now());
+	}
+	const hooks = {focus: () => mark('фокус'), blur: () => mark('потеря фокуса'),
+		pageshow: () => mark('pageshow'), pagehide: () => mark('pagehide')};
+	const audioEvent = () => mark('смена аудио');
+	function stop() {
+		if (!recording) return;
+		mark('стоп');
+		recording = false;
+		clearTimeout(stopTimer);
+		cancelAnimationFrame(frame);
+		document.removeEventListener('visibilitychange', visibility);
+		audio?.removeEventListener('statechange', audioEvent);
+		for (const k in hooks) window.removeEventListener(k, hooks[k]);
+		refresh();
+	}
+	function begin() {
+		if (recording) return;
+		events = []; samples = []; flags = [];
+		returns = []; keep = observations = worst = 0;
+		start = now();
+		audio = window.pandaAudio.inspect();
+		reset(start);
+		recording = true;
+		mark('старт');
+		document.addEventListener('visibilitychange', visibility);
+		audio?.addEventListener('statechange', audioEvent);
+		for (const k in hooks) window.addEventListener(k, hooks[k]);
+		frame = requestAnimationFrame(tick);
+		stopTimer = setTimeout(stop, 30 * 60000);
+		refresh();
+	}
+	function report() {
+		const mode = navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'PWA' : 'браузер';
+		const os = navigator.userAgent.match(/OS [0-9_]+/)?.[0] || 'н/д';
+		return ['P2 ' + PAGE_BUILD + ' ' + mode + ' ' + os + ' ' + screen.width + 'x' + screen.height +
+			' DPR ' + devicePixelRatio + ' Hz ' + (audio?.sampleRate || '-'),
+			'Интервалов ' + observations + ', худший кадр ' + worst + ' мс',
+			'События (с)', ...events,
+			'с FPS_браузера max_мс кадров>50мс уровень(0=меню) FPS_Godot drawCalls память_МиБ аудио Δчасов_мс base_мс output_мс',
+			'Последние и проблемные интервалы', ...new Set([...flags, ...returns, ...samples])].join('\n');
+	}
+	function refresh() {
+		if (!panel?.open) return;
+		panel.querySelector('output').textContent = recording
+			? 'Идёт запись · ' + stamp() + ' с · ' + (audio?.state || 'нет аудио') + '\n' +
+				(samples.length ? 'FPS ' + samples.at(-1).split(' ')[1] + ' · худший кадр ' + worst + ' мс' : 'Собираем данные…')
+			: events ? 'Запись завершена' : 'Запись выключена';
+		panel.querySelector('[data-start]').textContent = recording ? 'Остановить' : events ? 'Новая запись' : 'Начать запись';
+		panel.querySelector('[data-mark]').hidden = !recording;
+		panel.querySelector('[data-copy]').hidden = !events;
+		panel.querySelector('[data-view]').hidden = recording || !events;
+	}
+	function open() {
+		if (!panel) {
+			panel = document.createElement('dialog');
+			panel.id = 'panda-probe';
+			panel.lang = 'ru';
+			panel.setAttribute('aria-label','Диагностика');
+			panel.innerHTML = `<style>
+			#panda-probe{box-sizing:border-box;width:min(92vw,400px);max-height:85dvh;overflow:auto;background:#202041;color:white;border:2px solid #9692ed;border-radius:22px;padding:18px;font:16px/1.35 system-ui;text-align:center;touch-action:pan-y}
+			#panda-probe::backdrop{background:#090a20bb}
+			#panda-probe button{width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;font:bold 17px system-ui;color:white;background:#5754b6}
+			#panda-probe [data-copy]{background:#08775f}
+			#panda-probe output{white-space:pre-line;color:#a6e9ff}
+			#panda-probe textarea{width:95%;font-size:16px;user-select:text;-webkit-user-select:text}
+			</style><strong>Диагностика</strong><p>Начни запись, вернись в игру и повтори проблему. Затем открой это окно и скопируй отчёт. До 30 минут, только в этой вкладке.</p>
+			<output></output><button data-start></button><button data-mark>Отметить событие</button>
+			<button data-copy>Скопировать отчёт</button><button data-view>Показать текст отчёта</button><div role="status"></div><textarea hidden readonly rows="3" aria-label="Отчёт"></textarea>
+			<button data-close>Назад</button>`;
+			document.body.appendChild(panel);
+			const el = key => panel.querySelector(key), note = el('[role=status]'), box = el('textarea');
+			el('[data-start]').onclick = () => {
+				box.hidden = true; note.textContent = '';
+				if (recording) stop(); else begin();
+			};
+			el('[data-close]').onclick = () => panel.close();
+			el('[data-mark]').onclick = () => { mark('метка'); note.textContent = 'Метка ' + stamp() + ' с'; };
+			el('[data-view]').onclick = () => {
+				box.value = report();
+				box.hidden = false;
+				box.focus();
+				box.select();
+			};
+			el('[data-copy]').onclick = async () => {
+				stop();
+				const text = report();
+				try {
+					await navigator.clipboard.writeText(text);
+					box.hidden = true;
+					note.textContent = 'Отчёт скопирован';
+				} catch {
+					note.textContent = 'Выдели текст и выбери «Скопировать»';
+					box.value = text; box.hidden = false; box.focus(); box.select();
+				}
+			};
+		}
+		panel.showModal();
+		refresh();
+	}
+	return {open, needed: () => recording || panel?.open === true, sample(level, fps, calls, bytes) {
+		metrics = [level, fps, calls, bytes > 0 ? Math.round(bytes / 1048576) : 'н/д'].join(' ');
+	}};
 })();
 
 // Проверяем сборку независимо от событий смены контроллера.

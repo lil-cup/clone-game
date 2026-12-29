@@ -923,6 +923,35 @@ func show_lessons(page := 0) -> void:
 	show_settings_card("Обучение", "", actions)
 
 
+# Замеры живут между сценами, только пока открыт отчёт или идёт запись.
+func show_diagnostics() -> void:
+	var probe := JavaScriptBridge.get_interface("pandaDiagnostics")
+	if probe == null:
+		return
+	probe.open()
+	var root := get_tree().root
+	if root.has_node("WebDiagnosticTimer"):
+		return
+	var timer := Timer.new()
+	timer.name = "WebDiagnosticTimer"
+	timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	timer.ignore_time_scale = true
+	root.add_child(timer)
+	timer.timeout.connect(sample_web_diagnostics.bind(timer, probe))
+	timer.start(1.0)
+
+
+static func sample_web_diagnostics(timer: Timer, probe: JavaScriptObject) -> void:
+	if not probe.needed():
+		timer.queue_free()
+		return
+	var scene := timer.get_tree().current_scene
+	var level := Game.level_index + 1 if scene is Game else 0
+	probe.sample(level, Engine.get_frames_per_second(),
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.MEMORY_STATIC))
+
+
 func show_settings() -> void:
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
 	var version := ""
@@ -930,16 +959,19 @@ func show_settings() -> void:
 		var updates := JavaScriptBridge.get_interface("gameUpdates")
 		if updates != null and updates.build is String:
 			version = "Сборка " + str(updates.build).left(8)
-	show_settings_card("Настройки", version, [
+	var actions := [
 		["Статистика", Color("3188de"), show_stats],
 		["Фоны", Color("5381ed"), show_wallpapers],
 		["Повторить обучение", UI.GREEN, show_lessons],
 		["Сбросить прогресс", Color("cf6659"), confirm_reset],
 		["Назад", UI.PURPLE, settings_panel.hide],
 		[test_caption, Color("6765b0"), show_test_settings],
-	])
+	]
+	if OS.has_feature("web") and JavaScriptBridge.get_interface("pandaDiagnostics") != null:
+		actions.insert(3, ["Диагностика", Color("21788c"), show_diagnostics])
+	show_settings_card("Настройки", version, actions)
 	for button in settings_buttons.get_children():
-		button.custom_minimum_size.y = 90
+		button.custom_minimum_size.y = 76 if actions.size() == 7 else 90
 
 
 func show_trials() -> void:

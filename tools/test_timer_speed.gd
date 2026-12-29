@@ -19,7 +19,9 @@ func check_locked(game: Game, fast: bool) -> void:
 	bar.speed_button.pressed.emit()
 	game.toggle_speed()
 	assert(not game.speed_boost_active and Progress.speed_boost_enabled() == fast)
-	assert(game.belt_speed == Game.SPEED and game.target_belt_speed() == Game.SPEED)
+	assert(game.target_belt_speed() == Game.SPEED * (2 if game.endgame() else 1))
+	if not game.endgame():
+		assert(game.belt_speed == Game.SPEED)
 
 
 func run() -> void:
@@ -47,7 +49,10 @@ func run() -> void:
 				game = current_scene as Game
 				check_locked(game, fast)
 			game.columns.clear()
-			game.pipe_stock = 0
+			game.pipe_stock = 6
+			assert(not game.endgame())
+			check_locked(game, fast)
+			game.pipe_stock = 5
 			assert(game.endgame())
 			check_locked(game, fast)
 			game.time_left = 0.0

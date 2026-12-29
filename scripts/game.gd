@@ -456,9 +456,8 @@ func columns_empty() -> bool:
 
 # Ускоряем ленту, когда на всём уровне осталось не больше пяти пушек.
 func target_belt_speed() -> float:
-	if timed_round:
-		return SPEED
-	return SPEED * ENDGAME_BOOST if speed_boost_active or endgame() else SPEED
+	var manual := speed_boost_active and not timed_round
+	return SPEED * ENDGAME_BOOST if manual or endgame() else SPEED
 
 
 func endgame() -> bool:
