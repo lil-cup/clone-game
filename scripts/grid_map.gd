@@ -256,9 +256,15 @@ func build_barriers() -> void:
 		var key := level.barrier_keys[side]
 		if not key.is_empty():
 			specs.append({"side": Level.BARRIER_SIDES[side], "color": Level.COLORS[key],
-				"reverse": level.barrier_reversed[side]})
+				"reverse": level.barrier_reversed[side], "offset": level.barrier_offsets[side],
+				"length": level.barrier_spans[side]})
 	var configured := barriers.configure(Vector2i.ONE * level.size, specs)
 	assert(configured)
+	# Восстановление уже начатого поля не должно возвращать сбитые участки.
+	for side in 4:
+		for i in level.barrier_spans[side] - level.barrier_lengths[side]:
+			barriers.hit(Level.BARRIER_SIDES[side], Level.COLORS[level.barrier_keys[side]])
+	barriers.advance(1.0)
 
 
 func cell_to_world(cell: Vector2i) -> Vector3:

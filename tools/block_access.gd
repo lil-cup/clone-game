@@ -6,6 +6,7 @@ var total := 0
 var previous := -1
 var pipe_extra_seen := -1
 var pipe_area_seen := Rect2i()
+var bodies_seen := -1
 var last_frame := 0
 var edge := {}
 var history := {}
@@ -38,8 +39,9 @@ static func stock(board: Level) -> Dictionary:
 	for key in board.cells:
 		if not key.is_empty():
 			result[key] = result.get(key,0) + 1
-	if board.pipe_extra:
-		result[board.pipe_key] = result.get(board.pipe_key, 0) + board.pipe_extra
+	var refill := board.pipe_cost()
+	for k in refill:
+		result[k] = result.get(k, 0) + refill[k]
 	var extra := board.barrier_cost()
 	for key in extra:
 		result[key] = result.get(key, 0) + extra[key]
@@ -79,7 +81,7 @@ static func inspect(board: Level) -> Dictionary:
 				pos += directions[side]
 				var key := board.get_cell(cell.x,cell.y)
 				if key.is_empty():
-					if board.pipe_area.has_point(cell) or board.egg_cells.has(cell): break
+					if board.pipe_bodies.has(cell) or board.pipe_area.has_point(cell) or board.egg_cells.has(cell): break
 					continue
 				depth[key] = mini(above,depth.get(key,board.size))
 				above += 1
@@ -103,10 +105,11 @@ static func inspect(board: Level) -> Dictionary:
 # не меняет ни геометрию, ни множество цветов, по которым разрешено стрелять.
 func observe(board: Level, frame: int, launches: int) -> void:
 	var removed := board.destroyed
-	if previous == removed and pipe_extra_seen == board.pipe_extra and pipe_area_seen == board.pipe_area:
+	if previous == removed and pipe_extra_seen == board.pipe_extra and pipe_area_seen == board.pipe_area and bodies_seen == board.pipe_bodies.size():
 		return
 	pipe_extra_seen = board.pipe_extra
 	pipe_area_seen = board.pipe_area
+	bodies_seen = board.pipe_bodies.size()
 	if previous == -1:
 		total = board.blocks_left()
 		assert(total > 0 and removed == 0)

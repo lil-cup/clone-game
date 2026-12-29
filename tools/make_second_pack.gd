@@ -13,23 +13,23 @@ const DEVICES := {
 	51: {"plates": {Rect2i(0, 16, 3, 3): 1, Rect2i(0, 12, 1, 3): 2}},
 	53: {"vaults": {Rect2i(5, 27, 2, 2): "Y"}},
 	54: {"plates": {Rect2i(3, 15, 3, 3): 1, Rect2i(2, 11, 1, 3): 2}},
-	55: {"gates": {Rect2i(1, 16, 1, 9): 5}},
+	55: {"barriers": [{"side": "bottom", "offset": 9, "length": 5, "reverse": true, "key": "B"}]},
 	56: {"plates": {Rect2i(0, 18, 3, 3): 1, Rect2i(0, 24, 3, 3): 2}},
-	58: {"gates": {Rect2i(3, 19, 1, 5): 4}},
+	58: {"barriers": [{"side": "right", "offset": 17, "length": 4, "reverse": true, "key": "M"}]},
 	60: {"plates": {Rect2i(0, 18, 3, 3): 1, Rect2i(0, 12, 3, 3): 11}},
 	63: {"vaults": {Rect2i(2, 21, 2, 2): "Y"}},
-	64: {"gates": {Rect2i(1, 14, 1, 14): 7}},
+	64: {"barriers": [{"side": "left", "offset": 18, "length": 7, "reverse": true, "key": "N"}]},
 	66: {"plates": {Rect2i(0, 18, 1, 3): 1, Rect2i(0, 21, 3, 1): 2}},
-	68: {"gates": {Rect2i(5, 3, 15, 1): 8}},
+	68: {"barriers": [{"side": "top", "offset": 8, "length": 8, "reverse": false, "key": "N"}]},
 	69: {"plates": {Rect2i(0, 18, 1, 3): 1, Rect2i(0, 24, 3, 3): 2}},
-	70: {"dispensers": {Rect2i(1, 17, 3, 3): 11}},
+	70: {"block_pipes": [[1,17,4,"B"]]},
 	71: {"vaults": {Rect2i(3, 15, 2, 2): "Y"}},
-	72: {"dispensers": {Rect2i(3, 16, 3, 3): 11}},
+	72: {"block_pipes": [[1,4,4,"B"]]},
 	73: {"plates": {Rect2i(1, 19, 3, 3): 1, Rect2i(1, 25, 3, 3): 2}},
-	75: {"gates": {Rect2i(2, 21, 1, 15): 8}},
-	77: {"dispensers": {Rect2i(0, 24, 3, 3): 11}},
-	79: {"dispensers": {Rect2i(0, 18, 3, 3): 11}},
-	80: {"gates": {Rect2i(0, 15, 1, 15): 8}},
+	75: {"barriers": [{"side": "left", "offset": 5, "length": 24, "reverse": false, "key": "O"}, {"side": "right", "offset": 13, "length": 10, "reverse": true, "key": "B"}]},
+	77: {"block_pipes": [[0,19,6,"V"],[29,27,4,"P"]]},
+	79: {"block_pipes": [[0,17,4,"V"],[26,17,4,"V"]]},
+	80: {"barriers": [{"side": "bottom", "offset": 13, "length": 8, "reverse": false, "key": "N"}]},
 }
 
 
@@ -41,6 +41,9 @@ func _initialize() -> void:
 		var card := Gallery.card(n)
 		var extra := ""
 		for field in DEVICES.get(n, {}):
+			if DEVICES[n][field] is Array:
+				extra += ', "' + field + '": ' + JSON.stringify(DEVICES[n][field])
+				continue
 			var entries := []
 			for pos in DEVICES[n][field]:
 				var kind := "Rect2i" if pos is Rect2i else "Vector2i"

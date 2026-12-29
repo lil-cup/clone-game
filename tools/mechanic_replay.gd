@@ -5,7 +5,7 @@ extends RefCounted
 const Model = preload("res://tools/difficulty_model.gd")
 const DT := 1.0/60
 var board: Level
-var block_pipe: Game.BlockPipe
+var block_pipe: Variant
 var pipe_shots := []
 var total: int
 var clock: float
@@ -22,7 +22,10 @@ var dispensed := 0
 
 func _init(game: Game) -> void:
 	board = game.level.copy_board()
-	if board.pipe_extra:
+	if not board.sources.is_empty():
+		block_pipe = Game.GeneratorBank.new()
+		block_pipe.load_field(board)
+	elif board.pipe_extra:
 		block_pipe = Game.BlockPipe.new(board)
 	total = game.blocks_remaining
 	clock = game.time_left
@@ -174,8 +177,14 @@ func advance(game: Game) -> void:
 
 func agrees(game: Game) -> bool:
 	if block_pipe:
-		if game.block_pipe == null or block_pipe.stock != game.block_pipe.stock: return false
-		if block_pipe.pending != game.block_pipe.pending or block_pipe.reserved != game.block_pipe.reserved: return false
+		if game.block_pipe == null or block_pipe.reserved != game.block_pipe.reserved: return false
+		if not board.sources.is_empty():
+			if board.pipe_bodies != game.level.pipe_bodies or board.pipe_cost() != game.level.pipe_cost(): return false
+			for i in block_pipe.ports.size():
+				var a = block_pipe.ports[i]
+				var b = game.block_pipe.ports[i]
+				if a.stock != b.stock or a.pending != b.pending: return false
+		elif block_pipe.stock != game.block_pipe.stock or block_pipe.pending != game.block_pipe.pending: return false
 		if board.pipe_extra != game.level.pipe_extra or board.pipe_area != game.level.pipe_area: return false
 		if board.cells != game.level.cells: return false
 	if board.barrier_lengths != game.level.barrier_lengths: return false

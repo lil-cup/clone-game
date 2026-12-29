@@ -45,6 +45,9 @@ var snake: Array[Vector2i] = []
 # Шлагбаум лежит за пределами мозаики. Индекс стороны идёт по ходу ленты.
 const BARRIER_SIDES := ["bottom", "right", "top", "left"]
 var barrier_keys: Array[String] = []
+# Смещение отсчитывается от левого или верхнего края, независимо от направления втягивания.
+var barrier_offsets: Array[int] = []
+var barrier_spans: Array[int] = []
 var barrier_lengths: Array[int] = []
 var barrier_reversed: Array[bool] = []
 var gate_hits: Dictionary[Rect2i, int] = {}
@@ -56,6 +59,9 @@ var generators: Dictionary[Vector2i, int] = {}
 # Труба на поле восстанавливает блоки. Трубы выдачи панд в очереди от неё независимы.
 const PIPE_SIDE := 6
 const PIPE_CAPACITY := 8
+# Корпуса независимых генераторов на стенде.
+var sources: Array[Dictionary] = []
+var pipe_bodies: Dictionary[Vector2i, bool] = {}
 var pipe_area := Rect2i()
 var pipe_key := ""
 var pipe_extra := 0  # запас и выпущенные, но ещё не приземлившиеся кубики
@@ -129,6 +135,8 @@ func fill_map(rows: Array) -> void:
 	snake.clear()
 	second_snake.clear()
 	barrier_keys.clear()
+	barrier_offsets.clear()
+	barrier_spans.clear()
 	barrier_lengths.clear()
 	barrier_reversed.clear()
 	gate_hits.clear()
@@ -137,6 +145,8 @@ func fill_map(rows: Array) -> void:
 	gates.clear()
 	generators.clear()
 	pipe_area = Rect2i()
+	pipe_bodies.clear()
+	sources.clear()
 	pipe_key = ""
 	pipe_extra = 0
 	pipe_targets = []
@@ -184,6 +194,8 @@ func copy_board() -> Level:
 	board.snake = snake.duplicate()
 	if not barrier_keys.is_empty():
 		board.barrier_keys = barrier_keys.duplicate()
+		board.barrier_offsets = barrier_offsets.duplicate()
+		board.barrier_spans = barrier_spans.duplicate()
 		board.barrier_lengths = barrier_lengths.duplicate()
 		board.barrier_reversed = barrier_reversed.duplicate()
 	board.gate_hits = gate_hits.duplicate()
@@ -192,6 +204,9 @@ func copy_board() -> Level:
 	board.gates = gates.duplicate()
 	board.generators = generators.duplicate()
 	board.pipe_area = pipe_area
+	board.pipe_bodies = pipe_bodies.duplicate()
+	for source in sources:
+		board.sources.append(source.duplicate())
 	board.pipe_key = pipe_key
 	board.pipe_extra = pipe_extra
 	board.pipe_targets = pipe_targets  # исходные координаты после загрузки не меняются
@@ -205,6 +220,12 @@ func set_barriers(specs: Array) -> bool:
 	for spec in specs:
 		if not spec is Dictionary or not spec.get("reverse", false) is bool:
 			return false
+		if not spec.get("offset", 0) is int or not spec.get("length", size) is int:
+			return false
+		var offset: int = spec.get("offset", 0)
+		var length: int = spec.get("length", size)
+		if offset < 0 or length < 3 or length > size or offset > size - length:
+			return false
 		var side := BARRIER_SIDES.find(spec.get("side"))
 		if side < 0 or seen.has(side) or not COLORS.has(spec.get("key")):
 			return false
@@ -213,12 +234,16 @@ func set_barriers(specs: Array) -> bool:
 		if seen.has(wall.x):
 			return false
 	barrier_keys = ["", "", "", ""]
+	barrier_offsets = [0, 0, 0, 0]
+	barrier_spans = [0, 0, 0, 0]
 	barrier_lengths = [0, 0, 0, 0]
 	barrier_reversed = [false, false, false, false]
 	for spec in specs:
 		var side := BARRIER_SIDES.find(spec.side)
 		barrier_keys[side] = spec.key
-		barrier_lengths[side] = size
+		barrier_offsets[side] = spec.get("offset", 0)
+		barrier_spans[side] = spec.get("length", size)
+		barrier_lengths[side] = barrier_spans[side]
 		barrier_reversed[side] = spec.get("reverse", false)
 	return true
 
@@ -231,8 +256,9 @@ func barrier_lane(side: int, lane: int) -> int:
 func barrier_blocks(side: int, lane: int) -> bool:
 	if barrier_lengths.is_empty() or barrier_lengths[side] == 0 or lane < 0 or lane >= size:
 		return false
-	var pos := barrier_lane(side, lane)
-	return (size - 1 - pos if barrier_reversed[side] else pos) < barrier_lengths[side]
+	var pos := barrier_lane(side, lane) - barrier_offsets[side]
+	var distance := barrier_spans[side] - 1 - pos if barrier_reversed[side] else pos
+	return distance >= 0 and distance < barrier_lengths[side]
 
 
 func barrier_cost() -> Dictionary:
@@ -259,7 +285,7 @@ func gate_at(cell: Vector2i) -> Rect2i:
 
 
 func occupied_by_device(cell: Vector2i) -> bool:
-	return pipe_area.has_point(cell) or plates.has(cell) or outlets.has(cell) or generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
+	return pipe_bodies.has(cell) or pipe_area.has_point(cell) or plates.has(cell) or outlets.has(cell) or generators.has(cell) or gate_at(cell).has_area() or hidden_blocks.has(cell) \
 		or snake.has(cell) or second_snake.has(cell) or egg_cells.has(cell) or ice.has(cell) or glacier.has_point(cell)
 
 
@@ -315,11 +341,15 @@ func add_block_pipe(origin: Vector2i, key: String) -> bool:
 # До попадания снаряда удалённый логически блок ещё закрывает трубу.
 # Передаём снимок видимых кубиков либо состояние пошагового расчёта.
 func block_pipe_open(visible: Array[String]) -> bool:
+	return pipe_open_at(visible, pipe_area)
+
+
+func pipe_open_at(visible: Array[String], pipe_area: Rect2i) -> bool:
 	if not pipe_area.has_area():
 		return false
 	for side in 4:
 		var step: Vector2i = [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT][side]
-		for offset in PIPE_SIDE:
+		for offset in pipe_area.size.x:
 			var x := pipe_area.position.x + offset
 			var y := pipe_area.position.y + offset
 			var lane: int = [x, size - 1 - y, size - 1 - x, y][side]
@@ -328,7 +358,7 @@ func block_pipe_open(visible: Array[String]) -> bool:
 			var cell: Vector2i = [Vector2i(x, size - 1), Vector2i(size - 1, y),
 					Vector2i(x, 0), Vector2i(0, y)][side]
 			while not pipe_area.has_point(cell):
-				if visible[cell.y * size + cell.x] != "" or egg_cells.has(cell):
+				if visible[cell.y * size + cell.x] != "" or egg_cells.has(cell) or pipe_bodies.has(cell):
 					break
 				cell += step
 			if pipe_area.has_point(cell):
@@ -338,7 +368,12 @@ func block_pipe_open(visible: Array[String]) -> bool:
 
 func restore_pipe_block(cell: Vector2i) -> void:
 	assert(pipe_extra > 0 and get_cell(cell.x, cell.y) == "" and cell in pipe_targets)
-	cells[cell.y * size + cell.x] = pipe_key
+	restore_pipe_color(cell, pipe_key)
+
+
+func restore_pipe_color(cell: Vector2i, key: String) -> void:
+	assert(pipe_extra > 0 and not pipe_bodies.has(cell) and get_cell(cell.x, cell.y) == "")
+	cells[cell.y * size + cell.x] = key
 	pipe_extra -= 1
 	rescan_front(0, cell.x)
 	rescan_front(1, size - 1 - cell.y)
@@ -353,7 +388,42 @@ func clear_pipe_area() -> void:
 
 # В пошаговом решателе между ходами посадки завершаются сразу.
 # В игровой сцене и покадровой проверке время каждого полёта считает BlockPipe.
+func pipe_cost() -> Dictionary:
+	var cost := {}
+	if sources.is_empty():
+		if pipe_extra > 0:
+			cost[pipe_key] = pipe_extra
+		return cost
+	for source in sources:
+		if source.left > 0:
+			cost[source.key] = cost.get(source.key, 0) + source.left
+	return cost
+
+
+func remove_pipe_body(area: Rect2i) -> void:
+	for y in range(area.position.y,area.end.y):
+		for x in range(area.position.x,area.end.x):
+			pipe_bodies.erase(Vector2i(x,y))
+	cache_lane_fronts()
+
+
 func settle_block_pipe() -> void:
+	if not sources.is_empty():
+		var more := true
+		while more:
+			more = false
+			for source in sources:
+				if source.left <= 0 or not pipe_open_at(cells,source.area):
+					continue
+				for target: Vector2i in source.targets:
+					if get_cell(target.x,target.y) == "":
+						restore_pipe_color(target,source.key)
+						source.left -= 1
+						if source.left == 0:
+							remove_pipe_body(source.area)
+						more = true
+						break
+		return
 	if pipe_extra == 0:
 		return
 	for cell in pipe_targets:
@@ -428,7 +498,7 @@ func add_egg_box(box: Rect2i, hits := 1) -> bool:
 # До генерации очереди исключаем тупики геометрии. Замки и порядок панд
 # проверяются отдельно на готовой раскладке.
 func reachable_geometry() -> bool:
-	if walls.is_empty() and egg_counts.is_empty() and ice.is_empty():
+	if walls.is_empty() and egg_counts.is_empty() and ice.is_empty() and sources.is_empty():
 		return true
 	var probe := copy_board()
 	probe.cache_lane_fronts()
@@ -646,7 +716,8 @@ func hit(cell: Vector2i, color: String) -> Hit:
 		destroyed += 1
 		if not hidden_blocks.is_empty():
 			var tip := barrier_lengths[side]
-			reveal_front(side, barrier_lane(side, size - 1 - tip if barrier_reversed[side] else tip))
+			var opened := barrier_spans[side] - 1 - tip if barrier_reversed[side] else tip
+			reveal_front(side, barrier_lane(side, barrier_offsets[side] + opened))
 		return Hit.BARRIER
 	if not second_snake.is_empty() and second_snake.has(cell):
 		remove(second_snake.pop_back())
@@ -773,7 +844,7 @@ func refresh_lane(side: int, lane: int, removed: Vector2i, direction: Vector2i) 
 		if get_cell(candidate.x, candidate.y) != "":
 			lane_fronts[index] = candidate
 			return
-		if pipe_area.has_point(candidate) or egg_cells.has(candidate):
+		if pipe_bodies.has(candidate) or pipe_area.has_point(candidate) or egg_cells.has(candidate):
 			break
 		candidate += direction
 	lane_fronts[index] = Vector2i(-1, -1)
@@ -820,7 +891,7 @@ func scan_front(side: int, lane: int) -> Vector2i:
 	for step in size:
 		if get_cell(cell.x, cell.y) != "":
 			return cell
-		if pipe_area.has_point(cell) or egg_cells.has(cell):
+		if pipe_bodies.has(cell) or pipe_area.has_point(cell) or egg_cells.has(cell):
 			break
 		cell += dir
 	return Vector2i(-1, -1)
@@ -889,8 +960,7 @@ func generate_shooters(rng: RandomNumberGenerator) -> Array[Dictionary]:
 func tail_safe_ammo(sim: Level, color: String, ammo: int) -> int:
 	var min_ammo: int = settings.min_ammo
 	var rest := sim.cells.count(color) - ammo + int(sim.barrier_cost().get(color, 0))
-	if sim.pipe_key == color:
-		rest += sim.pipe_extra
+	rest += int(sim.pipe_cost().get(color,0))
 	for span in sim.gates:
 		if sim.get_cell(span.end.x - 1, span.end.y - 1) == color:
 			rest += sim.gates[span]

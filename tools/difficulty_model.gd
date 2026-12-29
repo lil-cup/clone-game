@@ -56,8 +56,8 @@ static func color_score(board: Level, edge: Dictionary) -> float:
 	for color in board.cells:
 		if color != "":
 			remaining[color] = true
-	if board.pipe_extra:
-		remaining[board.pipe_key] = true
+	for key in board.pipe_cost():
+		remaining[key] = true
 	for key in board.barrier_cost():
 		remaining[key] = true
 	if remaining.is_empty(): return 0.0

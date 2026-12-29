@@ -2,6 +2,7 @@ extends RefCounted
 
 const Campaign = preload("res://scripts/campaign.gd")
 const PACK_SIZE := 40
+const GeneratorBank = preload("res://scripts/generator_bank.gd")
 
 var _reader: Callable
 var _first := 0
@@ -89,6 +90,8 @@ func open(number: int) -> Level:
 	for origin in data.get("block_pipe", {}):
 		if not level.add_block_pipe(origin, data.block_pipe[origin]):
 			return null
+	if data.has("block_pipes") and not GeneratorBank.new().configure(level,data.block_pipes):
+		return null
 	if data.has("barriers") and not level.set_barriers(data.barriers):
 		return null
 	if not level.reachable_geometry():
@@ -149,6 +152,15 @@ static func valid(data: Variant) -> bool:
 			return false
 	if not data.get("shell_hits", 1) is int:
 		return false
+	if data.has("block_pipes"):
+		if not data.block_pipes is Array or data.block_pipes.is_empty():
+			return false
+		for other in ["block_pipe", "dispensers", "generators"]:
+			if data.has(other):
+				return false
+		for spec in data.block_pipes:
+			if not spec is Array or spec.size()!=4 or not spec[0] is int or not spec[1] is int or not spec[2] is int or spec[2] not in [4,6] or not Level.COLORS.has(spec[3]):
+				return false
 	var pipe: Variant = data.get("block_pipe", {})
 	if not pipe is Dictionary or pipe.size() > 1:
 		return false

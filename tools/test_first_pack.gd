@@ -11,12 +11,16 @@ func _initialize() -> void:
 
 
 func run() -> void:
+	await check_maps(range(1, Level.count() + 1), 791, [30, 40, 55, 70, 85, 100, 110, 120, 140, 160, 171, 200])
+
+
+func check_maps(numbers: Array, layout_count: int, lessons: Array) -> void:
 	var packs := Maps.new()
 	var plan := Plan.generate()
 	var checked := 0
 	var titles := {}
 	var designs := {}
-	for n in range(1, Level.count() + 1):
+	for n: int in numbers:
 		var stage: Dictionary = plan[n - 1]
 		var board := packs.open_playable(n)
 		assert(board != null and board.column_count == stage.columns, str(n))
@@ -36,7 +40,10 @@ func run() -> void:
 		ref.fill_map(art.map)
 		for origin in board.vaults:
 			assert(ref.add_vault(board.vaults[origin], board.keys[origin]))
-		if board.pipe_extra:
+		if not board.sources.is_empty():
+			var raw: Dictionary = Maps.read_pack(n - (n - 1) % Maps.PACK_SIZE)[n]
+			assert(Maps.GeneratorBank.new().configure(ref, raw.block_pipes))
+		elif board.pipe_extra:
 			assert(ref.add_block_pipe(board.pipe_area.position, board.pipe_key))
 		assert(board.cells == ref.cells and board.name == art.name)
 		var seen := {}
@@ -59,7 +66,22 @@ func run() -> void:
 					assert(item.ammo >= Level.MIN_AMMO and Level.COLORS.has(item.color))
 					totals[item.color] = totals.get(item.color,0) + item.ammo
 					link = maxi(link,item.get("group_size",0))
-			assert(link == stage.link)
+			if n in [58, 75, 77, 92]:
+				assert(stage.link == 0)
+				var sizes := []
+				for column in cols:
+					for pawn in column:
+						if pawn.get("link_order", -1) == 0:
+							sizes.append(pawn.group_size)
+				sizes.sort()
+				var expected := [3]
+				if n == 58:
+					expected = [2, 3]
+				elif n == 92:
+					expected = [2] if seen.size() == 2 else []
+				assert(sizes == expected, str([n, seen.size(), sizes]))
+			else:
+				assert(link == stage.link)
 			if n > 80:
 				var count := 0
 				for col in cols:
@@ -69,7 +91,10 @@ func run() -> void:
 				totals[board.get_cell(cell.x, cell.y)] -= board.covers[cell]
 			for span in board.gates:
 				totals[board.get_cell(span.position.x, span.position.y)] -= board.gates[span]
-			if board.pipe_extra:
+			if not board.sources.is_empty():
+				for source in board.sources:
+					totals[source.key] -= source.left
+			elif board.pipe_extra:
 				totals[board.pipe_key] -= board.pipe_extra
 			var barriers := board.barrier_cost()
 			for color in barriers:
@@ -80,9 +105,9 @@ func run() -> void:
 				assert(board.cells.count(color) == totals.get(color,0), str([n, color]))
 			checked += 1
 		assert(seen.size() == stage.layouts)
-	assert(checked == 791)
-	print("PASS 791 layouts, art, links, ammo")
-	for n in [30, 40, 55, 70, 85, 100, 110, 120, 140, 160, 171, 200]:
+	assert(checked == layout_count)
+	print("PASS ", checked, " layouts, art, links, ammo")
+	for n: int in lessons:
 		for i in 4:
 			Progress.test_config = ConfigFile.new()
 			Progress.write("campaign_layout_%d" % (n-1), i)
@@ -104,7 +129,7 @@ func run() -> void:
 			assert(game.time_label == null and game.booster_bar.next_gift() == "")
 			guide.advance()
 			assert(guide.target != null and guide.step == Tutorial.Step.PRACTICE, str([n,i]))
-			var field := {30:"covers", 40:"keys", 55:"gates", 70:"generators", 85:"hidden_blocks", 100:"snake", 140:"covers", 200:"ice"}
+			var field := {30:"covers", 40:"keys", 55:"barrier_lengths", 70:"sources", 85:"hidden_blocks", 100:"snake", 140:"covers", 200:"ice"}
 			if n in [110, 120, 160, 171]:
 				assert(game.launch_order(guide.target).size() == {110:4, 120:1, 160:5, 171:1}[n])
 				var stock := game.pipe_stock
@@ -122,7 +147,7 @@ func run() -> void:
 					assert(game.pipe_stock < stock)
 				print("PASS lesson ", n, "/", i + 1)
 				continue
-			var initial: Variant = game.level.get(field[n]).duplicate()
+			var initial: Variant = game.level.get(field[n]).duplicate(true)
 			assert(not initial.is_empty())
 			if n == 30:
 				assert(initial.keys().any(func(cell):

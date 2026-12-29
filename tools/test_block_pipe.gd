@@ -26,7 +26,7 @@ func pipe_sample() -> Level:
 func volley() -> void:
 	var board := pipe_sample()
 	var game := await start_match(board, 102, 0, 11000)
-	var pipe := game.block_pipe
+	var pipe: Game.BlockPipe = game.block_pipe
 	var panda: Shooter = game.columns[0][0]
 	# Корпус перекрывает нижний луч. Восемь выстрелов сверху
 	# резервируют попадания сразу, повторный выстрел ничего не тратит.
@@ -106,7 +106,7 @@ func run() -> void:
 			assert(PathQueues.valid(cols) and Level.valid_pipes(cols))
 			for pace in ([21, 27, 39] if check_plan else [27]):
 				var game := await start_match(board, n, slot, 11000 + pace)
-				var pipe := game.block_pipe
+				var pipe: Game.BlockPipe = game.block_pipe
 				assert(game.blocks_remaining == total and game.grid.blocks.size() == total - 8)
 				assert(pipe.stock == 8 and pipe.counter.text == "8" and pipe.model.visible)
 				assert((game.pipe_stock > 0) == (n == 180))

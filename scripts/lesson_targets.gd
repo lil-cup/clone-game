@@ -35,6 +35,24 @@ static func frame(game: Game, key: String) -> Rect2:
 			var part := around(game, point, game.grid.scale.x)
 			area = area.merge(part) if area.has_area() else part
 		return area
+	if key == "gates" and not board.barrier_keys.is_empty():
+		# В уроке подсвечиваем планку, в которую выбранная панда действительно попадёт.
+		var first := action(game, key)
+		if first == null:
+			return area
+		var after := board.copy_board()
+		after.simulate_lap(first.color, first.ammo)
+		for side in 4:
+			if after.barrier_lengths[side] == board.barrier_lengths[side]:
+				continue
+			for lane in board.size:
+				if not board.barrier_blocks(side, lane):
+					continue
+				var pos := game.grid.cell_to_world(Vector2i(board.size + side, lane))
+				var region := around(game, pos, game.grid.scale.x)
+				area = area.merge(region) if area.has_area() else region
+			return area
+		return area
 	var cells := []
 	match key:
 		"durability":
@@ -49,7 +67,12 @@ static func frame(game: Game, key: String) -> Rect2:
 						cells = [covered]
 						break
 		"keys": cells = board.keys.keys().slice(0, 1)
-		"generators": cells = board.generators.keys().slice(0, 1)
+		"generators":
+			if not board.sources.is_empty():
+				var box: Rect2i = board.sources[0].area
+				cells = [box.position, box.end - Vector2i.ONE]
+			else:
+				cells = board.generators.keys().slice(0, 1)
 		"hidden_blocks": cells = board.hidden_blocks.keys().slice(0, 1)
 		"ice": cells = board.ice.keys().slice(0, 1)
 		"snake": cells = board.snake
@@ -100,9 +123,13 @@ static func action(game: Game, key: String) -> Shooter:
 			"keys":
 				if preview.keys != board.keys: return panda
 			"gates":
-				if preview.gates != board.gates: return panda
+				if preview.barrier_lengths != board.barrier_lengths or preview.gates != board.gates: return panda
 			"generators":
-				if preview.generators != board.generators: return panda
+				if not preview.sources.is_empty():
+					preview.settle_block_pipe()
+					if preview.pipe_extra < board.pipe_extra:
+						return panda
+				elif preview.generators != board.generators: return panda
 			"hidden_blocks":
 				if preview.hidden_blocks != board.hidden_blocks: return panda
 			"snake":

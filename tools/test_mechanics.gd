@@ -1,7 +1,7 @@
 extends "res://tools/measure_difficulty.gd"
 
 const LESSONS := [14,30,40,41,50,55,70,85,100,110,120,140,160,171,200]
-const FEATURES := {30:"plates",40:"keys",55:"gates",70:"generators",85:"hidden_blocks",
+const FEATURES := {30:"plates",40:"keys",55:"barrier_lengths",70:"sources",85:"hidden_blocks",
 	100:"snake",120:"walls",140:"egg_cells",200:"ice"}
 const LINKS := {14:2,50:3,110:4,160:5}
 

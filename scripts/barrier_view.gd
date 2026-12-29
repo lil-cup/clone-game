@@ -23,6 +23,7 @@ class Barrier extends Node3D:
 	var orientation: Basis
 	var color: Color
 	var reverse: bool
+	var offset: int
 	var length: int
 	var remaining: int
 	var reach: float
@@ -61,24 +62,33 @@ func configure(size: Vector2i, specs: Array) -> bool:
 			return false
 		var outside: Vector3 = OUTWARD[side]
 		var horizontal := outside.z != 0
-		var length := size.x if horizontal else size.y
+		var capacity := size.x if horizontal else size.y
+		if not spec.get("offset", 0) is int or not spec.get("length", capacity) is int:
+			return false
+		var offset: int = spec.get("offset", 0)
+		var length: int = spec.get("length", capacity)
+		if offset < 0 or length < 3 or length > capacity or offset > capacity - length:
+			return false
 		var across := size.y if horizontal else size.x
-		var direction := Vector3.RIGHT if horizontal else Vector3.BACK
-		if spec.get("reverse", false):
-			direction = -direction
-		var start := outside * (across * 0.5 + OFFSET * width) - direction * (length * 0.5)
+		var axis := Vector3.RIGHT if horizontal else Vector3.BACK
+		var reverse: bool = spec.get("reverse", false)
+		var direction := -axis if reverse else axis
+		var anchor := offset + (length if reverse else 0)
+		var start := outside * (across * 0.5 + OFFSET * width) + axis * (anchor - capacity * 0.5)
 		var corner := outside + direction
-		tips[corner] = tips.get(corner, 0) + 1
+		var at_corner := offset == 0 if reverse else offset == capacity - length
+		if at_corner:
+			tips[corner] = tips.get(corner, 0) + 1
 		placements[side] = {
 			"basis": Basis(direction, Vector3.UP * width, direction.cross(Vector3.UP) * width),
 			"start": start, "corner": corner, "length": length, "color": spec.color,
-			"reverse": spec.get("reverse", false),
+			"reverse": reverse, "offset": offset, "at_corner": at_corner,
 		}
 
 	# Свободный угол занимает только одна заглушка.
 	# Две встречные заглушки останавливаются на границах поля.
 	for entry in placements.values():
-		var reach: float = entry.length + (OVERHANG * width if tips[entry.corner] == 1 else 0.0)
+		var reach: float = entry.length + (OVERHANG * width if entry.at_corner and tips[entry.corner] == 1 else 0.0)
 		if reach < 3.0: # Привод и заглушка занимают три клетки.
 			return false
 		entry.reach = reach
@@ -96,6 +106,7 @@ func configure(size: Vector2i, specs: Array) -> bool:
 		gate.orientation = entry.basis
 		gate.transform = Transform3D(gate.orientation, entry.start)
 		gate.color = entry.color
+		gate.offset = entry.offset
 		gate.length = entry.length
 		gate.reverse = entry.reverse
 		gate.reach = entry.reach
@@ -113,7 +124,10 @@ func get_gate(side: String) -> Node3D:
 # Номер столбца или ряда в координатах мозаики.
 func blocks(side: String, lane: int) -> bool:
 	var gate: Barrier = _gates.get(side)
-	if gate == null or lane < 0 or lane >= gate.length:
+	if gate == null:
+		return false
+	lane -= gate.offset
+	if lane < 0 or lane >= gate.length:
 		return false
 	var distance := gate.length - 1 - lane if gate.reverse else lane
 	return distance < gate.remaining

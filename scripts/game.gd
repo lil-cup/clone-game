@@ -77,7 +77,8 @@ var time_label: Label
 var board_cleared := false
 var blocks_remaining := 0
 const BlockPipe = preload("res://scripts/block_pipe.gd")
-var block_pipe: BlockPipe
+const GeneratorBank = preload("res://scripts/generator_bank.gd")
+var block_pipe: Variant
 var reward_claimed := false
 var belt_speed := SPEED
 var speed_boost_available := false
@@ -168,7 +169,10 @@ func _ready() -> void:
 		get_viewport().msaa_3d = Viewport.MSAA_4X
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD)
-	if level.pipe_extra:
+	if not level.sources.is_empty():
+		block_pipe = GeneratorBank.new()
+		block_pipe.load_field(level, grid)
+	elif level.pipe_extra:
 		block_pipe = BlockPipe.new(level, grid)
 	conveyor.build(FIELD, level.size)
 	make_slot_visuals()
