@@ -383,12 +383,12 @@ window.pandaAudio = (() => {
 	return { open, resume, promptIfBlocked, inspect: () => context, restart, observe(fn) { observer = fn; } };
 })();
 
-// Диагностика P2. Только чтение аудиочасов. Данные не покидают вкладку.
+// Диагностика P4. Только чтение аудиочасов. Данные не покидают вкладку.
 window.pandaDiagnostics = (() => {
 	let panel, recording = false, start, frame, last, since, audioTime, audio;
 	let frames, slow, longest, observations, worst, flags, returns, keep, samples, events, stopTimer;
 	let metrics = '0 н/д н/д н/д';
-	let accumulated, preReturn;
+	let accumulated, hiddenSince, backgroundMs, firstFrame;
 	// Оценка по метке устройства, не измерение слышимой задержки.
 	function outputGap() {
 		const pair = audio?.getOutputTimestamp?.();
@@ -416,8 +416,14 @@ window.pandaDiagnostics = (() => {
 	function tick() {
 		if (!recording) return;
 		frame = requestAnimationFrame(tick);
-		if (document.hidden) return;
+		// В Safari rAF иногда приходит до visibilitychange при возврате.
+		if (hiddenSince !== null || document.hidden) return;
 		const t = now(), dt = t - last;
+		if (firstFrame) {
+			mark('первый кадр после возврата +' + Math.round(dt) + ' мс');
+			firstFrame = false;
+		}
+		worst = Math.max(worst, Math.round(dt));
 		last = t;
 		frames++;
 		longest = Math.max(longest, dt);
@@ -429,7 +435,6 @@ window.pandaDiagnostics = (() => {
 		const row = [stamp(), fps, Math.round(longest), slow, metrics, audio?.state || '-', drift,
 			ms(audio?.baseLatency), ms(audio?.outputLatency), Math.round(accumulated), outputGap()].join(' ');
 		observations++;
-		worst = Math.max(worst, Math.round(longest));
 		if (keep > 0) {
 			returns.push(row);
 			if (returns.length > 15) returns.shift();
@@ -444,28 +449,36 @@ window.pandaDiagnostics = (() => {
 		reset(t);
 		refresh();
 	}
-	function visibility() {
-		if (document.hidden) {
-			accumulate(now());
-			preReturn = true;
-		} else if (preReturn) {
+	function visibility(hidden = document.hidden) {
+		const t = now();
+		if (hidden === (hiddenSince !== null)) return;
+		if (hidden) {
+			accumulate(t);
+			hiddenSince = t;
+			mark('фон');
+		} else {
+			const duration = t - hiddenSince;
+			backgroundMs += duration;
+			hiddenSince = null;
 			keep = 5;
-			preReturn = false;
+			firstFrame = true;
+			mark('возврат после ' + Math.round(duration) + ' мс');
 		}
-		mark(document.hidden ? 'фон' : 'возврат');
-		reset(now());
+		reset(t);
 	}
+	const onVisibility = () => visibility();
 	const hooks = {focus: () => mark('фокус'), blur: () => mark('потеря фокуса'),
-		pageshow: () => mark('pageshow'), pagehide: () => mark('pagehide')};
+		pageshow: onVisibility, pagehide: () => visibility(true)};
 	const audioEvent = () => mark('смена аудио');
 	function stop() {
 		if (!recording) return;
+		if (hiddenSince !== null) backgroundMs += now() - hiddenSince;
 		mark('стоп');
 		window.pandaAudio.observe(null);
 		recording = false;
 		clearTimeout(stopTimer);
 		cancelAnimationFrame(frame);
-		document.removeEventListener('visibilitychange', visibility);
+		document.removeEventListener('visibilitychange', onVisibility);
 		audio?.removeEventListener('statechange', audioEvent);
 		for (const k in hooks) window.removeEventListener(k, hooks[k]);
 		refresh();
@@ -477,12 +490,14 @@ window.pandaDiagnostics = (() => {
 		start = now();
 		audio = window.pandaAudio.inspect();
 		accumulated = 0;
-		preReturn = document.hidden;
+		hiddenSince = document.hidden ? start : null;
+		backgroundMs = 0;
+		firstFrame = false;
 		window.pandaAudio.observe(mark);
 		reset(start);
 		recording = true;
 		mark('старт');
-		document.addEventListener('visibilitychange', visibility);
+		document.addEventListener('visibilitychange', onVisibility);
 		audio?.addEventListener('statechange', audioEvent);
 		for (const k in hooks) window.addEventListener(k, hooks[k]);
 		frame = requestAnimationFrame(tick);
@@ -492,9 +507,9 @@ window.pandaDiagnostics = (() => {
 	function report() {
 		const mode = navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'PWA' : 'браузер';
 		const os = navigator.userAgent.match(/OS [0-9_]+/)?.[0] || 'н/д';
-		return ['P3 ' + PAGE_BUILD + ' ' + mode + ' ' + os + ' ' + screen.width + 'x' + screen.height +
+		return ['P4 ' + PAGE_BUILD + ' ' + mode + ' ' + os + ' ' + screen.width + 'x' + screen.height +
 			' DPR ' + devicePixelRatio + ' Hz ' + (audio?.sampleRate || '-'),
-			'Интервалов ' + observations + ', худший кадр ' + worst + ' мс',
+			'Интервалов ' + observations + ', худший кадр ' + worst + ' мс, фон отдельно ' + Math.round(backgroundMs) + ' мс',
 			'События (с)', ...events,
 			'с FPS_браузера max_мс кадров>50мс уровень(0=меню) FPS_Godot drawCalls память_МиБ аудио Δчасов_мс base_мс output_мс ΣΔ_мс оценкаВывода_мс',
 			'Последние и проблемные интервалы', ...[...new Set([...flags, ...returns, ...samples])].sort((a,b) => parseFloat(a) - parseFloat(b))].join('\n');

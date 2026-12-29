@@ -12,6 +12,11 @@ func run() -> void:
 	for frame in 6:
 		await process_frame
 	assert(current_scene.background.illustration_path.contains("/winter"))
+	var cached: WeakRef = weakref(current_scene.background.illustration)
+	var duplicate_bg := Wallpaper.new()
+	duplicate_bg.apply(Wallpaper.DEFAULT)
+	assert(cached.get_ref() == duplicate_bg.illustration)
+	duplicate_bg.free()
 	Progress.write(Wallpaper.KEY, Wallpaper.CLASSIC)
 	var player := root.get_node("Soundtrack") as AudioStreamPlayer
 	assert(player.playing and player.stream.resource_path.ends_with("panda_detective.mp3"))
@@ -23,6 +28,24 @@ func run() -> void:
 	await scene_changed
 	assert(player.playing and player.stream.resource_path.ends_with("briar_fox.ogg"))
 	assert(Progress.read("campaign_layout_0") == 1)
+	var game := current_scene as Game
+	var layers := 0
+	for child in game.get_children():
+		if child is MultiMeshInstance3D and child.multimesh.mesh in Game.slot_meshes():
+			layers += 1
+			var rim: bool = child.material_override == game.reserve_rim
+			assert(child.multimesh.instance_count == Level.SLOTS)
+			assert(is_equal_approx(child.scale.y, 0.09 if rim else 0.08))
+			assert(is_equal_approx(child.position.y, 0.0 if rim else 0.08))
+			# В headless у MultiMesh нет GPU-буфера, чтение всегда даёт единичную матрицу.
+			if DisplayServer.get_name() == "headless":
+				continue
+			for i in Level.SLOTS:
+				var pose: Transform3D = child.transform * child.multimesh.get_instance_transform(i)
+				var expected := game.slot_position(i) + Vector3.UP * (0.0 if rim else 0.08)
+				assert(pose.origin.is_equal_approx(expected))
+				assert(is_equal_approx(pose.basis.y.y, 0.09 if rim else 0.08))
+	assert(layers == 2)
 	await create_timer(0.25).timeout
 	var at := player.get_playback_position()
 	assert(at > 0.0)

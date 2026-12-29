@@ -1041,23 +1041,26 @@ func update_reserve_alert() -> void:
 		reserve_pulse.tween_callback(reserve_glow.hide)
 
 
+# Статические ободки и углубления рисуем двумя группами. Пульс остаётся у общего материала.
+static func slot_meshes() -> Array[ArrayMesh]:
+	return [RoundedBox.make(SLOT_SIZE, 0.89, 5), RoundedBox.make(Vector3(4.02, 1.5, 3.88), 0.73, 5)]
+
+
 func make_slot_visuals() -> void:
-	# Сплющиваем только по высоте, сохраняя радиус углов в плоскости поля.
-	var rim := RoundedBox.make(SLOT_SIZE, 0.89, 5)
-	var inset := RoundedBox.make(Vector3(4.02, 1.5, 3.88), 0.73, 5)
-	for i in slots.size():
-		var slot := MeshInstance3D.new()
-		slot.mesh = rim
-		slot.material_override = reserve_rim
-		slot.scale.y = 0.09
-		slot.position = slot_position(i)
-		add_child(slot)
-		var well := MeshInstance3D.new()
-		well.mesh = inset
-		well.material_override = color_material(SLOT_COLOR)
-		well.scale.y = 0.08
-		well.position = slot_position(i) + Vector3.UP * 0.08
-		add_child(well)
+	var meshes := slot_meshes()
+	for layer in 2:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = meshes[layer]
+		batch.instance_count = slots.size()
+		for i in slots.size():
+			batch.set_instance_transform(i, Transform3D(Basis.IDENTITY, slot_position(i)))
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = batch
+		node.material_override = reserve_rim if layer == 0 else color_material(SLOT_COLOR)
+		node.scale.y = 0.09 if layer == 0 else 0.08
+		node.position.y = 0.0 if layer == 0 else 0.08
+		add_child(node)
 
 
 # Материалы кэшируются: выстрелов много, и создавать их каждый раз дорого (особенно в браузере).

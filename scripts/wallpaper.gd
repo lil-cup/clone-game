@@ -15,6 +15,11 @@ const THEMES := [
 	{"name": "Классический", "top": Color("1321b5"), "image": ""},
 ]
 
+# Храним только активный фон между сценами, без текстур миниатюр.
+static var last_texture: Texture2D
+static var last_path := ""
+static var edge_colors := {}
+
 var theme_id := CLASSIC
 var portrait_only := false
 var illustration: Texture2D
@@ -50,11 +55,15 @@ func update_web_edge_colors() -> void:
 	var top: Color = THEMES[theme_id - 1].top
 	var bottom := top
 	if illustration != null:
-		var pixels := illustration.get_image()
-		if pixels != null and not pixels.is_empty() and not pixels.is_compressed():
-			var x := pixels.get_width() / 2
-			top = pixels.get_pixel(x, 0)
-			bottom = pixels.get_pixel(x, pixels.get_height() - 1)
+		# get_image() читает текстуру обратно с GPU. Цвета краёв у файла неизменны.
+		if not edge_colors.has(illustration_path):
+			var pixels := illustration.get_image()
+			if pixels != null and not pixels.is_empty() and not pixels.is_compressed():
+				var x := pixels.get_width() / 2
+				edge_colors[illustration_path] = [pixels.get_pixel(x, 0), pixels.get_pixel(x, pixels.get_height() - 1)]
+		if edge_colors.has(illustration_path):
+			top = edge_colors[illustration_path][0]
+			bottom = edge_colors[illustration_path][1]
 	elif theme_id == CLASSIC:
 		top = Color("1079da")
 		bottom = Color("0d73d9")
@@ -72,6 +81,9 @@ func update_web_edge_colors() -> void:
 
 func update_illustration() -> void:
 	if theme_id == CLASSIC:
+		if not portrait_only:
+			last_texture = null
+			last_path = ""
 		if classic_gradient == null:
 			classic_gradient = radial_gradient()
 		illustration = null
@@ -81,7 +93,10 @@ func update_illustration() -> void:
 	var suffix := "-wide" if not portrait_only and size.x > size.y else ""
 	var path := "res://assets/wallpapers/%s%s.webp" % [THEMES[theme_id - 1].image, suffix]
 	if path != illustration_path:
-		illustration = load(path)
+		illustration = last_texture if path == last_path else load(path)
+		if not portrait_only and illustration != null:
+			last_texture = illustration
+			last_path = path
 		illustration_path = path
 	queue_redraw()
 

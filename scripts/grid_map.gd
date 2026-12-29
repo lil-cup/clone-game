@@ -156,17 +156,18 @@ func block_tint(cell: Vector2i, key: String) -> Color:
 	# На широких участках мягко меняем тон от освещённого угла к противоположному.
 	var diagonal := cell.x + cell.y - (level.size - 1)
 	var light := -signi(diagonal) if absi(diagonal) > level.size * 0.32 else 0
-	for direction in [Vector2i.UP, Vector2i.LEFT]:
-		light += int(same_color(cell - direction, key)) - int(same_color(cell + direction, key))
+	# Те же четыре соседа без временных массивов и прямоугольников на каждый блок.
+	var n := level.size
+	var i := cell.y * n + cell.x
+	light += int(cell.y + 1 < n and level.cells[i + n] == key)
+	light -= int(cell.y > 0 and level.cells[i - n] == key)
+	light += int(cell.x + 1 < n and level.cells[i + 1] == key)
+	light -= int(cell.x > 0 and level.cells[i - 1] == key)
 	light = clampi(light, -2, 2)
 	var base: Color = Level.COLORS[key]
 	if light > 0:
 		return base.lightened(0.085 * light)
 	return base.darkened(-0.055 * light)
-
-
-func same_color(cell: Vector2i, key: String) -> bool:
-	return Rect2i(0, 0, level.size, level.size).has_point(cell) and level.get_cell(cell.x, cell.y) == key
 
 
 # Сравнение без пересборки поля, даже когда блоки уже в процессе удаления.
