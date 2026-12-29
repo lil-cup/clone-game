@@ -6,6 +6,7 @@ from statistics import mean
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import campaign_batch as cb
+import no_plan
 
 DEFAULT = [102,103,104,109]
 FIXED = {'lock','pair','group_size','pipe'}
@@ -248,7 +249,8 @@ def combine(card,reports):
 def verify(engine,root,card,reports):
     winner=combine(card,reports)
     return dict(level=card['level'],goal=card['goal'],layouts=winner['layouts'],
-                before=holdout(engine,root,card),after=holdout(engine,root,winner))
+                before=holdout(engine,root,card),after=holdout(engine,root,winner),
+                no_plan=no_plan.measure(engine,root,winner))
 
 
 def audit(result):
@@ -274,6 +276,10 @@ def audit(result):
         spreads[key]=max(rates)-min(rates)
         if spreads[key]>limit:
             reasons.append('spread-'+key)
+    if 'no_plan' in result:
+        reasons.extend(no_plan.reasons(result['no_plan']))
+    elif no_plan.required(result):
+        reasons.append('no-plan-missing')
     return dict(review=reasons,spread=spreads)
 
 

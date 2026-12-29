@@ -82,6 +82,21 @@ func sample(job: Dictionary,mode: String) -> void:
 				if edge_colors.has(gun.color): depth = mini(depth,j+1)
 		print("checked ",JSON.stringify([slot,proof,ammo==Balance.Builder.demand(board),depth]))
 	if mode=="proof": return
+	if mode == "no_plan":
+		# Входной пакет проходит ту же проверку решения и зарядов, что и пять основных стратегий.
+		for index in job.slots:
+			var slot := int(index)
+			for pace in job.intervals:
+				var interval := int(pace)
+				assert(interval > 0)
+				for strategy in ["random", "reserve5", "sight", "first_edge"]:
+					# Выбор первой подходящей детерминирован. Не считаем копии за независимые старты.
+					var seeds := 1 if strategy == "first_edge" else int(job.repeats)
+					for i in seeds:
+						var seed_id := int(job.seed) + i
+						var result := await match_scene(board, slot, strategy, seed_id, interval)
+						print("run ", JSON.stringify([slot, strategy, interval, seed_id, result.outcome, result.frames, result.launches]))
+		return
 	var spec: Array = ROUNDS[mode]
 	for slot in layouts.size():
 		if not job.slots.has(float(slot)): continue

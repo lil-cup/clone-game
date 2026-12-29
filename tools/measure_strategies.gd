@@ -112,6 +112,8 @@ func match_scene(board: Level, layout: int, mode: String, trial: int, interval: 
 			if not forced:
 				if mode == "old_plan":
 					choose(game,occupied,false)
+				elif mode in ["sight", "first_edge"]:
+					tap_without_planning(game, mode == "first_edge")
 				elif mode in ["color","careful","plan"]:
 					decide(game,occupied,mode,branch)
 				else:
@@ -281,3 +283,61 @@ func adaptive_tap(game: Game, free: int, occupied: int, blank: Array[Shooter], s
 		pick = options[rng.randi_range(0, options.size() - 1)]
 	game.send_to_belt(pick)
 	return int(pick != original)
+
+# Смотрим только на видимые цвета. Никакой оценки заряда, следующего ряда
+# или будущих попаданий. Планки ворот за границей поля тоже видны игроку.
+static func seen_colors(board: Level, edge_only: bool) -> Dictionary:
+	var colors := {}
+	if edge_only:
+		for side in 4:
+			for lane in board.size:
+				var pos := board.first_block(side, lane)
+				if pos.x >= 0 and not board.hidden_blocks.has(pos) and not board.ice.has(pos) and not board.glacier.has_point(pos):
+					colors[board.get_cell(pos.x, pos.y)] = true
+	else:
+		for side in board.barrier_lengths.size():
+			if board.barrier_lengths[side] > 0:
+				colors[board.barrier_keys[side]] = true
+		for i in board.cells.size():
+			var key := board.cells[i]
+			if key == "" or colors.has(key):
+				continue
+			@warning_ignore("integer_division")
+			var pos := Vector2i(i % board.size, i / board.size)
+			if not board.hidden_blocks.has(pos) and not board.ice.has(pos) and not board.glacier.has_point(pos):
+				colors[key] = true
+	colors.erase("")
+	return colors
+
+
+func tap_without_planning(game: Game, first: bool) -> void:
+	var free := game.belt_limit - game.on_belt_count()
+	if free <= 0:
+		return
+	var choices: Array[Shooter] = []
+	for col in game.columns:
+		if not col.is_empty() and Spam.can_launch(game, col[0], free):
+			choices.append(col[0])
+	for s in game.slots:
+		if s and Spam.can_launch(game, s, free):
+			choices.append(s)
+	if choices.is_empty():
+		return
+	var colors := seen_colors(game.level, first)
+	var pick := visible_pick(choices, colors, first, rng)
+	game.send_to_belt(pick)
+
+
+# Порядок обхода — передний ряд слева направо, затем запас.
+# Если совпадения нет, игрок всё равно пробует доступную панду.
+static func visible_pick(choices: Array[Shooter], colors: Dictionary, first: bool, random: RandomNumberGenerator) -> Shooter:
+	var matches: Array[Shooter] = []
+	for panda in choices:
+		if not panda.hidden and colors.has(panda.color):
+			if first:
+				return panda
+			matches.append(panda)
+	if first:
+		return choices[0]
+	var pool := matches if not matches.is_empty() else choices
+	return pool[random.randi_range(0, pool.size() - 1)]

@@ -135,6 +135,7 @@ def evaluate(engine,root,c,base,ranks):
     cb.write_json(root/f"picked{c['level']}.json",updated)
     result=dict(level=c['level'],goal=c['goal'],layouts=updated['layouts'],
                 before=base,after=ps.holdout(engine,root,updated))
+    result['no_plan']=ps.no_plan.measure(engine,root,updated)
     result['audit']=ps.audit(result)
     cb.write_json(root/f"test{c['level']}.json",result)
     return result
