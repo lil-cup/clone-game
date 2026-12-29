@@ -44,11 +44,14 @@ func _ready() -> void:
 
 	var title := UI.label("Магазин", 45)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(title)
 	title.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
-	title.position.y = 124 + top_inset
+	title.offset_left = 0.0
+	title.offset_right = 0.0
+	title.offset_top = 124 + top_inset
+	title.offset_bottom = title.offset_top + title.get_combined_minimum_size().y
 	title.add_theme_color_override("font_outline_color", Color("2f2c77"))
 	title.add_theme_constant_override("outline_size", 11)
-	add_child(title)
 
 	update_lives()
 	var timer := Timer.new()

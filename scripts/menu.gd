@@ -899,9 +899,75 @@ func install_game() -> void:
 
 
 func show_ios_install() -> void:
-	show_settings_card("Установить игру",
-		"Добавь игру на экран «Домой»,\nчтобы потом легко её найти.\nВ Safari нажми «Поделиться»\nи выбери «На экран Домой».\nВключи «Открывать как\nвеб-приложение» и нажми «Добавить».",
-		[["Понятно", UI.PURPLE, settings_panel.hide]])
+	show_settings_card("Игра в один тап", "", [["Позже", UI.PURPLE, settings_panel.hide]])
+	settings_coins.show()
+	var guide := VBoxContainer.new()
+	guide.add_theme_constant_override("separation", 13)
+	settings_coins.add_child(guide)
+	var progress := UI.label("Пройдено уровней — %d" % completed, 31)
+	progress.add_theme_color_override("font_color", Color("98f2ca"))
+	guide.add_child(progress)
+	guide.add_child(UI.label("Добавь игру на экран «Домой»", 30))
+	add_install_step(guide, 1, "Поделиться", "В Safari нажми «…» или сразу")
+	add_install_step(guide, 2, "На экран «Домой»", "Выбери в меню")
+	add_install_step(guide, 3, "Добавить", "Включи веб-приложение,\nесли есть переключатель")
+	var note := UI.label("Если увидишь уровень 1, продолжай\nиграть в этом браузере.", 25)
+	note.add_theme_color_override("font_color", Color("ced4f5"))
+	guide.add_child(note)
+
+
+func add_install_step(guide: VBoxContainer, step: int, action: String, hint: String) -> void:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("393961")
+	style.set_corner_radius_all(20)
+	style.set_content_margin_all(14)
+	panel.add_theme_stylebox_override("panel", style)
+	guide.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+	var number := UI.label(str(step), 28)
+	number.custom_minimum_size.x = 36
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	number.add_theme_color_override("font_color", Color("c2baff"))
+	row.add_child(number)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(copy)
+	var caption := UI.label(hint, 23)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	caption.add_theme_color_override("font_color", Color("d2d7f4"))
+	copy.add_child(caption)
+	var label := UI.label(action, 32)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	copy.add_child(label)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(54, 54)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	icon.draw.connect(draw_install_icon.bind(icon, step))
+	row.add_child(icon)
+
+
+func draw_install_icon(icon: Control, step: int) -> void:
+	var ink := Color("87d9ff")
+	if step == 3:
+		icon.draw_polyline(PackedVector2Array([Vector2(7,28), Vector2(21,42), Vector2(48,12)]), Color("98f2ca"), 6, true)
+		return
+	var box := StyleBoxFlat.new()
+	box.draw_center = false
+	box.border_color = ink
+	box.set_border_width_all(4)
+	box.set_corner_radius_all(8)
+	if step == 1:
+		icon.draw_style_box(box, Rect2(7,18,40,34))
+		icon.draw_rect(Rect2(18,17,18,6), Color("393961"))
+		icon.draw_line(Vector2(27,34), Vector2(27,3), ink, 4, true)
+		icon.draw_polyline(PackedVector2Array([Vector2(16,14), Vector2(27,3), Vector2(38,14)]), ink, 4, true)
+	else:
+		icon.draw_style_box(box, Rect2(5,5,44,44))
+		icon.draw_line(Vector2(15,27), Vector2(39,27), ink, 4)
+		icon.draw_line(Vector2(27,15), Vector2(27,39), ink, 4)
 
 
 func repeat_tutorial(number := 1) -> void:
