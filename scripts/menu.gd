@@ -12,6 +12,7 @@ const Wallpaper := preload("res://scripts/wallpaper.gd")
 const BACKGROUND_EDGE := Color("095bd7")
 const PATH := Color("ffc93a")
 const PATH_EDGE := Color("b8720f")
+const INSTALL_AFTER := 5
 const PLAY := Color("ffbe2e")
 const NODE_SIZE := 150.0
 const CURRENT_SIZE := 190.0
@@ -143,14 +144,14 @@ func _ready() -> void:
 		done.grow_vertical = GROW_DIRECTION_BOTH
 		map.add_child(done)
 
-	if OS.has_feature("web") and completed > 0:
+	if OS.has_feature("web") and completed >= INSTALL_AFTER:
 		install_bridge = JavaScriptBridge.get_interface("gameInstall")
 		if install_bridge != null:
-			var install := UI.button("Установить игру", UI.PURPLE, install_game, Vector2(280, 62), 30, 22)
+			var install := UI.button("Скачать игру", UI.PURPLE, install_game, Vector2(280, 62), 30, 22)
 			install.size_flags_horizontal = SIZE_SHRINK_CENTER
 			install_row = padded(install, 0, 12)
 			layout.add_child(install_row)
-			install_offer_pending = completed == 1 and Progress.read("install_offer_shown") == 0
+			install_offer_pending = completed == INSTALL_AFTER and Progress.read("install_offer_after_5") == 0
 	if completed < Level.count():
 		var bottom_space := Control.new()
 		bottom_space.custom_minimum_size.y = 80
@@ -877,16 +878,12 @@ func update_install_button() -> void:
 
 func update_install_offer(mode: String) -> void:
 	install_row.visible = mode != ""
-	if not install_row.visible or not install_offer_pending or settings_panel.visible:
+	# Нативная установка вызывается только по нажатию кнопки игроком.
+	if mode != "ios" or not install_offer_pending or settings_panel.visible:
 		return
 	install_offer_pending = false
-	Progress.write("install_offer_shown", 1)
-	if mode == "ios":
-		show_ios_install()
-	else:
-		show_settings_card("Установить игру",
-			"Добавь игру на главный экран,\nчтобы потом легко её найти.",
-			[["Установить", UI.GREEN, install_game], ["Позже", UI.PURPLE, settings_panel.hide]])
+	Progress.write("install_offer_after_5", 1)
+	show_ios_install()
 
 
 func install_game() -> void:
@@ -899,21 +896,48 @@ func install_game() -> void:
 
 
 func show_ios_install() -> void:
-	show_settings_card("Игра в один тап", "", [["Позже", UI.PURPLE, settings_panel.hide]])
+	show_settings_card("Скачать игру", "", [["Позже", UI.PURPLE, settings_panel.hide]])
 	settings_coins.show()
 	var guide := VBoxContainer.new()
-	guide.add_theme_constant_override("separation", 13)
+	guide.add_theme_constant_override("separation", 10)
 	settings_coins.add_child(guide)
-	var progress := UI.label("Пройдено уровней — %d" % completed, 31)
-	progress.add_theme_color_override("font_color", Color("98f2ca"))
-	guide.add_child(progress)
-	guide.add_child(UI.label("Добавь игру на экран «Домой»", 30))
-	add_install_step(guide, 1, "Поделиться", "В Safari нажми «…» или сразу")
-	add_install_step(guide, 2, "На экран «Домой»", "Выбери в меню")
-	add_install_step(guide, 3, "Добавить", "Включи веб-приложение,\nесли есть переключатель")
-	var note := UI.label("Если увидишь уровень 1, продолжай\nиграть в этом браузере.", 25)
-	note.add_theme_color_override("font_color", Color("ced4f5"))
-	guide.add_child(note)
+	var subtitle := UI.label("Играй без рамок браузера\nи не потеряй прогресс!", 23)
+	subtitle.add_theme_color_override("font_color", Color("ced4f5"))
+	guide.add_child(subtitle)
+	add_safari_hint(guide)
+	add_install_step(guide, 1, "Поделиться", "В меню Safari нажми")
+	add_install_step(guide, 2, "На экран «Домой»", "Прокрути вниз и выбери")
+	add_install_step(guide, 3, "Добавить", "Включи режим веб-приложения\nи нажми")
+
+
+func add_safari_hint(guide: VBoxContainer) -> void:
+	var bar := TextureRect.new()
+	bar.name = "SafariHint"
+	bar.texture = preload("res://assets/install/safari.png")
+	bar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bar.custom_minimum_size = Vector2(528, 188)
+	bar.size_flags_horizontal = SIZE_SHRINK_CENTER
+	bar.mouse_filter = MOUSE_FILTER_IGNORE
+	guide.add_child(bar)
+	var arrow := TextureRect.new()
+	arrow.texture = preload("res://assets/install/arrow.png")
+	arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	arrow.size = bar.custom_minimum_size
+	arrow.mouse_filter = MOUSE_FILTER_IGNORE
+	bar.add_child(arrow)
+	bar.draw.connect(func():
+		var pulse := -arrow.position.y / 10.0
+		bar.draw_arc(Vector2(120, 120), 29 + 12 * pulse, 0, TAU, 48,
+			Color("fff289", 1.0 - pulse), 4, true)
+	)
+	var motion := bar.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	motion.tween_property(arrow, "position:y", -10.0, 1.0)
+	motion.tween_property(arrow, "position:y", 0.0, 1.0)
+	bar.visibility_changed.connect(func():
+		if not bar.is_visible_in_tree() and motion.is_valid():
+			motion.kill()
+	)
+	arrow.item_rect_changed.connect(bar.queue_redraw)
 
 
 func add_install_step(guide: VBoxContainer, step: int, action: String, hint: String) -> void:
