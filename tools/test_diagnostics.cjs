@@ -14,7 +14,7 @@ const panel = { querySelector: element, setAttribute() {}, showModal(){this.open
 const document = {hidden:false, addEventListener:on, removeEventListener:off, createElement:()=>panel, body:{appendChild(){}}};
 let now = 0, frame, timeout, copied;
 const audio = {state:'running',currentTime:0,sampleRate:48000,addEventListener:on,removeEventListener:off};
-const window = {pandaAudio:{inspect:()=>audio},addEventListener:on,removeEventListener:off};
+const window = {pandaAudio:{inspect:()=>audio,observe(){}},addEventListener:on,removeEventListener:off};
 const navigator = {standalone:true,userAgent:'iPhone OS 26_0',clipboard:{writeText:async text=>{copied=text;}}};
 vm.runInNewContext(code,{window,document,navigator,screen:{width:390,height:844},devicePixelRatio:3,
  PAGE_BUILD:'test',performance:{now:()=>now},requestAnimationFrame:f=>{frame=f;},cancelAnimationFrame:()=>{frame=null;},
@@ -34,10 +34,10 @@ now+=1100;frame();
 d.open();click('mark');
 (async()=>{
  await click('copy');
- assert.match(copied,/P2 test PWA/);
+ assert.match(copied,/P3 test PWA/);
  assert.match(copied,/50 20 0 108 60 55 1 running 0/);
  assert.match(copied,/худший кадр 1100 мс/);
- assert.match(copied,/running -1100/);
+ assert.match(copied,/running -1100 н\/д н\/д -1100 н\/д/);
  assert.match(copied,/возврат/);
  assert.match(copied,/метка/);
  assert.equal(listeners.size,0);
@@ -48,5 +48,5 @@ d.open();click('mark');
  assert.equal(element('textarea').value,copied);
  click('start');timeout();click('close');
  assert(!d.needed());
- console.log('PASS P2 web recording, background gap, audio clock stall, copy, fallback, cleanup');
+ console.log('PASS P3 web recording, background gap, audio clock stall, copy, fallback, cleanup');
 })().catch(err=>{console.error(err);process.exitCode=1;});

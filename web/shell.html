@@ -271,34 +271,93 @@ GODOT_CONFIG.fileSizes[packURL] = GODOT_CONFIG.fileSizes[pack];
 
 window.pandaAudio = (() => {
 	// Касание заставки может прийти до загрузки движка. Передаём ему тот же контекст.
-	let context, retry, delayed;
+	let context, retry, delayed, check, fallback, observer;
+	let away = false, cycling = false, cycleId = 0, pending;
+	const note = message => observer?.(message);
+	function resume(gesture = false) {
+		if (away || document.hidden || !context || cycling ||
+			context.state === 'running' || context.state === 'closed') return;
+		// focus и statechange могут прийти до завершения одного resume.
+		// Жест пользователя всегда пропускаем, даже если автозапуск завис.
+		if (!gesture && pending) return;
+		note('resume');
+		const request = context.resume();
+		pending = context.state === 'running' ? null : request;
+		const release = () => { if (pending === request) pending = null; };
+		request.then(release, () => { release(); note('отказ resume'); });
+		setTimeout(release, 300);
+	}
 	function recover() {
+		if (away || document.hidden || !context || cycling || context.state === 'running') return;
 		clearTimeout(retry);
 		clearTimeout(delayed);
-		if (document.hidden || !context || context.state === 'running') return;
 		resume();
-		// После звонка iOS может вернуть аудиосессию позже события focus.
 		retry = setTimeout(resume, 350);
 		delayed = setTimeout(resume, 1600);
 	}
-	function resume() {
-		if (!document.hidden && context && context.state !== 'running' && context.state !== 'closed') {
-			context.resume().catch(() => {}); // браузер может потребовать следующий жест
+	// Сохраняем граф Godot и позицию музыки. Не ждём suspend бесконечно.
+	function restart(reason = 'вручную') {
+		if (!context || context.state === 'closed' || away || document.hidden || cycling) return;
+		note('перезапуск ' + reason);
+		if (context.state !== 'running' || !context.suspend) return recover();
+		cycling = true;
+		pending = null;
+		const id = ++cycleId;
+		function finish() {
+			if (id !== cycleId) return;
+			clearTimeout(fallback);
+			cycling = false;
+			recover();
+		}
+		fallback = setTimeout(finish, 250);
+		context.suspend().then(finish, finish);
+	}
+	function background() {
+		if (away) return;
+		away = true;
+		pending = null;
+		cycleId++;
+		cycling = false;
+		for (const timer of [retry, delayed, check, fallback]) clearTimeout(timer);
+		if (context?.state === 'running' && context.suspend) {
+			note('пауза');
+			context.suspend().then(recover, () => note('отказ suspend'));
 		}
 	}
-	function open(options) {
+	function foreground() {
+		if (document.hidden) return;
+		if (!away) return recover();
+		away = false;
+		if (!context || context.state === 'closed') return;
+		// На iOS после фона running не гарантирует работающий вывод.
+		if (context.state === 'running') restart('возврат');
+		else recover();
+		const audio = context;
+		let previous = audio.currentTime;
+		function verify(final) {
+			if (document.hidden || away || context !== audio) return;
+			if (audio.state === 'running' && audio.currentTime === previous) {
+				restart('часы стоят');
+				return;
+			}
+			previous = audio.currentTime;
+			if (!final) check = setTimeout(() => verify(true), 1000);
+		}
+		check = setTimeout(() => verify(false), 500);
+	}
+	function open(options, gesture = false) {
 		if (!context || context.state === 'closed') {
 			const Audio = window.AudioContext || window.webkitAudioContext;
 			context = new Audio(options);
 			context.addEventListener?.('statechange', recover);
 		}
-		resume();
+		resume(gesture);
 		return context;
 	}
 	function unlock(event) {
 		if (!event.isTrusted) return;
 		try {
-			open();
+			open(undefined, true);
 		} catch (error) {
 			console.warn('Audio unavailable', error);
 		}
@@ -306,12 +365,11 @@ window.pandaAudio = (() => {
 	for (const type of ['pointerdown', 'touchend', 'click', 'keydown']) {
 		window.addEventListener(type, unlock, { capture: true, passive: true });
 	}
-	document.addEventListener('visibilitychange', () => {
-		recover();
-	});
-	window.addEventListener('pageshow', recover);
+	document.addEventListener('visibilitychange', () => document.hidden ? background() : foreground());
+	window.addEventListener('pagehide', background);
+	window.addEventListener('pageshow', foreground);
 	window.addEventListener('focus', recover);
-	document.addEventListener('resume', recover);
+	document.addEventListener('resume', foreground);
 	function promptIfBlocked(button) {
 		if (context?.state !== 'suspended' && context?.state !== 'interrupted') return false;
 		button.hidden = false;
@@ -322,14 +380,26 @@ window.pandaAudio = (() => {
 		};
 		return true;
 	}
-	return { open, resume, promptIfBlocked, inspect: () => context };
+	return { open, resume, promptIfBlocked, inspect: () => context, restart, observe(fn) { observer = fn; } };
 })();
 
 // Диагностика P2. Только чтение аудиочасов. Данные не покидают вкладку.
 window.pandaDiagnostics = (() => {
 	let panel, recording = false, start, frame, last, since, audioTime, audio;
 	let frames, slow, longest, observations, worst, flags, returns, keep, samples, events, stopTimer;
-	let metrics = 'ожидание Godot';
+	let metrics = '0 н/д н/д н/д';
+	let accumulated, preReturn;
+	// Оценка по метке устройства, не измерение слышимой задержки.
+	function outputGap() {
+		const pair = audio?.getOutputTimestamp?.();
+		if (!pair?.performanceTime || !pair.contextTime) return 'н/д';
+		return Math.round((audio.currentTime - pair.contextTime) * 1000 - (now() - pair.performanceTime));
+	}
+	function accumulate(t) {
+		const delta = (audio?.currentTime - audioTime) * 1000 - (t - since);
+		if (Number.isFinite(delta)) accumulated += delta;
+		return Number.isFinite(delta) ? Math.round(delta) : 'н/д';
+	}
 	const now = () => performance.now();
 	const ms = s => Number.isFinite(s) ? Math.round(s * 1000) : 'н/д';
 	const stamp = () => ((now() - start) / 1000).toFixed(1);
@@ -355,9 +425,9 @@ window.pandaDiagnostics = (() => {
 		const elapsed = t - since;
 		if (elapsed < 1000) return;
 		const fps = Math.round(frames * 1000 / elapsed);
-		const drift = ms(audio?.currentTime - audioTime - elapsed / 1000);
+		const drift = accumulate(t);
 		const row = [stamp(), fps, Math.round(longest), slow, metrics, audio?.state || '-', drift,
-			ms(audio?.baseLatency), ms(audio?.outputLatency)].join(' ');
+			ms(audio?.baseLatency), ms(audio?.outputLatency), Math.round(accumulated), outputGap()].join(' ');
 		observations++;
 		worst = Math.max(worst, Math.round(longest));
 		if (keep > 0) {
@@ -375,7 +445,13 @@ window.pandaDiagnostics = (() => {
 		refresh();
 	}
 	function visibility() {
-		if (!document.hidden) keep = 5;
+		if (document.hidden) {
+			accumulate(now());
+			preReturn = true;
+		} else if (preReturn) {
+			keep = 5;
+			preReturn = false;
+		}
 		mark(document.hidden ? 'фон' : 'возврат');
 		reset(now());
 	}
@@ -385,6 +461,7 @@ window.pandaDiagnostics = (() => {
 	function stop() {
 		if (!recording) return;
 		mark('стоп');
+		window.pandaAudio.observe(null);
 		recording = false;
 		clearTimeout(stopTimer);
 		cancelAnimationFrame(frame);
@@ -399,6 +476,9 @@ window.pandaDiagnostics = (() => {
 		returns = []; keep = observations = worst = 0;
 		start = now();
 		audio = window.pandaAudio.inspect();
+		accumulated = 0;
+		preReturn = document.hidden;
+		window.pandaAudio.observe(mark);
 		reset(start);
 		recording = true;
 		mark('старт');
@@ -412,12 +492,12 @@ window.pandaDiagnostics = (() => {
 	function report() {
 		const mode = navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'PWA' : 'браузер';
 		const os = navigator.userAgent.match(/OS [0-9_]+/)?.[0] || 'н/д';
-		return ['P2 ' + PAGE_BUILD + ' ' + mode + ' ' + os + ' ' + screen.width + 'x' + screen.height +
+		return ['P3 ' + PAGE_BUILD + ' ' + mode + ' ' + os + ' ' + screen.width + 'x' + screen.height +
 			' DPR ' + devicePixelRatio + ' Hz ' + (audio?.sampleRate || '-'),
 			'Интервалов ' + observations + ', худший кадр ' + worst + ' мс',
 			'События (с)', ...events,
-			'с FPS_браузера max_мс кадров>50мс уровень(0=меню) FPS_Godot drawCalls память_МиБ аудио Δчасов_мс base_мс output_мс',
-			'Последние и проблемные интервалы', ...new Set([...flags, ...returns, ...samples])].join('\n');
+			'с FPS_браузера max_мс кадров>50мс уровень(0=меню) FPS_Godot drawCalls память_МиБ аудио Δчасов_мс base_мс output_мс ΣΔ_мс оценкаВывода_мс',
+			'Последние и проблемные интервалы', ...[...new Set([...flags, ...returns, ...samples])].sort((a,b) => parseFloat(a) - parseFloat(b))].join('\n');
 	}
 	function refresh() {
 		if (!panel?.open) return;
@@ -446,12 +526,16 @@ window.pandaDiagnostics = (() => {
 			</style><strong>Диагностика</strong><p>Начни запись, вернись в игру и повтори проблему. Затем открой это окно и скопируй отчёт. До 30 минут, только в этой вкладке.</p>
 			<output></output><button data-start></button><button data-mark>Отметить событие</button>
 			<button data-copy>Скопировать отчёт</button><button data-view>Показать текст отчёта</button><div role="status"></div><textarea hidden readonly rows="3" aria-label="Отчёт"></textarea>
-			<button data-close>Назад</button>`;
+			<button data-repair>Восстановить звук</button><button data-close>Назад</button>`;
 			document.body.appendChild(panel);
 			const el = key => panel.querySelector(key), note = el('[role=status]'), box = el('textarea');
 			el('[data-start]').onclick = () => {
 				box.hidden = true; note.textContent = '';
 				if (recording) stop(); else begin();
+			};
+			el('[data-repair]').onclick = () => {
+				window.pandaAudio.restart();
+				note.textContent = 'Проверь звук в игре';
 			};
 			el('[data-close]').onclick = () => panel.close();
 			el('[data-mark]').onclick = () => { mark('метка'); note.textContent = 'Метка ' + stamp() + ' с'; };

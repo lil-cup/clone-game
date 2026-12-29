@@ -954,6 +954,14 @@ func rotation_towards(dir: Vector3) -> float:
 
 # ---------- Звуки ----------
 
+# Не доигрываем короткие эффекты прошлого кадра при возврате из фона.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and OS.has_feature("web"):
+		for sound in [launch_sound, pop_sound, cover_sound, unlock_sound]:
+			if is_instance_valid(sound):
+				sound.stop()
+
+
 # Звуки синтезирует tools/make_sounds.py.
 func make_sounds() -> void:
 	launch_sound = make_player(preload("res://sounds/launch.wav"), 2)
