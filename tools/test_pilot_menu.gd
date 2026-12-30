@@ -12,7 +12,7 @@ func _initialize() -> void:
 func check_panel() -> void:
 	for i in 5:
 		await process_frame
-	var panel: Control = current_scene.settings_panel.get_child(0)
+	var panel: Control = current_scene.settings_card
 	assert(panel.is_visible_in_tree())
 	assert(panel.size.x <= 720 and panel.size.y <= 1280, str(panel.size))
 	assert(root.get_visible_rect().encloses(panel.get_global_rect()), str(panel.get_global_rect()))
@@ -51,7 +51,7 @@ func run() -> void:
 	await process_frame
 	current_scene.show_settings()
 	await check_panel()
-	for button in current_scene.settings_buttons.get_children():
+	for button in current_scene.settings_page.rows.get_children():
 		if button is Button:
 			assert(button.text not in ["Испытания · 120", "25 тестовых уровней", "Диагностика · 33, 36, 39"])
 	# Архивные испытания по-прежнему проверяем напрямую.

@@ -50,7 +50,7 @@ func check_finish(game: Game, fast: bool) -> void:
 func run() -> void:
 	Progress.test_config = ConfigFile.new()
 	Progress.write("guide_skip", 1)
-	Progress.unlock_speed_boost()
+	Progress.write("speed_boost", 1)
 	for kind in BoosterBar.KINDS:
 		Progress.take_booster_gift(kind.id)
 	var timers := []

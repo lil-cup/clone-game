@@ -5,8 +5,19 @@ class_name UI
 const GREEN := Color("4cc46a")
 const ORANGE := Color("ff9f43")
 const PURPLE := Color("7d6fc4")
-const CARD := Color("2a2942")
-const CARD_BORDER := Color("4b4778")
+# Общая матовая палитра окон меню и игры.
+const CARD := Color("2b53a1")
+const POPUP_DIM := Color("0d193bc4")
+const ROW := Color("3f70c8")
+const INSET := Color("173774")
+const ACCENT := Color("ffbf38")
+const ACCEPT := Color("13857f")
+const SECONDARY := Color("c4d6fa")
+const DANGER := Color("c23b43")
+const APPEARANCE := Color("7352bc")
+const LESSON := Color("208055")
+const TEST_LEVEL := Color("b55918")
+const STATS := Color("097a91")
 
 # Цвета соответствуют порядку Level.DIFFICULTY_NAMES.
 const TIMED_LEVEL_COLOR := Color("f0bc28")
@@ -119,6 +130,9 @@ class TestLevelPicker extends VBoxContainer:
 		field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		field.custom_minimum_size = Vector2(0, 68)
 		field.add_theme_font_size_override("font_size", 34)
+		field.add_theme_stylebox_override("normal", UI.surface(UI.INSET, 15, 6))
+		field.add_theme_stylebox_override("focus", UI.focus_ring())
+		field.add_theme_color_override("font_color", Color.WHITE)
 		field.max_length = str(Level.count()).length()
 		field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 		field.select_all_on_focus = true
@@ -130,7 +144,7 @@ class TestLevelPicker extends VBoxContainer:
 		jumps.add_theme_constant_override("separation", 8)
 		for offset in [-10, -1, 1, 10]:
 			var caption := ("+" if offset > 0 else "") + str(offset)
-			var jump := UI.button(caption, UI.PURPLE, shift.bind(offset), Vector2(90, 60), 21, 18)
+			var jump := UI.popup_button(caption, UI.ROW, shift.bind(offset), Vector2(122, 76), 29, 16)
 			jumps.add_child(jump)
 		add_child(jumps)
 
@@ -230,11 +244,13 @@ static func round_button(title: String, color: Color, diameter: float, action: C
 
 
 static func close_button(action: Callable, diameter: float) -> Button:
-	var b := round_button("Закрыть", Color("ed4960"), diameter, action)
+	var b := popup_button("", INSET, action, Vector2.ONE * diameter, 28, roundi(diameter / 2))
+	b.accessibility_name = "Закрыть"
 	b.draw.connect(func():
-		var at := b.size / 2.0 - Vector2.DOWN * 2
+		var at := b.size / 2.0
 		for d in [Vector2(1, 1), Vector2(1, -1)]:
-			b.draw_line(at - d * 12, at + d * 12, Color.WHITE, 8, true))
+			var delta: Vector2 = d * (diameter * 0.145)
+			b.draw_line(at - delta, at + delta, Color.WHITE, 7, true))
 	return b
 
 
@@ -331,8 +347,14 @@ static func header_balances(coin: CoinIcon, count: Label, shortcut := Callable()
 	gem.custom_minimum_size = coin.custom_minimum_size
 	gem.draw.connect(func(): draw_crystal(gem, gem.size / 2.0, gem.size.x))
 	var amount := label(str(Progress.crystals()), count.get_theme_font_size("font_size"))
+	amount.name = "CrystalAmount"
 	row.add_child(currency_chip(gem, amount, shortcut))
 	return row
+
+
+static func refresh_crystals(balances: Control) -> void:
+	var amount := balances.find_child("CrystalAmount", true, false) as Label
+	amount.text = str(Progress.crystals())
 
 
 static func crystal_amount(amount: int, font_size: int, icon_size: float) -> HBoxContainer:
@@ -460,6 +482,7 @@ static func put_price(b: Button, text: String) -> void:
 static func prepare_click(from: Node) -> void:
 	if not is_instance_valid(click_player):
 		click_player = AudioStreamPlayer.new()
+		click_player.bus = preload("res://scripts/soundtrack.gd").EFFECTS
 		click_player.stream = preload("res://sounds/button_press.wav")
 		# В веб-сборке короткий щелчок идёт через тот же микшер, что и музыка.
 		click_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
@@ -500,14 +523,67 @@ static func button_style(color: Color, pressed: bool, radius := 26) -> StyleBoxF
 	return style
 
 
-# Карточка с рамкой и скруглёнными углами.
+# Карточка меню и паузы.
 static func card() -> PanelContainer:
 	var c := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = CARD
-	style.border_color = CARD_BORDER
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(36)
-	style.set_content_margin_all(44)
-	c.add_theme_stylebox_override("panel", style)
+	c.custom_minimum_size.x = 660
+	c.add_theme_stylebox_override("panel", surface(CARD, 38, 24))
 	return c
+
+
+static func surface(color: Color, radius: int, margin := 0) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	style.set_content_margin_all(margin)
+	return style
+
+
+static func focus_ring() -> StyleBoxFlat:
+	var style := surface(Color.TRANSPARENT, 15)
+	style.set_border_width_all(3)
+	style.border_color = ACCENT
+	return style
+
+
+# У кнопок в окнах только тонкая нижняя кромка. Кнопки на карте не меняются.
+static func popup_button(text: String, color: Color, action: Callable, min_size := Vector2(380, 92),
+		font_size := 34, radius := 16, click_sound := true) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = min_size
+	button.add_theme_font_size_override("font_size", font_size)
+	button.add_theme_stylebox_override("focus", focus_ring())
+	var fill := color
+	if color == GREEN:
+		fill = ACCEPT
+	elif color == PURPLE:
+		fill = INSET
+	elif color == ORANGE:
+		fill = ROW
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var shade := fill
+		if state == "hover":
+			shade = fill.lightened(0.08)
+		elif state == "pressed":
+			shade = fill.darkened(0.12)
+		elif state == "disabled":
+			shade = fill.lerp(CARD, 0.6)
+		var style := surface(shade, radius)
+		style.content_margin_left = 12
+		style.content_margin_right = 12
+		if radius < 30:
+			style.border_color = fill.darkened(0.36)
+			style.border_width_bottom = 1 if state == "pressed" else 4
+			style.content_margin_bottom = style.border_width_bottom
+		button.add_theme_stylebox_override(state, style)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, Color.WHITE)
+	button.add_theme_color_override("font_disabled_color", SECONDARY)
+	button.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	button.add_theme_constant_override("outline_size", 0)
+	if click_sound:
+		button.pressed.connect(play_click.bind(button))
+	if action.is_valid():
+		button.pressed.connect(action)
+	return button

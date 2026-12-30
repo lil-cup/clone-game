@@ -7,7 +7,7 @@ func _initialize() -> void:
 func check_card(tag: String) -> void:
 	for i in 5:
 		await process_frame
-	var card: Control = current_scene.settings_panel.get_child(0)
+	var card: Control = current_scene.settings_card
 	assert(root.get_visible_rect().encloses(card.get_global_rect()), str(card.get_global_rect()))
 	if OS.get_cmdline_user_args().has("capture") and tag != "":
 		await RenderingServer.frame_post_draw
@@ -26,12 +26,13 @@ func run() -> void:
 	for i in 24:
 		await process_frame
 	var before := Progress.test_config.encode_to_text()
-	menu.settings_buttons.get_child(0).pressed.emit()
+	menu.settings_page.rows.get_node("Статистика").pressed.emit()
 	var stats = menu.settings_buttons.get_child(0)
 	await check_card("summary")
 	assert(stats.body.get_child(0).get_child(1).text == "20%")
 	stats.tabs.get_child(1).pressed.emit()
-	assert(stats.events.size() == 26 and stats.events.back()[0] == 200)
+	assert(stats.events.has([10, "Пробная скорость ×2"]))
+	assert(stats.events.size() == 27 and stats.events.back()[0] == 200)
 	for page in 3:
 		stats.go(1, page)
 		await check_card("events" if page == 0 else "")
@@ -55,11 +56,13 @@ func run() -> void:
 		stats.show_tab(0)
 		await check_card("")
 	menu.settings_buttons.get_child(-1).pressed.emit()
-	assert(menu.settings_title.text == "Настройки")
+	assert(menu.settings_page.is_visible_in_tree() and menu.settings_page.footer.visible)
 	assert(before == Progress.test_config.encode_to_text())
 	root.get_node("Soundtrack").stop()
+	UI.click_player.stop()
 	unload_current_scene()
-	for i in 20:
+	for i in 10:
+		OS.delay_msec(15)
 		await process_frame
 	print("PASS статистика, открытия и 200 уровней")
 	quit()

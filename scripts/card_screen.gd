@@ -1,13 +1,10 @@
 class_name CardScreen
 extends Control
 
-# Сиреневая карточка с фиолетовой шапкой поверх игры: посередине картинка в лучах,
-# под ней подпись и зелёная кнопка. Из неё сделаны «Новый бустер» и «Вы уверены?».
+# Общая карточка для бустеров и подтверждения выхода из уровня.
+const WIDTH := 620.0
 
-const CARD := Color("c9c2ff")
-const HEADER := Color("7a5ce6")
-const WIDTH := 560.0
-
+var price := 0
 var title_text := ""
 var caption_text := ""
 var button_text := ""
@@ -37,20 +34,22 @@ static func booster_gift(id: String, claimed: Callable) -> CardScreen:
 	return screen
 
 
-# «Ещё бустер»: бустеры кончились — можно взять ещё за монеты.
-# Если монет не хватает, вместо покупки кнопка просто закрывает карточку.
-static func buy_booster(id: String, bought: Callable, cancelled: Callable) -> CardScreen:
+# Цена и описание одинаковы при любом балансе. Решение о покупке принимает BoosterBar.
+static func buy_booster(id: String, confirm: Callable, cancelled: Callable) -> CardScreen:
 	var screen := CardScreen.new()
-	screen.title_text = "Ещё бустер"
-	var coins := Progress.coins()
-	if coins >= Progress.BOOSTER_PRICE:
-		screen.caption_text = BoosterBar.caption(id)
-		screen.button_text = "За %d @" % Progress.BOOSTER_PRICE
-		screen.on_ok = bought
-	else:
-		screen.caption_text = "Нужно %d @\nа у тебя %d @" % [Progress.BOOSTER_PRICE, coins]
-		screen.button_text = "Понятно"
-		screen.on_ok = cancelled
+	match id:
+		"slot":
+			screen.title_text = "+1 место на ленте"
+			screen.caption_text = "До конца уровня на ленте будет\nна одно место больше."
+		"pick":
+			screen.title_text = "Выбрать любую панду"
+			screen.caption_text = "Можно отправить на ленту панду\nиз любого ряда, даже из последнего."
+		"shuffle":
+			screen.title_text = "Перемешать панд"
+			screen.caption_text = "Меняет панд местами в очереди.\nСвязки и панды под замком\nостаются на месте."
+	screen.price = Progress.booster_price(id)
+	screen.button_text = "%d @" % screen.price
+	screen.on_ok = confirm
 	screen.painter = func(c: CanvasItem): BoosterBar.draw_icon(id, c, Vector2.ZERO, 92.0)
 	screen.on_cancel = cancelled
 	screen.build()
@@ -77,7 +76,7 @@ func build() -> void:
 	process_mode = PROCESS_MODE_ALWAYS  # игра под ним стоит на паузе
 
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
+	dim.color = UI.POPUP_DIM
 	dim.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(dim)
 
@@ -87,7 +86,7 @@ func build() -> void:
 	add_child(content)
 
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", box_style(CARD, 40, 0, true))
+	card.add_theme_stylebox_override("panel", UI.surface(UI.CARD, 38))
 	card.custom_minimum_size.x = WIDTH
 	card.mouse_filter = MOUSE_FILTER_IGNORE
 	content.add_child(card)
@@ -97,13 +96,8 @@ func build() -> void:
 	card.add_child(column)
 
 	var header := PanelContainer.new()
-	var header_style := box_style(HEADER, 0, 18, false)
-	header_style.corner_radius_top_left = 36
-	header_style.corner_radius_top_right = 36
-	header_style.border_width_bottom = 6
-	header_style.border_color = HEADER.darkened(0.3)
-	header.add_theme_stylebox_override("panel", header_style)
-	header.add_child(outlined(title_text, 52, 14))
+	header.add_theme_stylebox_override("panel", UI.surface(UI.CARD, 38, 22))
+	header.add_child(UI.label(title_text, 36 if price > 0 else 46))
 	column.add_child(header)
 
 	var body := VBoxContainer.new()
@@ -129,17 +123,16 @@ func build() -> void:
 		rays.position = stage.size / 2.0
 		icon.position = stage.size / 2.0)
 
-	if "@" in caption_text:
-		body.add_child(UI.coin_text(caption_text, 36, func(t: String) -> Label: return outlined(t, 36, 10)))
-	else:
-		body.add_child(outlined(caption_text, 36, 10))
+	var caption := UI.label(caption_text, 28 if price > 0 else 36)
+	if price > 0:
+		caption.add_theme_color_override("font_color", UI.SECONDARY)
+	body.add_child(caption)
 
 	# Кнопка в обёртке: контейнер сбрасывает масштаб детям, а ей нужно выпрыгнуть.
-	button = UI.button(button_text, UI.GREEN, ok, Vector2(360, 110), 54, 32)
-	button.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
-	button.add_theme_constant_override("outline_size", 14)
-	if "@" in button_text:
+	button = UI.popup_button(button_text, UI.ACCEPT, ok, Vector2(448, 96), 40)
+	if price > 0:
 		UI.put_price(button, button_text)
+		button.accessibility_name = "Купить за %d монет" % price
 	var holder := Control.new()
 	holder.custom_minimum_size = button.get_combined_minimum_size()
 	holder.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -147,37 +140,26 @@ func build() -> void:
 	holder.add_child(button)
 	body.add_child(holder)
 
-	card.reset_size()
-	card.position = -card.size / 2.0
+	var close: Button
 	if on_cancel.is_valid():
-		add_close(card)
+		close = UI.close_button(cancel, 72)
+		close.focus_mode = FOCUS_NONE
+		content.add_child(close)
+
+	# После раскладки текста высота карточки может измениться.
+	var align := func():
+		card.position = -card.size / 2.0
+		if close:
+			close.position = card.position + Vector2(card.size.x - 72 - 16, 14)
+	card.resized.connect(align)
+	card.reset_size()
+	align.call()
 
 
-func add_close(card: Control) -> void:
-	var close := UI.close_button(cancel, 72)
-	close.position = card.position + Vector2(card.size.x - 72 - 16, 14)
-	close.focus_mode = FOCUS_NONE
-	content.add_child(close)
-
-
-func box_style(color: Color, radius: int, margin: int, border: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(radius)
-	style.set_content_margin_all(margin)
-	if border:
-		style.border_color = ResultScreen.OUTLINE
-		style.set_border_width_all(5)
-		style.border_width_bottom = 12
-	return style
-
-
-func outlined(text: String, font_size: int, outline: int) -> Label:
-	var l := UI.label(text, font_size)
-	l.uppercase = font_size >= 50
-	l.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
-	l.add_theme_constant_override("outline_size", outline)
-	return l
+func _unhandled_input(event: InputEvent) -> void:
+	if price > 0 and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		cancel()
 
 
 func ok() -> void:
@@ -240,9 +222,9 @@ func draw_rays(c: Control) -> void:
 		var angle := TAU * i / 14
 		var half := TAU / 14 * 0.22
 		var points := PackedVector2Array([Vector2.ZERO, Vector2.from_angle(angle - half) * 300.0, Vector2.from_angle(angle + half) * 300.0])
-		c.draw_polygon(points, PackedColorArray([Color(glow, 0.6), clear, clear]))
+		c.draw_polygon(points, PackedColorArray([Color(glow, 0.21), clear, clear]))
 	for k in 5:
-		c.draw_circle(Vector2.ZERO, 32.0 * (5 - k), Color(glow, 0.1))
+		c.draw_circle(Vector2.ZERO, 32.0 * (5 - k), Color(glow, 0.04))
 
 
 # Сердце с трещиной сверху вниз и «-1» сбоку.

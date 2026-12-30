@@ -5,10 +5,10 @@ extends Control
 # Победа: из-за ленты выскакивает кубок с крыльями и лучами, внутри монета награды.
 # Проигрыш: из-за карточки выглядывает череп в облачке, сердце трескается пополам.
 
-const BLUE := Color("2f8ff0")
-const BLUE_DARK := Color("1b5fc4")
-const RIBBON := Color("2a7be8")
-const RIBBON_DARK := Color("174fa8")
+const BLUE := UI.CARD
+const BLUE_DARK := UI.INSET
+const RIBBON := UI.ROW
+const RIBBON_DARK := UI.INSET
 const OUTLINE := Color("10224d")
 const WING := Color("f4f9ff")
 const WING_SHADE := Color("a9d4ff")
@@ -18,7 +18,7 @@ const HEART_DARK := Color("8f1022")
 const BONE := Color("f3ead2")
 const BONE_DARK := Color("6b4a3a")
 const CLOUD := Color("8a8c99")
-const RETRY := Color("ffb31f")
+const RETRY := UI.ACCEPT
 
 const BADGE_Y := -238.0    # кубок или череп над лентой
 const RIBBON_Y := -140.0
@@ -97,7 +97,7 @@ func build(title: String, subtitle: String) -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 
 	dim = ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
+	dim.color = UI.POPUP_DIM
 	dim.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(dim)
 
@@ -120,14 +120,7 @@ func canvas(pos: Vector2, painter: Callable) -> Control:
 
 func add_card(heading: String) -> VBoxContainer:
 	card = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = BLUE
-	style.border_color = OUTLINE
-	style.set_border_width_all(5)
-	style.set_corner_radius_all(40)
-	style.shadow_color = BLUE_DARK.darkened(0.3)
-	style.shadow_offset = Vector2(0, 12)
-	style.shadow_size = 1
+	var style := UI.surface(BLUE, 38)
 	style.content_margin_top = 96 if won else 120
 	style.content_margin_bottom = 36
 	style.content_margin_left = 34
@@ -142,7 +135,7 @@ func add_card(heading: String) -> VBoxContainer:
 	box.add_theme_constant_override("separation", 22)
 	card.add_child(box)
 	if heading != "":
-		box.add_child(outlined(heading, 40, 10))
+		box.add_child(UI.label(heading, 40))
 	return box
 
 
@@ -203,7 +196,7 @@ func make_divider(text: String) -> Control:
 # Контейнер сбрасывает масштаб своим детям, поэтому кнопка лежит в простой обёртке,
 # иначе она не сможет выпрыгнуть.
 func add_button(box: VBoxContainer, text: String, color: Color, action: Callable) -> void:
-	button = UI.button(text, color, action, Vector2(300, 92), 40)
+	button = UI.popup_button(text, color, action, Vector2(395, 92), 40)
 	button.scale = Vector2.ZERO
 	var holder := Control.new()
 	holder.custom_minimum_size = button.get_combined_minimum_size()
@@ -221,13 +214,13 @@ func add_ribbon() -> void:
 	text.position = Vector2(-250, -62) if won else Vector2(-250, 0)
 	text.size = Vector2(500, 112 if won else 96)
 	text.mouse_filter = MOUSE_FILTER_IGNORE
-	text.add_child(outlined(title_text, 52, 12))
+	text.add_child(UI.label(title_text, 46))
 	if subtitle_text != "":
-		text.add_child(outlined(subtitle_text, 30, 9))
+		text.add_child(UI.label(subtitle_text, 30))
 	ribbon.add_child(text)
 
 
-# Красный крестик справа в шапке карточки.
+# Закрытие справа в шапке карточки.
 func add_close(action: Callable) -> void:
 	var close := UI.close_button(action, 76)
 	close.position = Vector2(270 - 76 - 16, RIBBON_Y + 8)
@@ -481,8 +474,7 @@ func draw_ribbon(c: Control) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = RIBBON
 	style.border_color = OUTLINE
-	style.set_border_width_all(5)
-	style.border_width_bottom = 12
+	style.border_width_bottom = 4
 	style.set_corner_radius_all(18)
 	style.draw(c.get_canvas_item(), Rect2(-252, -64, 504, 122))
 
@@ -492,8 +484,7 @@ func draw_header(c: Control) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = RIBBON
 	style.border_color = OUTLINE
-	style.set_border_width_all(5)
-	style.border_width_bottom = 8
+	style.border_width_bottom = 0
 	style.corner_radius_top_left = 40
 	style.corner_radius_top_right = 40
 	style.draw(c.get_canvas_item(), Rect2(-270, 0, 540, 100))

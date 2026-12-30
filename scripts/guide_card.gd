@@ -11,15 +11,7 @@ var entrance: Tween
 
 func build(advance: Callable, skip: Callable) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("fff9ed")
-	style.border_color = Color("6944ae")
-	style.set_border_width_all(5)
-	style.border_width_bottom = 11
-	style.set_corner_radius_all(34)
-	style.shadow_color = Color("16113266")
-	style.shadow_size = 9
-	style.shadow_offset = Vector2(0, 5)
+	var style := UI.surface(UI.CARD, 30)
 	style.content_margin_left = 18
 	style.content_margin_right = 18
 	style.content_margin_top = 14
@@ -48,21 +40,21 @@ func build(advance: Callable, skip: Callable) -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_child(label)
-	title.add_theme_color_override("font_color", Color("6431ad"))
-	body.add_theme_color_override("font_color", ResultScreen.OUTLINE)
+	title.add_theme_color_override("font_color", UI.ACCENT)
+	body.add_theme_color_override("font_color", Color.WHITE)
 	var actions := HBoxContainer.new()
 	actions.mouse_filter = MOUSE_FILTER_IGNORE
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	actions.add_theme_constant_override("separation", 22)
 	column.add_child(actions)
-	skip_button = UI.button("Пропустить", Color("7369a0"), skip, Vector2(194, 64), 24, 21)
-	next = UI.button("Далее", UI.GREEN, advance, Vector2(208, 64), 27, 21)
+	skip_button = UI.popup_button("Пропустить", UI.INSET, skip, Vector2(194, 64), 24, 21)
+	next = UI.popup_button("Далее", UI.GREEN, advance, Vector2(208, 64), 27, 21)
 	actions.add_child(skip_button)
 	actions.add_child(next)
 
 func draw_icon() -> void:
-	icon.draw_circle(Vector2(50, 50), 50, Color("9564e7"), true, -1, true)
-	icon.draw_circle(Vector2(50, 48), 44, Color("e6d6ff"), true, -1, true)
+	icon.draw_circle(Vector2(50, 50), 50, UI.INSET, true, -1, true)
+	icon.draw_circle(Vector2(50, 48), 44, UI.SECONDARY, true, -1, true)
 	if booster != "":
 		BoosterBar.draw_icon(booster, icon, Vector2(50, 50), 40)
 

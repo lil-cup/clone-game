@@ -8,6 +8,7 @@ const Soundtrack := preload("res://scripts/soundtrack.gd")
 # и пару следующих — назад отмотать и заглянуть далеко вперёд нельзя.
 
 const GAME_SCENE := preload("res://scenes/game.tscn")
+const SettingsPage := preload("res://scripts/settings_page.gd")
 const Wallpaper := preload("res://scripts/wallpaper.gd")
 const BACKGROUND_EDGE := Color("095bd7")
 const PATH := Color("ffc93a")
@@ -21,7 +22,11 @@ const AHEAD := 3          # сколько следующих уровней в�
 const CURRENT_AT := 0.83  # высота текущего уровня (доля высоты дорожки сверху)
 const SETTINGS_COLOR := Color("5074cb")
 const SHOP_FROM := 15
-const SPEED_BOOST_PRICE := 200
+const SpeedOffer := preload("res://scripts/speed_offer.gd")
+
+var speed_badge: PanelContainer
+var speed_caption: Label
+var speed_trial_end := 0
 const DailyRewards := preload("res://scripts/daily_rewards.gd")
 const COIN_DROPS := 15    # на сколько монеток делится награда, пока летит в счётчик
 const COIN_GAP := 0.085   # пауза между монетками в очереди, секунд
@@ -33,9 +38,11 @@ var wallpaper := Wallpaper.DEFAULT
 var background: Wallpaper
 var header_top_inset := 0.0
 var daily_rewards: DailyRewards
-var wallpaper_pending := Wallpaper.DEFAULT
-var wallpaper_grid: GridContainer
-var wallpaper_confirm: Button
+var settings_card: PanelContainer
+var settings_content: VBoxContainer
+var settings_page: SettingsPage
+var settings_scroll := 0
+static var local_build := ""
 var buttons: Array[HexButton] = []
 var badge: PanelContainer
 var coins_shown := 0
@@ -147,7 +154,7 @@ func _ready() -> void:
 	if OS.has_feature("web") and completed >= INSTALL_AFTER:
 		install_bridge = JavaScriptBridge.get_interface("gameInstall")
 		if install_bridge != null:
-			var install := UI.button("Скачать игру", UI.PURPLE, install_game, Vector2(280, 62), 30, 22)
+			var install := UI.popup_button("Скачать игру", UI.CARD, install_game, Vector2(280, 62), 30, 22)
 			install.size_flags_horizontal = SIZE_SHRINK_CENTER
 			install_row = padded(install, 0, 12)
 			layout.add_child(install_row)
@@ -195,11 +202,13 @@ func _ready() -> void:
 			show_trials()
 	update_install_button()
 	coin_sound = AudioStreamPlayer.new()
+	coin_sound.bus = Soundtrack.EFFECTS
 	coin_sound.stream = load("res://sounds/coin.wav")
 	coin_sound.max_polyphony = 4
 	coin_sound.volume_db = -18.0
 	add_child(coin_sound)
 	coins_burst_sound = AudioStreamPlayer.new()
+	coins_burst_sound.bus = Soundtrack.EFFECTS
 	coins_burst_sound.stream = load("res://sounds/coins_burst.wav")
 	coins_burst_sound.volume_db = -16.0
 	add_child(coins_burst_sound)
@@ -211,6 +220,9 @@ func _ready() -> void:
 	layout_levels()
 	if new_coins > 0:
 		drop_coins(new_coins)
+	if completed + 1 == Progress.SPEED_FROM and not settings_panel.visible \
+			and Progress.speed_access() == Progress.SpeedAccess.READY and not Progress.read("speed_intro_seen"):
+		show_speed_offer()
 
 
 func make_play_button() -> Button:
@@ -239,80 +251,12 @@ func play_button_style(color: Color, pressed: bool) -> StyleBoxFlat:
 
 
 func show_wallpapers() -> void:
-	wallpaper_pending = wallpaper
-	show_settings_card("Фоны", "", [
-		["Подтвердить", UI.GREEN, confirm_wallpaper],
-		["Назад", UI.PURPLE, show_settings],
-	])
-	wallpaper_confirm = settings_buttons.get_child(0) as Button
-	for child in wallpaper_grid.get_children():
-		wallpaper_grid.remove_child(child)
-		child.queue_free()
-	for index in Wallpaper.THEMES.size():
-		wallpaper_grid.add_child(make_wallpaper_preview(index + 1))
-	wallpaper_grid.show()
-	update_wallpaper_selection()
+	open_page()
+	settings_page.build_wallpapers(wallpaper, confirm_wallpaper, show_settings)
 
 
-func make_wallpaper_preview(id: int) -> Button:
-	var tile := UI.button("", UI.PURPLE, preview_wallpaper.bind(id), Vector2(228, 144))
-	tile.accessibility_name = Wallpaper.THEMES[id - 1].name
-	var swatch := Wallpaper.new()
-	swatch.portrait_only = true
-	swatch.mouse_filter = MOUSE_FILTER_IGNORE
-	swatch.position = Vector2(5, 5)
-	swatch.size = Vector2(218, 102)
-	swatch.clip_contents = true
-	swatch.apply(id)
-	tile.add_child(swatch)
-	var caption := UI.label(Wallpaper.THEMES[id - 1].name, 20)
-	caption.mouse_filter = MOUSE_FILTER_IGNORE
-	caption.position = Vector2(5, 108)
-	caption.size = Vector2(218, 30)
-	caption.clip_text = true
-	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tile.add_child(caption)
-	var check := Control.new()
-	check.position = Vector2(192, 72)
-	check.mouse_filter = MOUSE_FILTER_IGNORE
-	check.draw.connect(func():
-		check.draw_circle(Vector2(15, 15), 15, ResultScreen.OUTLINE, true, -1.0, true)
-		check.draw_circle(Vector2(15, 15), 12, Color("7ae3bc"), true, -1.0, true)
-		check.draw_polyline(PackedVector2Array([Vector2(9, 15), Vector2(13, 19), Vector2(21, 11)]),
-			Color("163d39"), 3, true))
-	tile.add_child(check)
-	return tile
-
-
-func preview_wallpaper(id: int) -> void:
-	wallpaper_pending = id
-	update_wallpaper_selection()
-
-
-func update_wallpaper_selection() -> void:
-	wallpaper_confirm.disabled = wallpaper_pending == wallpaper
-	for index in wallpaper_grid.get_child_count():
-		var id := index + 1
-		var tile := wallpaper_grid.get_child(index) as Button
-		var caption := tile.get_child(1) as Label
-		var check := tile.get_child(2) as Control
-		check.visible = id == wallpaper
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("25213d")
-		style.border_color = Color("7ae3bc") if id == wallpaper else Color("4b4778")
-		if id == wallpaper_pending:
-			style.border_color = Color("ffce59")
-		style.set_border_width_all(4)
-		style.set_corner_radius_all(10)
-		for state in ["normal", "hover", "pressed"]:
-			tile.add_theme_stylebox_override(state, style)
-		var status := " · Активный" if id == wallpaper else (" · Выбран" if id == wallpaper_pending else "")
-		tile.accessibility_name = caption.text + status
-		caption.add_theme_color_override("font_color", Color("ffce59") if id == wallpaper_pending else Color.WHITE)
-
-
-func confirm_wallpaper() -> void:
-	wallpaper = wallpaper_pending
+func confirm_wallpaper(id: int) -> void:
+	wallpaper = id
 	Progress.write(Wallpaper.KEY, wallpaper)
 	background.apply(wallpaper)
 	settings_panel.hide()
@@ -489,7 +433,10 @@ func update_lives() -> void:
 		lives_shown = lives
 		lives_heart.queue_redraw()
 	var wait := Progress.next_life_in()
-	lives_label.text = "Макс" if lives >= Progress.MAX_LIVES else Progress.format_wait(wait)
+	if lives > Progress.MAX_LIVES:
+		lives_label.text = "Запас"
+	else:
+		lives_label.text = "Макс" if lives == Progress.MAX_LIVES else Progress.format_wait(wait)
 
 
 # Таймер жизней обновляем раз в полсекунды: каждое обновление читает сохранение с диска.
@@ -502,6 +449,12 @@ func _process(delta: float) -> void:
 		lives_wait = 0.5
 		update_lives()
 		update_install_button()
+		if speed_trial_end > 0:
+			var remaining := speed_trial_end - Progress.now()
+			if remaining > 0:
+				speed_caption.text = UI.timer_text(remaining)
+			else:
+				refresh_speed_badge()
 
 
 # ---------- Монеты ----------
@@ -706,9 +659,10 @@ func draw_menu_badge(button: Button) -> void:
 func make_speed_button(shop_position: Vector2) -> Button:
 	var button := UI.button("", UI.PURPLE, show_speed_offer, Vector2(154, 154))
 	button.name = "SpeedBoostButton"
+	button.disabled = Progress.speed_access() == Progress.SpeedAccess.LOCKED
 	button.position = shop_position + Vector2(0, 166)
 	button.z_index = 1
-	button.tooltip_text = "Скорость ×2"
+	button.tooltip_text = "Скорость ×2 с уровня %d" % Progress.SPEED_FROM if button.disabled else "Скорость ×2"
 	button.accessibility_name = button.tooltip_text
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
@@ -738,41 +692,52 @@ func make_speed_button(shop_position: Vector2) -> Button:
 	multiplier.add_theme_color_override("font_outline_color", ResultScreen.OUTLINE)
 	multiplier.add_theme_constant_override("outline_size", 9)
 	button.add_child(multiplier)
+	if button.disabled:
+		set_badge_icon_locked(icon, true)
+		add_badge_lock(button, Progress.SPEED_FROM)
+	else:
+		speed_badge = PanelContainer.new()
+		speed_badge.mouse_filter = MOUSE_FILTER_IGNORE
+		speed_badge.add_theme_stylebox_override("panel", UI.surface(UI.INSET, 17, 3))
+		speed_badge.position = Vector2(17, 116)
+		speed_badge.size = Vector2(120, 38)
+		button.add_child(speed_badge)
+		refresh_speed_badge()
 	return button
 
 
+func refresh_speed_badge() -> void:
+	speed_trial_end = 0
+	if not speed_badge:
+		return
+	for node in speed_badge.get_children():
+		speed_badge.remove_child(node)
+		node.queue_free()
+	var access := Progress.speed_access()
+	speed_badge.visible = access != Progress.SpeedAccess.OWNED
+	if access == Progress.SpeedAccess.EXPIRED:
+		speed_badge.add_child(UI.crystal_amount(Progress.SPEED_PRICE, 23, 28))
+	elif speed_badge.visible:
+		speed_caption = UI.label("30 мин", 23)
+		if access == Progress.SpeedAccess.TRIAL:
+			speed_trial_end = Progress.read("speed_trial_until")
+			speed_caption.text = UI.timer_text(maxi(0, speed_trial_end - Progress.now()))
+		speed_badge.add_child(speed_caption)
+
+
 func show_speed_offer() -> void:
-	var owned := Progress.can_use_speed_boost()
-	var actions := [["Назад", UI.PURPLE, settings_panel.hide]]
-	if not owned:
-		actions.push_front(["", UI.GREEN, buy_speed_boost])
-	var description := "Панды едут вдвое быстрее!\nМеняй скорость во время игры." if owned else "Панды едут вдвое быстрее\nс самого начала уровня."
-	show_settings_card("Скорость ×2", description, actions)
-	var preview := preload("res://scripts/speed_preview.gd").new()
-	settings_buttons.add_child(preview)
-	settings_buttons.move_child(preview, 0)
-	if owned:
-		preview.multiplier = 2 if Progress.speed_boost_enabled() else 1
-		var selector := UI.speed_button(Callable())
-		UI.update_speed_button(selector, preview.multiplier == 2)
-		selector.pressed.connect(func():
-			preview.multiplier = 1 if preview.multiplier == 2 else 2
-			Progress.set_speed_boost_enabled(preview.multiplier == 2)
-			UI.update_speed_button(selector, preview.multiplier == 2))
-		settings_buttons.add_child(selector)
-		settings_buttons.move_child(selector, 1)
-	else:
-		var purchase := settings_buttons.get_child(1) as Button
-		var price := UI.crystal_amount(SPEED_BOOST_PRICE, 42, 48)
-		price.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		price.offset_bottom = -8
-		purchase.accessibility_name = "Купить за %d кристаллов" % SPEED_BOOST_PRICE
-		purchase.add_child(price)
-
-
-func buy_speed_boost() -> void:
-	Progress.unlock_speed_boost()
-	show_speed_offer()
+	if Progress.speed_access() == Progress.SpeedAccess.LOCKED:
+		return
+	if Progress.read("speed_intro_seen") == 0:
+		Progress.write("speed_intro_seen", 1)
+	show_settings_card("Скорость ×2", "", [])
+	var offer := SpeedOffer.new()
+	offer.closed.connect(func():
+		settings_panel.hide()
+		offer.queue_free()
+		refresh_speed_badge()
+		UI.refresh_crystals(coins_panel))
+	settings_buttons.add_child(offer)
 
 
 func show_shop() -> void:
@@ -812,43 +777,39 @@ func draw_gear(canvas: Control, hole: Color) -> void:
 func make_settings_panel() -> void:
 	settings_panel = ColorRect.new()
 	settings_panel.z_index = 3
-	settings_panel.color = Color(0, 0, 0, 0.65)
+	settings_panel.color = UI.POPUP_DIM
 	settings_panel.set_anchors_preset(PRESET_FULL_RECT)
 	settings_panel.hide()
+	settings_panel.hidden.connect(discard_page)
 	add_child(settings_panel)
 
-	var card := UI.card()
-	card.set_anchors_and_offsets_preset(PRESET_CENTER)
-	card.grow_horizontal = GROW_DIRECTION_BOTH
-	card.grow_vertical = GROW_DIRECTION_BOTH
-	settings_panel.add_child(card)
-
-	var box := VBoxContainer.new()
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	settings_panel.add_child(center)
+	settings_card = UI.card()
+	center.add_child(settings_card)
+	settings_content = VBoxContainer.new()
+	var box := settings_content
 	box.add_theme_constant_override("separation", 20)
-	card.add_child(box)
+	settings_card.add_child(box)
 	settings_title = UI.label("", 56)
 	box.add_child(settings_title)
 	settings_text = UI.label("", 30)
 	box.add_child(settings_text)
 	settings_coins = VBoxContainer.new()
 	box.add_child(settings_coins)
-	wallpaper_grid = GridContainer.new()
-	wallpaper_grid.columns = 2
-	wallpaper_grid.size_flags_horizontal = SIZE_SHRINK_CENTER
-	wallpaper_grid.add_theme_constant_override("h_separation", 12)
-	wallpaper_grid.add_theme_constant_override("v_separation", 12)
-	wallpaper_grid.hide()
-	box.add_child(wallpaper_grid)
 	settings_buttons = VBoxContainer.new()
 	settings_buttons.add_theme_constant_override("separation", 14)
 	box.add_child(settings_buttons)
 
 
 func show_settings_card(title: String, text: String, actions: Array) -> void:
-	wallpaper_grid.hide()
+	discard_page()
+	settings_content.show()
 	settings_title.text = title
 	# Текст с ценой («@» — монетка) собирается из подписей и монеток, обычный — одной подписью.
 	for row in settings_coins.get_children():
+		settings_coins.remove_child(row)
 		row.queue_free()
 	var with_coins := "@" in text
 	settings_text.text = "" if with_coins else text
@@ -860,10 +821,14 @@ func show_settings_card(title: String, text: String, actions: Array) -> void:
 		settings_buttons.remove_child(b)
 		b.queue_free()
 	for a in actions:
-		var b := UI.button(a[0], a[1], a[2])
+		var b := UI.popup_button(a[0], a[1], a[2])
 		if "@" in a[0]:
 			UI.put_price(b, a[0])
 		settings_buttons.add_child(b)
+	show_overlay()
+
+
+func show_overlay() -> void:
 	if not settings_panel.visible:
 		settings_panel.show()
 		settings_panel.modulate.a = 0.0
@@ -902,7 +867,7 @@ func show_ios_install() -> void:
 	guide.add_theme_constant_override("separation", 10)
 	settings_coins.add_child(guide)
 	var subtitle := UI.label("Играй без рамок браузера\nи не потеряй прогресс!", 23)
-	subtitle.add_theme_color_override("font_color", Color("ced4f5"))
+	subtitle.add_theme_color_override("font_color", UI.SECONDARY)
 	guide.add_child(subtitle)
 	add_safari_hint(guide)
 	add_install_step(guide, 1, "Поделиться", "В меню Safari нажми")
@@ -943,7 +908,7 @@ func add_safari_hint(guide: VBoxContainer) -> void:
 func add_install_step(guide: VBoxContainer, step: int, action: String, hint: String) -> void:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("393961")
+	style.bg_color = UI.INSET
 	style.set_corner_radius_all(20)
 	style.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", style)
@@ -954,14 +919,14 @@ func add_install_step(guide: VBoxContainer, step: int, action: String, hint: Str
 	var number := UI.label(str(step), 28)
 	number.custom_minimum_size.x = 36
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	number.add_theme_color_override("font_color", Color("c2baff"))
+	number.add_theme_color_override("font_color", UI.ACCENT)
 	row.add_child(number)
 	var copy := VBoxContainer.new()
 	copy.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(copy)
 	var caption := UI.label(hint, 23)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	caption.add_theme_color_override("font_color", Color("d2d7f4"))
+	caption.add_theme_color_override("font_color", UI.SECONDARY)
 	copy.add_child(caption)
 	var label := UI.label(action, 32)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -985,7 +950,7 @@ func draw_install_icon(icon: Control, step: int) -> void:
 	box.set_corner_radius_all(8)
 	if step == 1:
 		icon.draw_style_box(box, Rect2(7,18,40,34))
-		icon.draw_rect(Rect2(18,17,18,6), Color("393961"))
+		icon.draw_rect(Rect2(18,17,18,6), UI.INSET)
 		icon.draw_line(Vector2(27,34), Vector2(27,3), ink, 4, true)
 		icon.draw_polyline(PackedVector2Array([Vector2(16,14), Vector2(27,3), Vector2(38,14)]), ink, 4, true)
 	else:
@@ -1005,7 +970,7 @@ func show_lessons(page := 0) -> void:
 	var offset := page * 3
 	for i in range(offset, mini(offset + 3, entries.size())):
 		var entry: Array = entries[i]
-		actions.append([entry[1], UI.GREEN, repeat_tutorial.bind(entry[0])])
+		actions.append([entry[1], UI.LESSON, repeat_tutorial.bind(entry[0])])
 	if offset + 3 < entries.size():
 		actions.append(["Ещё уроки", UI.PURPLE, show_lessons.bind(page + 1)])
 	var back := show_settings if page == 0 else show_lessons.bind(page - 1)
@@ -1015,8 +980,13 @@ func show_lessons(page := 0) -> void:
 
 # Замеры живут между сценами, только пока открыт отчёт или идёт запись.
 func show_diagnostics() -> void:
-	var probe := JavaScriptBridge.get_interface("pandaDiagnostics")
+	var probe := JavaScriptBridge.get_interface("pandaDiagnostics") if OS.has_feature("web") else null
 	if probe == null:
+		var memory := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
+		var text := "%s\n%s · %d × %d\n%d кадров/с · %.1f МБ" % [
+			build_caption(), OS.get_name(), get_window().size.x, get_window().size.y,
+			Engine.get_frames_per_second(), memory]
+		show_settings_card("Диагностика", text, [["Назад", UI.PURPLE, show_settings]])
 		return
 	probe.open()
 	var root := get_tree().root
@@ -1042,26 +1012,57 @@ static func sample_web_diagnostics(timer: Timer, probe: JavaScriptObject) -> voi
 		Performance.get_monitor(Performance.MEMORY_STATIC))
 
 
+func discard_page() -> void:
+	if not is_instance_valid(settings_page):
+		return
+	if settings_page.footer != null:
+		settings_scroll = settings_page.list.scroll_vertical
+	settings_card.remove_child(settings_page)
+	settings_page.queue_free()
+	settings_page = null
+
+
+func open_page() -> void:
+	discard_page()
+	settings_content.hide()
+	settings_page = SettingsPage.new()
+	settings_card.add_child(settings_page)
+	show_overlay()
+
+
 func show_settings() -> void:
+	if not settings_panel.visible:
+		settings_scroll = 0
+	open_page()
 	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
-	var version := ""
+	settings_page.add_navigation("Фоны", show_wallpapers, UI.APPEARANCE, SettingsPage.Icon.LANDSCAPE)
+	settings_page.add_navigation("Повторить обучение", show_lessons, UI.LESSON, SettingsPage.Icon.BOOK)
+	settings_page.add_row("Сбросить прогресс", confirm_reset, UI.DANGER, SettingsPage.Icon.RESET)
+	settings_page.add_navigation(test_caption, show_test_settings, UI.TEST_LEVEL, SettingsPage.Icon.FLAG)
+	settings_page.add_navigation("Диагностика", show_diagnostics, UI.ROW, SettingsPage.Icon.PULSE)
+	settings_page.add_navigation("Статистика", show_stats, UI.STATS, SettingsPage.Icon.BARS)
+	settings_page.build_home(settings_panel.hide, build_caption())
+	settings_page.list.set_deferred("scroll_vertical", settings_scroll)
+
+
+func build_caption() -> String:
 	if OS.has_feature("web"):
 		var updates := JavaScriptBridge.get_interface("gameUpdates")
-		if updates != null and updates.build is String:
-			version = "Сборка " + str(updates.build).left(8)
-	var actions := [
-		["Статистика", Color("3188de"), show_stats],
-		["Фоны", Color("5381ed"), show_wallpapers],
-		["Повторить обучение", UI.GREEN, show_lessons],
-		["Сбросить прогресс", Color("cf6659"), confirm_reset],
-		["Назад", UI.PURPLE, settings_panel.hide],
-		[test_caption, Color("6765b0"), show_test_settings],
-	]
-	if OS.has_feature("web") and JavaScriptBridge.get_interface("pandaDiagnostics") != null:
-		actions.insert(3, ["Диагностика", Color("21788c"), show_diagnostics])
-	show_settings_card("Настройки", version, actions)
-	for button in settings_buttons.get_children():
-		button.custom_minimum_size.y = 76 if actions.size() == 7 else 90
+		if updates != null and updates.build is String and not updates.build.is_empty():
+			return "Сборка " + str(updates.build).left(8)
+	var version := str(ProjectSettings.get_setting("application/config/version", ""))
+	if not version.is_empty():
+		return "Сборка " + version
+	if OS.has_feature("editor"):
+		# У запусков из редактора нет номера релиза. Узнаём редакцию по коду игры.
+		if local_build == "":
+			var sources := ""
+			for path in DirAccess.get_files_at("res://scripts"):
+				if path.ends_with(".gd"):
+					sources += FileAccess.get_md5("res://scripts/" + path)
+			local_build = "Сборка dev-" + sources.sha256_text().left(8)
+		return local_build
+	return "Сборка " + str(FileAccess.get_modified_time(OS.get_executable_path()))
 
 
 func show_trials() -> void:
@@ -1082,7 +1083,7 @@ func pilot_choices(values: Array, selected: int, on_select: Callable) -> HBoxCon
 	row.add_theme_constant_override("separation", 10)
 	for i in values.size():
 		var color := UI.GREEN if values[i] == selected else SETTINGS_COLOR
-		var button := UI.button(str(values[i]), color, on_select.bind(values[i]), Vector2(102, 72), 30, 18)
+		var button := UI.popup_button(str(values[i]), color, on_select.bind(values[i]), Vector2(102, 72), 30, 18)
 		for state in ["normal", "hover", "pressed", "focus"]:
 			var style := button.get_theme_stylebox(state)
 			style.content_margin_left = 8
@@ -1107,9 +1108,9 @@ func show_pilot(point := 30, layout := 0) -> void:
 		if entry.seconds:
 			caption += " · " + UI.timer_text(entry.seconds)
 		caption += "\n" + entry.name
-		settings_buttons.add_child(UI.button(caption, Trials.color(id),
+		settings_buttons.add_child(UI.popup_button(caption, Trials.color(id),
 			start_trial.bind(id, point, layout), Vector2(550, 92), 28))
-	settings_buttons.add_child(UI.button("Назад", UI.PURPLE, show_settings))
+	settings_buttons.add_child(UI.popup_button("Назад", UI.PURPLE, show_settings))
 
 
 func show_choice_trials(layout := 0) -> void:
@@ -1120,13 +1121,13 @@ func show_choice_trials(layout := 0) -> void:
 	for id in [3, 2, 0]:
 		var entry: Dictionary = Choice.CARDS[id]
 		var caption := "№%d · %s" % [entry.number, entry.name]
-		settings_buttons.add_child(UI.button(caption, Trials.color(id),
+		settings_buttons.add_child(UI.popup_button(caption, Trials.color(id),
 			start_trial.bind(id, Choice.POINT, layout), Vector2(550, 92), 31))
-	settings_buttons.add_child(UI.button("Результаты · %d" % Choice.history.size(), UI.GREEN,
+	settings_buttons.add_child(UI.popup_button("Результаты · %d" % Choice.history.size(), UI.GREEN,
 		show_choice_results.bind(layout)))
 	if not Choice.saved:
 		settings_buttons.add_child(UI.label("Журнал доступен до закрытия игры", 26))
-	settings_buttons.add_child(UI.button("Назад", UI.PURPLE, show_settings))
+	settings_buttons.add_child(UI.popup_button("Назад", UI.PURPLE, show_settings))
 
 
 func show_choice_results(layout: int) -> void:
@@ -1144,22 +1145,22 @@ func show_choice_results(layout: int) -> void:
 	settings_buttons.add_child(report)
 	var status := UI.label("Скопируйте отчёт и вставьте в чат", 26)
 	settings_buttons.add_child(status)
-	settings_buttons.add_child(UI.button("Скопировать отчёт", UI.GREEN, func():
+	settings_buttons.add_child(UI.popup_button("Скопировать отчёт", UI.GREEN, func():
 		report.grab_focus()
 		report.select_all()
 		DisplayServer.clipboard_set(report.text)
 		status.text = "Вставьте отчёт в чат" if not OS.has_feature("web") else "Если буфер пуст, скачайте файл"
 	))
 	if OS.has_feature("web"):
-		settings_buttons.add_child(UI.button("Скачать JSON", Color("3188de"), func():
+		settings_buttons.add_child(UI.popup_button("Скачать JSON", Color("3188de"), func():
 			JavaScriptBridge.download_buffer(report.text.to_utf8_buffer(), "panda-13-4-10.json", "application/json")
 		))
-	settings_buttons.add_child(UI.button("Очистить журнал", Color("cf6659"), func():
+	settings_buttons.add_child(UI.popup_button("Очистить журнал", UI.DANGER, func():
 		show_settings_card("Очистить журнал?", "Будут удалены только результаты\nдиагностики этих трёх копий", [
 			["Отмена", UI.PURPLE, show_choice_results.bind(layout)],
-			["Удалить", Color("cf6659"), clear_choice_results.bind(layout)]])
+			["Удалить", UI.DANGER, clear_choice_results.bind(layout)]])
 	))
-	settings_buttons.add_child(UI.button("Назад", UI.PURPLE, back))
+	settings_buttons.add_child(UI.popup_button("Назад", UI.PURPLE, back))
 
 
 func clear_choice_results(layout: int) -> void:
@@ -1188,7 +1189,7 @@ func show_test_settings() -> void:
 	var picker := UI.TestLevelPicker.new(clampi(completed + 1, 1, Level.count()))
 	var actions := [["Играть", UI.GREEN, apply_test_level.bind(picker)]]
 	if Progress.test_config != null:
-		actions.append(["Выйти из теста", Color("cf6659"), stop_test_level])
+		actions.append(["Выйти из теста", UI.DANGER, stop_test_level])
 	actions.append(["Назад", UI.PURPLE, show_settings])
 	show_settings_card("Тестовый режим", "Уровни 1–%d" % Level.count(), actions)
 	settings_buttons.add_child(picker)
@@ -1213,7 +1214,7 @@ func stop_test_level() -> void:
 
 func confirm_reset() -> void:
 	show_settings_card("Сбросить?", "Все пройденные уровни\nснова станут закрыты", [
-		["Да, сбросить", UI.ORANGE, reset_progress],
+		["Да, сбросить", UI.DANGER, reset_progress],
 		["Отмена", UI.PURPLE, show_settings],
 	])
 

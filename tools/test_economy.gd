@@ -42,9 +42,9 @@ func calendar_cycle() -> void:
 
 func life_cycle() -> void:
 	Progress.test_config = ConfigFile.new()
-	Progress.write("coins", 1600)
+	Progress.write("coins", 1000)
 	Progress.lose_life(0)
-	assert(Progress.lives() == 5 and not Progress.buy_life() and Progress.coins() == 1600)
+	assert(Progress.lives() == 5 and not Progress.buy_life() and Progress.coins() == 1000)
 	for i in 6:
 		Progress.lose_life(1)
 	assert(Progress.lives() == 0)
@@ -57,10 +57,10 @@ func life_cycle() -> void:
 	for i in 2:
 		assert(Progress.buy_life())
 		reload_profile()
-		assert(Progress.lives() == 3 + i and Progress.coins() == 800 - 800 * i)
+		assert(Progress.lives() == 3 + i and Progress.coins() == 500 - 500 * i)
 		assert(abs(remaining - Progress.next_life_in()) <= 2)
-	Progress.write("coins", 799)
-	assert(not Progress.buy_life() and Progress.coins() == 799 and Progress.lives() == 4)
+	Progress.write("coins", 499)
+	assert(not Progress.buy_life() and Progress.coins() == 499 and Progress.lives() == 4)
 	Progress.write("lives_since", since - 10 * Progress.LIFE_SECONDS)
 	assert(Progress.lives() == 5 and Progress.next_life_in() == 0)
 	Progress.lose_life(1)
@@ -73,12 +73,12 @@ func campaign() -> void:
 	for i in 200:
 		assert(Progress.complete(i))
 		if i == 9:
-			assert(Progress.buy_booster("slot") and Progress.coins() == 0)
-			assert(Progress.take_coins_to_show() == 0)
+			assert(Progress.buy_booster("slot") and Progress.coins() == 100)
+			assert(Progress.take_coins_to_show() == 100)
 		if (i + 1) % 20 == 0:
-			print("economy,",i + 1,",",Progress.coins() + 400,",",Progress.crystals())
-	assert(Progress.coins() == 7600 and Progress.crystals() == 78)
-	assert(Progress.can_use_speed_boost() and not Progress.has_speed_boost())
+			print("economy,",i + 1,",",Progress.coins() + Progress.booster_price("slot"),",",Progress.crystals())
+	assert(Progress.coins() == 7700 and Progress.crystals() == 78)
+	assert(not Progress.can_use_speed_boost() and Progress.start_speed_trial())
 	Progress.set_speed_boost_enabled(true)
 	assert(Progress.speed_boost_enabled() and Progress.crystals() == 78)
 	print("PASS campaign balances and speed access")
@@ -109,7 +109,7 @@ func budget(slot_interval: int, life_interval: int, days: int) -> void:
 				lives += 1
 			else:
 				refused += 1
-		assert(Progress.coins() == n * 40 + daily - bought * 400 - lives * 800)
+		assert(Progress.coins() == n * 40 + daily - bought * Progress.booster_price("slot") - lives * Progress.LIFE_PRICE)
 		assert(Progress.coins() >= 0)
 		if n % 20 == 0:
 			reload_profile()
@@ -137,7 +137,7 @@ func run() -> void:
 	menu.show_daily_rewards()
 	assert(menu.daily_rewards == null)
 	assert(Progress.complete(8))
-	Progress.write("coins", 1560)
+	Progress.write("coins", 960)
 	Progress.lose_life(2)
 	Progress.lose_life(2)
 	reload_current_scene()
@@ -152,7 +152,7 @@ func run() -> void:
 		await process_frame
 	panel.claim.pressed.emit()
 	panel.collect()
-	assert(Progress.coins() == 1600 and panel.claim.disabled and panel.progress.value == 1)
+	assert(Progress.coins() == 1000 and panel.claim.disabled and panel.progress.value == 1)
 	panel.hide()
 	menu.show_daily_rewards()
 	assert(panel.claim.disabled)
@@ -162,7 +162,7 @@ func run() -> void:
 		var buy: Button = menu.settings_buttons.get_child(0)
 		buy.pressed.emit()
 		buy.pressed.emit()
-		assert(Progress.coins() == 800 - 800 * i and Progress.lives() == 4 + i)
+		assert(Progress.coins() == 500 - 500 * i and Progress.lives() == 4 + i)
 		assert(int(menu.coins_label.text) >= 0)
 	for i in 170:
 		await process_frame

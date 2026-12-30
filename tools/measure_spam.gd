@@ -35,6 +35,7 @@ func run() -> void:
 
 func attempt(n: int, layout: int, trial: int, mode: String, speed: int) -> void:
 	Progress.test_config = ConfigFile.new()
+	Progress.write("speed_boost", 1)
 	Progress.write("guide_skip", 1)
 	Progress.write("campaign_layout_%d" % (n - 1), layout)
 	Progress.set_speed_boost_enabled(speed == 2)

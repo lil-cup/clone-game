@@ -4,6 +4,7 @@ extends "res://tools/measure_scene.gd"
 func run() -> void:
 	assert(DisplayServer.get_name() != "headless")
 	Progress.test_config = ConfigFile.new()
+	Progress.write("speed_boost", 1)
 	Progress.write("guide_skip", 1)
 	for kind in BoosterBar.KINDS:
 		Progress.take_booster_gift(kind.id)

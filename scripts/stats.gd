@@ -2,7 +2,7 @@ extends VBoxContainer
 
 const Campaign := preload("res://scripts/campaign.gd")
 const GOLD := Color("ffda70")
-const MUTED := Color("c2c5e8")
+const MUTED := Color("d2e3ff")
 const SIZE := 10
 const TITLES := {
 	"launch": "Запуск панды", "charges": "Заряды панды", "reserve": "Запас",
@@ -30,6 +30,8 @@ func _init(completed: int, shop_from: int) -> void:
 			events.append([n, "Потеря жизни при проигрыше"])
 		if n == Progress.DAILY_REWARDS_FROM:
 			events.append([n, "Ежедневные награды"])
+		if n == Progress.SPEED_FROM:
+			events.append([n, "Пробная скорость ×2"])
 		if n == shop_from:
 			events.append([n, "Магазин"])
 	custom_minimum_size.x = 552
@@ -39,8 +41,8 @@ func _init(completed: int, shop_from: int) -> void:
 	body.add_theme_constant_override("separation", 6)
 	var names := ["Прогресс", "Открытия", "Уровни"]
 	for i in names.size():
-		var tab := UI.button(names[i], Color("3884df"), show_tab.bind(i), Vector2(180, 76), 29, 20)
-		tab.add_theme_stylebox_override("disabled", UI.button_style(UI.GREEN, false, 20))
+		var tab := UI.popup_button(names[i], UI.ROW, show_tab.bind(i), Vector2(180, 76), 29, 20)
+		tab.add_theme_stylebox_override("disabled", UI.surface(UI.ACCEPT, 20))
 		tab.add_theme_color_override("font_disabled_color", Color.WHITE)
 		tab.size_flags_horizontal = SIZE_EXPAND_FILL
 		tabs.add_child(tab)
@@ -93,18 +95,18 @@ func show_tab(index: int) -> void:
 				UI.DIFFICULTY_COLORS[tier].lightened(0.44), GOLD if i == done else MUTED)
 	var nav := HBoxContainer.new()
 	body.add_child(nav)
-	var back := UI.button("Назад", UI.PURPLE, go.bind(index, page - 1), Vector2(145, 76), 29)
+	var back := UI.popup_button("Назад", UI.PURPLE, go.bind(index, page - 1), Vector2(145, 76), 29)
 	back.disabled = first == 0
 	nav.add_child(back)
 	if index == 2:
-		var jump := UI.button("%d–%d ▾" % [first + 1, last], Color("3884df"), ranges, Vector2(230, 76), 30)
+		var jump := UI.popup_button("%d–%d ▾" % [first + 1, last], UI.ROW, ranges, Vector2(230, 76), 30)
 		jump.size_flags_horizontal = SIZE_EXPAND_FILL
 		nav.add_child(jump)
 	else:
 		var page_label := UI.label("%d / %d" % [page + 1, ceili(float(count) / SIZE)], 30)
 		page_label.size_flags_horizontal = SIZE_EXPAND_FILL
 		nav.add_child(page_label)
-	var next := UI.button("Далее", UI.PURPLE, go.bind(index, page + 1), Vector2(145, 76), 29)
+	var next := UI.popup_button("Далее", UI.PURPLE, go.bind(index, page + 1), Vector2(145, 76), 29)
 	next.disabled = last == count
 	nav.add_child(next)
 
@@ -122,9 +124,9 @@ func ranges() -> void:
 	body.add_child(grid)
 	for start in range(0, Level.count(), SIZE):
 		var page := floori(float(start) / SIZE)
-		var color := UI.GREEN if page == pages[2] else Color("3884df")
+		var color := UI.GREEN if page == pages[2] else UI.ROW
 		var title := "%d–%d" % [start + 1, mini(start + SIZE, Level.count())]
-		var jump := UI.button(title, color, go.bind(2, page), Vector2(142, 90), 26, 18)
+		var jump := UI.popup_button(title, color, go.bind(2, page), Vector2(142, 90), 26, 18)
 		for state in ["normal", "hover", "pressed", "disabled"]:
 			var style := jump.get_theme_stylebox(state) as StyleBoxFlat
 			style.content_margin_left = 6
@@ -156,7 +158,7 @@ func summary() -> void:
 	bar.custom_minimum_size.y = 16
 	for key in ["background", "fill"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = UI.GREEN if key == "fill" else UI.CARD_BORDER
+		style.bg_color = UI.ACCENT if key == "fill" else UI.INSET
 		style.set_corner_radius_all(8)
 		bar.add_theme_stylebox_override(key, style)
 	body.add_child(bar)

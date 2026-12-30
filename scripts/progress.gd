@@ -4,8 +4,11 @@ class_name Progress
 # пройденные закрыты, открыт только следующий за ними.
 
 const PATH := "user://progress.cfg"
-# Временный доступ к ×2 для проверки мобильной производительности.
-const FREE_SPEED_TEST := true
+const SPEED_FROM := 10
+const SPEED_TRIAL_SECONDS := 30 * 60
+const SPEED_PRICE := 200
+enum SpeedAccess { LOCKED, READY, TRIAL, EXPIRED, OWNED }
+
 const WEB_KEY := "clone-game.progress"
 const REVISION_KEY := "revision"
 
@@ -18,11 +21,19 @@ const DAILY_COINS := [40, 40, 40, 40, 60, 60, 120]
 const MAX_LIVES := 5
 const LIFE_SECONDS := 24 * 60 * 60  # за сколько восстанавливается одна жизнь (сутки)
 const FREE_LEVELS := 1         # на обучении (первом уровне) жизни не тратятся
-const LIFE_PRICE := 800        # жизнь можно купить за монеты
-const BOOSTER_PRICE := 400     # любой бустер тоже
+const LIFE_PRICE := 500
+const LIFE_PACKS := {1: LIFE_PRICE, 5: 2000, 10: 3500}
+const BOOSTER_PRICES := {"slot": 300, "pick": 500, "shuffle": 600}
 const BOOSTER_GIFT_AMOUNT := 3
 
+const MUSIC_VOLUME := "music_volume"
+const EFFECTS_VOLUME := "effects_volume"
 static var test_config: ConfigFile
+
+
+# У старых профилей без ползунков остаётся прежняя громкость.
+static func volume(key: String) -> int:
+	return clampi(load_config().get_value("progress", key, 100), 0, 100)
 
 
 # Сколько уровней пройдено. Он же — номер (с нуля) единственного открытого уровня.
@@ -97,28 +108,57 @@ static func crystals() -> int:
 	return read("crystals")
 
 
+# Конец пробы сохраняем даже после истечения срока и сброса прохождения.
+# У купивших ускорение до появления пробы сохраняется постоянный доступ.
+static func speed_access(cfg: ConfigFile = null) -> SpeedAccess:
+	if cfg == null:
+		cfg = load_config()
+	if cfg.get_value("progress", "speed_boost", 0) != 0:
+		return SpeedAccess.OWNED
+	var until := int(cfg.get_value("progress", "speed_trial_until", 0))
+	if until > 0:
+		return SpeedAccess.TRIAL if until > now() else SpeedAccess.EXPIRED
+	if int(cfg.get_value("progress", "campaign_completed", 0)) + 1 < SPEED_FROM:
+		return SpeedAccess.LOCKED
+	return SpeedAccess.READY
+
+
 static func has_speed_boost() -> bool:
-	return read("speed_boost") != 0
+	return speed_access() == SpeedAccess.OWNED
 
 
 static func can_use_speed_boost() -> bool:
-	return FREE_SPEED_TEST or has_speed_boost()
+	return speed_access() in [SpeedAccess.OWNED, SpeedAccess.TRIAL]
 
 
 static func speed_boost_enabled() -> bool:
-	if not can_use_speed_boost():
-		return false
-	var mode := read("belt_speed_mode")
-	return mode == 2 or (mode == 0 and has_speed_boost())
+	return can_use_speed_boost() and read("belt_speed_mode") != 1
 
 
 static func set_speed_boost_enabled(enabled: bool) -> void:
 	write("belt_speed_mode", 2 if enabled else 1)
 
 
-static func unlock_speed_boost() -> void:
-	# Пока покупка тестовая: баланс кристаллов не меняется.
-	write("speed_boost", 1)
+static func start_speed_trial() -> bool:
+	var cfg := load_config()
+	if speed_access(cfg) != SpeedAccess.READY:
+		return false
+	cfg.set_value("progress", "speed_trial_until", now() + SPEED_TRIAL_SECONDS)
+	cfg.set_value("progress", "belt_speed_mode", 2)
+	save_config(cfg)
+	return true
+
+
+static func buy_speed_boost() -> bool:
+	var cfg := load_config()
+	var balance := int(cfg.get_value("progress", "crystals", 0))
+	if speed_access(cfg) != SpeedAccess.EXPIRED or balance < SPEED_PRICE:
+		return false
+	cfg.set_value("progress", "crystals", balance - SPEED_PRICE)
+	cfg.set_value("progress", "speed_boost", 1)
+	cfg.set_value("progress", "belt_speed_mode", 2)
+	save_config(cfg)
+	return true
 
 
 static func coins() -> int:
@@ -146,14 +186,21 @@ static func use_booster(id: String) -> void:
 	write(booster_key("boosters", id), maxi(boosters(id) - 1, 0))
 
 
-# Купить один бустер за монеты. false — монет не хватает.
+static func booster_price(id: String) -> int:
+	return BOOSTER_PRICES.get(id, 0)
+
+
+# Сумму проверяем в момент покупки. Баланс и заряд сохраняем вместе.
 static func buy_booster(id: String) -> bool:
+	var price := booster_price(id)
+	if price <= 0:
+		return false
 	var cfg := load_config()
 	var balance := int(cfg.get_value("progress", "coins", 0))
-	if balance < BOOSTER_PRICE:
+	if balance < price:
 		return false
 	var key := booster_key("boosters", id)
-	cfg.set_value("progress", "coins", balance - BOOSTER_PRICE)
+	cfg.set_value("progress", "coins", balance - price)
 	cfg.set_value("progress", key, int(cfg.get_value("progress", key, 0)) + 1)
 	save_config(cfg)
 	return true
@@ -179,17 +226,22 @@ static func booster_key(key: String, id: String) -> String:
 	return key if id == "slot" else key + "_" + id
 
 
-# Храним не сколько жизней есть, а сколько потеряно: у нового игрока по умолчанию 0 потерь = полные жизни.
+# Сохраняем старый счётчик потерь. Купленный сверх пяти запас тратится первым.
 # lives_since — когда началось восстановление следующей жизни.
 static func lives() -> int:
 	var cfg := refill()
-	return MAX_LIVES - int(cfg.get_value("progress", "lives_lost", 0))
+	return MAX_LIVES - int(cfg.get_value("progress", "lives_lost", 0)) + int(cfg.get_value("progress", "extra_lives", 0))
 
 
 static func lose_life(level_index: int) -> void:
 	if level_index < FREE_LEVELS:
 		return
 	var cfg := refill()
+	var extra := int(cfg.get_value("progress", "extra_lives", 0))
+	if extra > 0:
+		cfg.set_value("progress", "extra_lives", extra - 1)
+		save_config(cfg)
+		return
 	var lost := int(cfg.get_value("progress", "lives_lost", 0))
 	if lost == 0:
 		cfg.set_value("progress", "lives_since", now())
@@ -197,16 +249,25 @@ static func lose_life(level_index: int) -> void:
 	save_config(cfg)
 
 
-# Купить одну жизнь за монеты. false — жизни и так полные или монет не хватает.
-# Таймер следующей жизни не сбрасывается: купленная жизнь не отнимает накопленное время.
+# Быстрая покупка из меню только восполняет недостающую жизнь.
 static func buy_life() -> bool:
+	return buy_lives(1, true)
+
+
+static func buy_lives(amount: int, refill_only := false) -> bool:
+	var price: int = LIFE_PACKS.get(amount, 0)
+	if price <= 0:
+		return false
 	var cfg := refill()
 	var lost := int(cfg.get_value("progress", "lives_lost", 0))
 	var balance := int(cfg.get_value("progress", "coins", 0))
-	if lost <= 0 or balance < LIFE_PRICE:
+	if (refill_only and lost < amount) or balance < price:
 		return false
-	cfg.set_value("progress", "coins", balance - LIFE_PRICE)
-	cfg.set_value("progress", "lives_lost", lost - 1)
+	cfg.set_value("progress", "coins", balance - price)
+	cfg.set_value("progress", "lives_lost", maxi(lost - amount, 0))
+	if amount > lost:
+		var extra := int(cfg.get_value("progress", "extra_lives", 0))
+		cfg.set_value("progress", "extra_lives", extra + amount - lost)
 	save_config(cfg)
 	return true
 
@@ -248,11 +309,16 @@ static func start_test(level: int) -> void:
 	if test_config == null:
 		var wallpaper := read("menu_wallpaper")
 		var speed_mode := read("belt_speed_mode")
+		var music := volume(MUSIC_VOLUME)
+		var effects := volume(EFFECTS_VOLUME)
 		test_config = ConfigFile.new()
 		test_config.set_value("progress", "menu_wallpaper", wallpaper)
 		test_config.set_value("progress", "belt_speed_mode", speed_mode)
+		test_config.set_value("progress", MUSIC_VOLUME, music)
+		test_config.set_value("progress", EFFECTS_VOLUME, effects)
 	test_config.set_value("progress", "campaign_completed", level - 1)
 	test_config.set_value("progress", "lives_lost", 0)
+	test_config.set_value("progress", "extra_lives", 0)
 	test_config.set_value("progress", "lives_since", 0)
 
 

@@ -3,7 +3,9 @@ extends HBoxContainer
 
 # Панель бустеров внизу экрана игры с первого уровня.
 # Каждый бустер открывается со своего уровня, до этого его ячейка под замком.
-# Бустеры можно применять, пока есть заряды. Кончились — можно купить (Progress.BOOSTER_PRICE).
+# Когда заряды закончились, плюс открывает предложение купить один заряд.
+
+const SHOP := preload("res://scenes/shop.tscn")
 
 const FACE := Color("35baff")
 const FAST_FACE := Color("ffa536")
@@ -76,7 +78,7 @@ func build() -> void:
 			add_child(make_booster(kind.id))
 		else:
 			add_child(make_locked(unlock_level))
-	if game.speed_boost_available:
+	if game.speed_access != Progress.SpeedAccess.LOCKED:
 		speed_button = make_speed_booster()
 		add_child(speed_button)
 		refresh_speed_button()
@@ -85,6 +87,8 @@ func build() -> void:
 
 func disc_color(b: Button) -> Color:
 	if b.disabled:
+		return LOCKED
+	if b == speed_button and game.speed_access == Progress.SpeedAccess.EXPIRED:
 		return LOCKED
 	return FAST_FACE if b == speed_button and game.speed_boost_active else FACE
 
@@ -117,8 +121,17 @@ func make_speed_booster() -> Button:
 			button.draw_line(Vector2(x+4, 24), Vector2(x+12, 24), Color.WHITE, 3, true)
 		var font := UI.number_font()
 		var value := speed_multiplier_text()
-		button.draw_string_outline(font, Vector2(0, 82), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 29, 7, ResultScreen.OUTLINE)
-		button.draw_string(font, Vector2(0, 82), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 29, Color.WHITE))
+		var font_size := 29
+		if not game.timed_round and game.speed_access == Progress.SpeedAccess.READY:
+			value = "30 мин"
+			font_size = 21
+		if not game.timed_round and game.speed_access == Progress.SpeedAccess.EXPIRED:
+			button.draw_set_transform(Vector2(51, 74), 0, Vector2.ONE * 0.6)
+			draw_lock(button)
+			button.draw_set_transform(Vector2.ZERO)
+			return
+		button.draw_string_outline(font, Vector2(0, 82), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, font_size, 7, ResultScreen.OUTLINE)
+		button.draw_string(font, Vector2(0, 82), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, font_size, Color.WHITE))
 	return button
 
 
@@ -130,6 +143,10 @@ func refresh_speed_button() -> void:
 			label += ". Автоматическое ускорение последних пяти панд."
 		else:
 			label += ". На уровне с таймером последние пять панд ускоряются автоматически."
+	elif game.speed_access == Progress.SpeedAccess.READY:
+		label = "Попробовать ускорение на 30 минут"
+	elif game.speed_access == Progress.SpeedAccess.EXPIRED:
+		label = "Купить ускорение за %d кристаллов" % Progress.SPEED_PRICE
 	speed_button.accessibility_name = label
 	speed_button.tooltip_text = label if game.timed_round else ""
 	speed_button.queue_redraw()
@@ -137,6 +154,7 @@ func refresh_speed_button() -> void:
 
 func make_booster(id: String) -> Button:
 	var b := make_disc(use.bind(id))
+	b.process_mode = Node.PROCESS_MODE_PAUSABLE
 	b.accessibility_name = caption(id)
 	# Значок — Node2D: он «дышит», пока бустер ждёт цель, а контролы при этом дёргаются по пикселям.
 	var icon := Node2D.new()
@@ -235,13 +253,27 @@ func use(id: String) -> void:
 # Бустеров этого вида нет — предлагаем купить. Купленный добавляется к счётчику,
 # а применяется, как обычно, нажатием на бустер.
 func offer(id: String) -> void:
+	if game.get_tree().paused:
+		return
 	game.get_tree().paused = true
-	game.hud.add_child(CardScreen.buy_booster(id, func():
-		game.get_tree().paused = false
-		if Progress.buy_booster(id):
-			game.update_coins_label()
-			refresh()
-			bump(buttons[id].badge), func(): game.get_tree().paused = false))
+	game.hud.add_child(CardScreen.buy_booster(id, purchase.bind(id), finish_offer))
+
+
+func purchase(id: String) -> void:
+	if Progress.buy_booster(id):
+		finish_offer()
+		bump(buttons[id].badge)
+		return
+	# Магазин остаётся в том же раунде. Между окнами не запускаем ленту и таймер.
+	var shop := SHOP.instantiate()
+	shop.return_to_game = finish_offer
+	game.hud.add_child(shop)
+
+
+func finish_offer() -> void:
+	game.update_coins_label()
+	refresh()
+	game.get_tree().paused = false
 
 
 # Кружок со счётчиком подпрыгивает, чтобы было видно, что бустер прибавился.

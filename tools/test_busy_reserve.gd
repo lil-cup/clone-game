@@ -23,6 +23,7 @@ func run() -> void:
 
 func load_game(fast: bool) -> Game:
 	Progress.test_config = ConfigFile.new()
+	Progress.write("speed_boost", 1)
 	Progress.write("guide_skip", 1)
 	for kind in BoosterBar.KINDS:
 		Progress.take_booster_gift(kind.id)

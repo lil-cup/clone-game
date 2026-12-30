@@ -29,6 +29,10 @@ func run() -> void:
 
 func trial(n: int, variant: int, mode: String) -> void:
 	Progress.test_config = ConfigFile.new()
+	if mode == "speed":
+		# Сравниваем скорости на одной карте с уже купленным ускорением.
+		Progress.write("speed_boost", 1)
+		Progress.set_speed_boost_enabled(false)
 	Progress.write("guide_skip", 1)
 	Progress.write("campaign_layout_%d" % (n - 1), variant)
 	for kind in BoosterBar.KINDS:
@@ -43,6 +47,7 @@ func trial(n: int, variant: int, mode: String) -> void:
 	if mode == "speed":
 		game.toggle_speed()
 		used = game.speed_boost_active
+		assert(used == (not game.timed_round))
 	if mode == "slot":
 		game.booster_bar.use("slot")
 		used = game.belt_limit == Game.MAX_ON_BELT + 1

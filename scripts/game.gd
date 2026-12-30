@@ -81,7 +81,8 @@ const GeneratorBank = preload("res://scripts/generator_bank.gd")
 var block_pipe: Variant
 var reward_claimed := false
 var belt_speed := SPEED
-var speed_boost_available := false
+var speed_access := Progress.SpeedAccess.LOCKED
+var speed_trial_end := 0
 var speed_boost_active := false
 var timed_round := false
 var frame_time := 1.0 / 60.0  # сглаженное время кадра для движения ленты (см. steady_delta)
@@ -131,6 +132,7 @@ var belt_label: Label
 var belt_badge: Control
 var belt_badge_tween: Tween
 var coins_label: Label
+var coins_counter: HBoxContainer
 var result_panel: Control
 var result_title: Label
 var result_text: Label
@@ -154,8 +156,7 @@ func _ready() -> void:
 		time_left = Level.time_limit_for(level_index)
 	# Ограничение действует до выхода из раунда, даже когда таймер обнулился.
 	timed_round = time_left > 0.0
-	speed_boost_available = Progress.can_use_speed_boost()
-	speed_boost_active = not timed_round and Progress.speed_boost_enabled()
+	read_speed_access()
 	belt_speed = SPEED * ENDGAME_BOOST if speed_boost_active else SPEED
 	blocks_remaining = level.blocks_left()
 	bullet_mesh.radius = 0.25
@@ -288,6 +289,9 @@ func _process(delta: float) -> void:
 	if finished:
 		update_links()
 		return
+	# Возврат из фона тоже учитывает реальное время. Не читаем сохранение каждый кадр.
+	if speed_trial_end > 0 and Progress.now() >= speed_trial_end:
+		sync_speed_access()
 	if time_label and not board_cleared:
 		time_left = maxf(0.0, time_left - delta)
 		update_time_label()
@@ -1038,6 +1042,7 @@ func make_sounds() -> void:
 
 func make_player(stream: AudioStream, polyphony: int) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
+	player.bus = Soundtrack.EFFECTS
 	player.stream = stream
 	player.max_polyphony = polyphony
 	add_child(player)
@@ -1263,7 +1268,7 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	var pause_button := make_pause_button()
 	pause_button.position.y = center_y - 40.0
 	hud.add_child(pause_button)
-	var coins_counter := make_coins_counter()
+	coins_counter = make_coins_counter()
 	hud.add_child(coins_counter)
 	UI.center_header_counter(coins_counter, center_y)
 
@@ -1294,7 +1299,7 @@ func make_hud(background_layer: CanvasLayer) -> void:
 
 
 	result_panel = ColorRect.new()
-	result_panel.color = Color(0, 0, 0, 0.65)
+	result_panel.color = UI.POPUP_DIM
 	result_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	result_panel.hide()
 	hud.add_child(result_panel)
@@ -1354,8 +1359,34 @@ func make_pause_button() -> Button:
 	return button
 
 
+func read_speed_access() -> void:
+	speed_access = Progress.speed_access()
+	speed_trial_end = Progress.read("speed_trial_until") if speed_access == Progress.SpeedAccess.TRIAL else 0
+	speed_boost_active = not timed_round and Progress.speed_boost_enabled()
+
+
+func sync_speed_access() -> void:
+	var previous := speed_boost_active
+	read_speed_access()
+	if speed_boost_active != previous:
+		belt_speed = target_belt_speed()
+	booster_bar.refresh_speed_button()
+
+
 func toggle_speed() -> void:
-	if finished or timed_round:
+	if finished or timed_round or get_tree().paused or speed_access == Progress.SpeedAccess.LOCKED:
+		return
+	if not Progress.can_use_speed_boost():
+		sync_speed_access()
+		get_tree().paused = true
+		show_panel("Скорость ×2", "")
+		var offer := preload("res://scripts/speed_offer.gd").new()
+		offer.closed.connect(func():
+			offer.queue_free()
+			sync_speed_access()
+			UI.refresh_crystals(coins_counter)
+			resume())
+		result_buttons.add_child(offer)
 		return
 	speed_boost_active = not speed_boost_active
 	belt_speed = target_belt_speed()
@@ -1364,7 +1395,7 @@ func toggle_speed() -> void:
 
 
 func add_button(text: String, action: Callable, color: Color) -> void:
-	result_buttons.add_child(UI.button(text, color, action))
+	result_buttons.add_child(UI.popup_button(text, color, action))
 
 
 # Показывает карточку поверх игры с новым набором кнопок.
