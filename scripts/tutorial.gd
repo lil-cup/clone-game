@@ -36,6 +36,8 @@ static func replay_entries() -> Array:
 		if key.is_empty():
 			continue
 		var title: String = names[key] if names.has(key) else MESSAGES[key][0]
+		if key == "pair" and number == Campaign.unlock_at("shuffle"):
+			title = names.shuffle + " и пары"
 		entries.append([number, "%d · %s" % [number, title]])
 	return entries
 
@@ -189,8 +191,7 @@ func place() -> void:
 	elif step == Step.INTRO:
 		focus = Targets.frame(game, intro_key.trim_prefix("guide_"))
 	elif step == Step.PRACTICE and is_instance_valid(target):
-		focus = Targets.around(game, target.global_position, Game.BIG)
-		focus = focus.expand(game.camera.unproject_position(target.label.global_position) - Vector2.DOWN * 26)
+		focus = game.panda_screen_area(target)
 		hit_area.position = focus.position
 		hit_area.size = focus.size
 	elif step == Step.BOOST:
@@ -242,7 +243,7 @@ func _process(delta: float) -> void:
 		hand.rotation = -side * PI / 2.0 + 0.35
 		hand.position = focus.get_center() + Vector2(side * focus.size.x * 0.4, 0)
 	elif is_instance_valid(target):
-		hand.position = game.camera.unproject_position(target.global_position + Vector3(0.3, 0, 1))
+		hand.position = game.panda_screen_area(target).get_center()
 	elif step != Step.BOOST:
 		hand.hide()
 	if step == Step.RESERVE or is_instance_valid(charging) or not marks.is_empty():

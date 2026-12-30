@@ -24,7 +24,7 @@ func run() -> void:
 			continue
 		for variant in campaign.describe(n).variants:
 			await attempt(n, variant, false)
-			if n >= campaign.LESSONS.find_key(PICK) and not args.has("solo"):
+			if n >= campaign.unlock_at(PICK) and not args.has("solo"):
 				await attempt(n, variant, true)
 	if root.has_node("Soundtrack"):
 		root.get_node("Soundtrack").stop()

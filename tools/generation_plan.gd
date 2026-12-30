@@ -57,7 +57,7 @@ static func profile(row: Dictionary) -> Dictionary:
 		score = lerpf(SCORE[tier][i-1],SCORE[tier][i],t)
 		break
 	# Урок или передышка уже учтены в index. Не применяем обе скидки.
-	var factor: float = row.index / base if tier == "E" and (row.recovery or not row.lesson.is_empty()) else 1.0
+	var factor: float = row.index / base if tier == "E" and (row.recovery or P.eased_level(n)) else 1.0
 	score = snappedf(score * factor,0.01)
 	var scale := score / float(SCORE[tier][3])
 	var size := sizes(n)

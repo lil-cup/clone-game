@@ -97,6 +97,9 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	root.get_node("Soundtrack").stop()
-	await create_timer(0.15).timeout
+	unload_current_scene()
+	for i in 12:
+		OS.delay_msec(15)
+		await process_frame
 	print("PASS уроки кампании, резерв, пропуск, повтор")
 	quit()

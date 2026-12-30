@@ -6,7 +6,7 @@ func _initialize() -> void:
 func run() -> void:
 	Progress.test_config = ConfigFile.new()
 	Progress.take_booster_gift("slot")
-	for number in [8, 14, 20]:
+	for number in [8, 11, 14]:
 		Game.level_index = number - 1
 		change_scene_to_file("res://scenes/game.tscn")
 		await scene_changed
@@ -14,13 +14,15 @@ func run() -> void:
 			await process_frame
 		var game := current_scene as Game
 		assert(paused)
-		if number == 20:
+		if number in [11, 14]:
+			var id := "pick" if number == 11 else "shuffle"
 			var card := game.hud.get_child(-1) as CardScreen
 			card.on_ok.call()
 			card.free()
-			assert(game.tutorial.booster == "pick" and Progress.boosters("pick") == 3)
+			assert(game.tutorial.booster == id and Progress.boosters(id) == 3)
 			game.tutorial.skip()
-		else:
+		if number != 11:
+			assert(game.tutorial.step == Tutorial.Step.INTRO)
 			game.tutorial.advance()
 			var found := false
 			for col in game.columns:
@@ -38,6 +40,9 @@ func run() -> void:
 			assert(found)
 		assert(not paused)
 	root.get_node("Soundtrack").stop()
-	await create_timer(0.35).timeout
-	print("PASS знакомство с механиками 8, 14, 20")
+	unload_current_scene()
+	for i in 12:
+		OS.delay_msec(15)
+		await process_frame
+	print("PASS знакомство с механиками 8, 11, 14")
 	quit()

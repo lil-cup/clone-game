@@ -3,7 +3,7 @@ extends RefCounted
 # План для генерации. Ритм, уроки и таймеры задаются отдельно.
 const FIRST := {17:"M", 24:"H", 29:"V", 41:"T"}
 const LESSONS := [
-	1,2,3,5,8,14,20,27,30,40,50,55,65,70,85,100,110,120,140,160,171,200,
+	1,2,3,5,8,11,14,30,40,50,55,65,70,85,100,110,120,140,160,171,200,
 	230,290,350,400,500,600,700,801,901,1001,1101,1201,1301,1401,1501,
 	1601,1701,1801,1901,2001,2201,2401,2601,2801
 ]
@@ -29,13 +29,18 @@ const PLANNER := {
 }
 
 
+# Ритм и цели уже выпущенных карт не меняются при переносе подсказок.
+static func eased_level(n: int) -> bool:
+	return n in [20, 27] or (n in LESSONS and n != 11)
+
+
 static func allowed(n: int, previous: String, penultimate := "") -> Array:
 	assert(n >= 1 and n <= 3000)
 	var options := ["E"]
 	for start in FIRST:
 		if n >= start:
 			options.append(FIRST[start])
-	if n in LESSONS or previous in ["V","T"] or (previous == "H" and penultimate in ["H","V","T"]):
+	if eased_level(n) or previous in ["V","T"] or (previous == "H" and penultimate in ["H","V","T"]):
 		options = ["E"]
 	# Leave room for tomorrow's mandatory peak.
 	if FIRST.has(n + 1):
@@ -80,7 +85,7 @@ static func target(n: int, tier: String, previous: String) -> Dictionary:
 	var factor := 1.0
 	if recovery:
 		factor = 0.90 if previous == "H" else 0.80
-	elif lesson and tier == "E":
+	elif eased_level(n) and tier == "E":
 		factor = 0.97 if n <= 20 else 0.90
 	var win := interpolate(n, PLANNER_POINTS, PLANNER[tier])
 	return {

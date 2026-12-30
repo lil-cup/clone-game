@@ -1,7 +1,7 @@
 extends SceneTree
 
 const PRICES := {"slot": 300, "pick": 500, "shuffle": 600}
-const UNLOCK := {"slot": 5, "pick": 20, "shuffle": 27}
+const UNLOCK := {"slot": 5, "pick": 11, "shuffle": 14}
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -53,11 +53,18 @@ func lesson(id: String, variant: int) -> void:
 		assert(not guide.focus.intersects(guide.bubble.get_rect()))
 	if variant == 3:
 		guide.skip()
+	else:
+		guide.hit_area.pressed.emit()
+	if id == "shuffle":
+		assert(paused and guide.step == Tutorial.Step.INTRO and guide.intro_key == "guide_pair")
+		assert(guide.focus.has_area() and not guide.hit_area.visible)
+		guide.advance()
+		assert(Progress.read("guide_pair") == 1)
+	if variant == 3:
 		assert(not paused and Progress.boosters(id) == 3)
 		game = await board(n)
 		assert(not paused and game.booster_bar.next_gift() == "" and Progress.boosters(id) == 3)
 		return
-	guide.hit_area.pressed.emit()
 	assert(not paused)
 	if id == "slot":
 		assert(game.belt_limit == 6 and game.slots.size() == 5)

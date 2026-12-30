@@ -17,11 +17,11 @@ static func frame(game: Game, key: String) -> Rect2:
 		for column in game.columns:
 			for panda: Shooter in column:
 				if key == "hidden" and panda.hideable and panda.visible:
-					return around(game, panda.global_position, Game.BIG)
+					return game.panda_screen_area(panda)
 				if panda.linked.size() + 1 == GROUPS.get(key, 0) and panda.visible:
-					area = around(game, panda.global_position, Game.BIG)
+					area = game.panda_screen_area(panda)
 					for other in panda.linked:
-						area = area.merge(around(game, other.global_position, Game.BIG))
+						area = area.merge(game.panda_screen_area(other))
 					return area
 		return area
 	if key == "pipes":

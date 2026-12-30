@@ -358,28 +358,63 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ---------- Выбор и очередь ----------
 
+# Центр наклонённой модели выше лап. Проецируем его на плоскость нажатия
+# с учётом прыжка. Половина зоны чуть меньше половины шага между соседями.
+const BODY_CENTER := Vector3(0, 0.77, 0)
+const TAP_HALF := Vector2(2.05, 2.40)
+
+
+func panda_area(s: Shooter) -> Rect2:
+	var center := s.visual.to_global(BODY_CENTER)
+	var floor_point := center - camera.basis.z * (center.y / camera.basis.z.y)
+	var area := Rect2(Vector2(floor_point.x, floor_point.z) - TAP_HALF, TAP_HALF * 2)
+	if s.state == Shooter.State.IN_SLOT:
+		# В запасе сохраняем и прежнюю область внизу ячейки.
+		area.end.y = maxf(area.end.y, s.position.z + 1.8)
+	return area
+
+
+func panda_screen_area(s: Shooter) -> Rect2:
+	var area := panda_area(s)
+	var start := camera.unproject_position(Vector3(area.position.x, 0, area.position.y))
+	return Rect2(start, camera.unproject_position(Vector3(area.end.x, 0, area.end.y)) - start)
+
+
 func pick(point: Vector3) -> Shooter:
-	var candidates: Array = []
+	var candidates: Array[Shooter] = []
 	for col in columns:
 		if not col.is_empty():
 			candidates.append(col[0])
 	for s in slots:
 		if s and s.state == Shooter.State.IN_SLOT:
 			candidates.append(s)
-	for s: Shooter in candidates:
-		var p := s.position
-		if absf(p.x - point.x) < 1.8 and absf(p.z - point.z) < 1.8:
-			return s
-	return null
+	return nearest_panda(point, candidates)
 
 
-# Любой стрелок в колонках, не только передний (для бустера).
+# Бустер открывает все видимые ряды, но не запас и не содержимое бамбука.
 func pick_in_columns(point: Vector3) -> Shooter:
+	var candidates: Array[Shooter] = []
 	for col in columns:
-		for s: Shooter in col:
-			if s.visible and absf(s.position.x - point.x) < 1.8 and absf(s.position.z - point.z) < 1.8:
-				return s
-	return null
+		candidates.append_array(col)
+	return nearest_panda(point, candidates)
+
+
+func nearest_panda(point: Vector3, candidates: Array[Shooter]) -> Shooter:
+	var tap := Vector2(point.x, point.z)
+	var nearest: Shooter
+	var best := INF
+	for s in candidates:
+		if not s.visible:
+			continue
+		var area := panda_area(s)
+		if not area.has_point(tap):
+			continue
+		# Во время сдвига или перемешивания зоны могут пересечься.
+		var distance := area.get_center().distance_squared_to(tap)
+		if distance < best:
+			best = distance
+			nearest = s
+	return nearest
 
 
 func launch_order(s: Shooter) -> Array[Shooter]:

@@ -25,7 +25,9 @@ func verify() -> void:
 		assert(g.link <= g.columns and (g.reserve > 0) == (g.tier == "T"))
 		if row.level <= Campaign.ACTIVE_COUNT:
 			var active := Campaign.describe(row.level)
-			assert(active.difficulty == ("M" if row.tier == "T" else row.tier))
+			# У двух обновлённых таймеров в кампании уже сложный профиль.
+			var timer_tier := "H" if row.level in [101, 119] else "M"
+			assert(active.difficulty == (timer_tier if row.tier == "T" else row.tier))
 			assert((active.seconds > 0) == (row.tier == "T"))
 			assert(Campaign.NEW_LESSONS.has(row.level) == (not row.lesson.is_empty()))
 	assert(csv.get_position() == csv.get_length())

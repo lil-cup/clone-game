@@ -18,11 +18,13 @@ const LESSONS := {
 # Увеличиваем границу только вместе с переносом проверенных пакетов.
 const REVISED_THROUGH := 200
 const NEW_LESSONS := {
-	1:"launch", 2:"charges", 3:"reserve", 5:"extra_slot", 8:"hidden", 14:"pair",
-	20:"pick", 27:"shuffle", 30:"durability", 40:"keys", 41:"timer", 50:"triple",
+	1:"launch", 2:"charges", 3:"reserve", 5:"extra_slot", 8:"hidden", 11:"pick",
+	14:"pair", 30:"durability", 40:"keys", 41:"timer", 50:"triple",
 	55:"gates", 65:"deep_queue", 70:"generators", 85:"hidden_blocks", 100:"snake",
 	110:"quad", 120:"walls", 140:"egg_boxes", 160:"quint", 171:"pipes", 200:"ice",
 }
+# Подарок и проба бустера проходят перед основным уроком карты.
+const BONUS_LESSONS := {"shuffle": 14}
 
 
 static func lesson_at(number: int, through := REVISED_THROUGH) -> String:
@@ -30,7 +32,7 @@ static func lesson_at(number: int, through := REVISED_THROUGH) -> String:
 
 
 static func unlock_at(lesson: String, through := REVISED_THROUGH) -> int:
-	var planned: int = NEW_LESSONS.find_key(lesson)
+	var planned: int = BONUS_LESSONS.get(lesson, NEW_LESSONS.find_key(lesson))
 	return planned if planned <= through else LESSONS.find_key(lesson)
 
 

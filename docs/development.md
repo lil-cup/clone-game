@@ -33,6 +33,8 @@ GODOT="/Applications/Godot.app/Contents/MacOS/Godot"
 | Изменение | Что проверить в `tools/` |
 |---|---|
 | Расписание, уроки и таймеры | `test_campaign.gd`, `test_future_lessons.gd`, `test_campaign_lessons.gd`, `test_timer_speed.gd`. При изменении лимитов обнови подписи затронутых очередей. |
+| Нажатия по пандам | `test_panda_input.gd` проверяет мышь, касания, цифры и зазор между пандами. `test_busy_reserve.gd` проверяет сдвиг запаса. |
+| Открытие бустеров | `test_campaign_unlocks.gd` и `test_lesson_migration.gd` проверяют первые уроки, сохранения и повтор. |
 | Бустеры и покупки | `test_boosters.gd`, включая повторное подтверждение и отмену |
 | Витрина и покупка жизней | `test_shop.gd` проверяет 13 позиций, прокрутку, повторное нажатие и запас поверх пяти. |
 | Доступ к ×2 | `test_speed_offer.gd` проверяет открытие, срок, повторный вход и покупку. `test_timer_speed.gd` проверяет девять таймеров. |

@@ -52,7 +52,10 @@ func example(key: String) -> Level:
 
 
 func migration() -> void:
-	assert(Campaign.unlock_at("shuffle", 0) == 30 and Campaign.unlock_at("shuffle", 40) == 27)
+	assert(Campaign.unlock_at("shuffle", 0) == 30 and Campaign.unlock_at("shuffle", 40) == 14)
+	assert(Campaign.unlock_at("pick") == 11 and Campaign.unlock_at("extra_slot") == 5)
+	assert(Campaign.lesson_at(14) == "pair" and Campaign.lesson_at(20) == "" and Campaign.lesson_at(27) == "")
+	assert(Tutorial.replay_entries().slice(1, 5) == [[5, "5 · Место на ленте"], [8, "8 · Кто под вопросом?"], [11, "11 · Выбор панды"], [14, "14 · Перемешивание и пары"]])
 	assert(Campaign.lesson_at(30, 40) == "durability" and Campaign.lesson_at(40, 40) == "keys")
 	assert(Campaign.lesson_at(41, 80) == "timer" and Campaign.lesson_at(50, 80) == "triple")
 	assert(Campaign.lesson_at(65, 80) == "deep_queue")
@@ -70,11 +73,11 @@ func migration() -> void:
 		old.set_value("progress", Progress.booster_key("boosters", kind.id), 0 if kind.id == "shuffle" else 2)
 	Progress.test_config = ConfigFile.new()
 	assert(Progress.test_config.parse(old.encode_to_text()) == OK)
-	for number in [27, 30]:
+	for number in [11, 20, 27, 30]:
 		var board := example("durability")
 		board.index = number - 1
 		var game := await open_board(board)
-		assert(game.booster_bar.buttons.has("shuffle") and game.booster_bar.next_gift() == "")
+		assert(game.booster_bar.buttons.has("shuffle") == (number >= 14) and game.booster_bar.next_gift() == "")
 		for kind in BoosterBar.KINDS:
 			Progress.take_booster_gift(kind.id)
 			assert(Progress.boosters(kind.id) == (0 if kind.id == "shuffle" else 2))
@@ -84,7 +87,7 @@ func migration() -> void:
 	assert(Progress.coins() == 417 and Progress.crystals() == 6 and Progress.completed() == 37)
 	Progress.test_config.erase_section_key("progress", "booster_gift_shuffle")
 	var fresh := example("")
-	fresh.index = 26
+	fresh.index = 13
 	var game := await open_board(fresh)
 	var gift := game.hud.get_child(-1) as CardScreen
 	assert(paused and gift != null and game.booster_bar.next_gift() == "shuffle")
@@ -93,11 +96,13 @@ func migration() -> void:
 	assert(game.tutorial.step == Tutorial.Step.BOOST)
 	game.tutorial.skip()
 	Progress.take_booster_gift("shuffle")
-	assert(Progress.boosters("shuffle") == 3 and not paused)
+	assert(Progress.boosters("shuffle") == 3 and paused and game.tutorial.intro_key == "guide_pair")
+	game.tutorial.advance()
+	assert(not paused)
 	var profile := Progress.test_config
 	var before := profile.encode_to_text()
-	Tutorial.begin_replay(27)
-	var replay := Game.campaign_maps.open_playable(27)
+	Tutorial.begin_replay(14)
+	var replay := Game.campaign_maps.open_playable(14)
 	game = await open_board(replay)
 	assert(game.booster_bar.next_gift() == "shuffle")
 	Tutorial.end_replay()
@@ -152,8 +157,8 @@ func run() -> void:
 	current_scene.show_lessons(2)
 	for i in 6:
 		await process_frame
-	assert(current_scene.settings_buttons.get_child(1).text.begins_with("40"))
-	current_scene.settings_buttons.get_child(1).pressed.emit()
+	assert(current_scene.settings_buttons.get_child(0).text.begins_with("40"))
+	current_scene.settings_buttons.get_child(0).pressed.emit()
 	await scene_changed
 	await process_frame
 	assert(Tutorial.replaying and Game.level_index == 39 and current_scene.tutorial.owns_pause)

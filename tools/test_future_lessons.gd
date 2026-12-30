@@ -7,7 +7,7 @@ func run() -> void:
 	Progress.test_config = ConfigFile.new()
 	for kind in BoosterBar.KINDS:
 		Progress.take_booster_gift(kind.id)
-	for number in [8, 10, 14, 19, 20, 26, 27, 30, 40, 41, 50, 55, 60, 61, 65, 70, 80]:
+	for number in [8, 10, 11, 13, 14, 15, 19, 20, 26, 27, 30, 40, 41, 50, 55, 60, 61, 65, 70, 80]:
 		Game.level_index = number - 1
 		change_scene_to_file("res://scenes/game.tscn")
 		await scene_changed
@@ -19,8 +19,8 @@ func run() -> void:
 			assert(before == 0 and game.level.keys.size() == 1)
 		for i in 6:
 			await process_frame
-		assert(game.booster_bar.buttons.has("pick") == (number >= 20))
-		assert(game.booster_bar.buttons.has("shuffle") == (number >= 27))
+		assert(game.booster_bar.buttons.has("pick") == (number >= 11))
+		assert(game.booster_bar.buttons.has("shuffle") == (number >= 14))
 		assert((game.time_label != null) == (number in [41, 61]))
 		if number in [8, 14, 30, 40, 41, 50, 55, 65, 70]:
 			assert(paused and game.time_left == before)
@@ -87,6 +87,9 @@ func run() -> void:
 				await process_frame
 			assert(game.time_left < frozen)
 	root.get_node("Soundtrack").stop()
-	await create_timer(0.2).timeout
+	unload_current_scene()
+	for i in 12:
+		OS.delay_msec(15)
+		await process_frame
 	print("PASS расписание подсказок, таймеров и бустеров")
 	quit()

@@ -19,7 +19,7 @@ func run() -> void:
 			assert(view.has_point(point))
 			assert(point.y < game.booster_bar.global_position.y)
 		assert(current_scene.columns.size() == current_scene.level.column_count)
-		if index in [4, 19, 26]:
+		if index in [4, 10, 13]:
 			assert(paused)
 			for panel in current_scene.hud.get_children():
 				if panel is CardScreen:
@@ -27,8 +27,8 @@ func run() -> void:
 			assert(Progress.boosters("slot") == 3)
 		assert(not paused and game.tutorial == null)
 		assert(current_scene.booster_bar.buttons.has("slot") == (index >= 4))
-		assert(game.booster_bar.buttons.has("pick") == (index >= 19))
-		assert(game.booster_bar.buttons.has("shuffle") == (index >= 26))
+		assert(game.booster_bar.buttons.has("pick") == (index >= 10))
+		assert(game.booster_bar.buttons.has("shuffle") == (index >= 13))
 		assert((game.time_label != null) == (index in [40, 60, 80, 100, 118, 138, 158, 178, 198]))
 		assert(game.level.difficulty == Level.difficulty_of(index))
 		current_scene.show_result(true)
