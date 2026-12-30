@@ -43,3 +43,11 @@ func build_sample(field: Game) -> void:
 	panda.setup("R", 39)
 	panda.position.z = 5.0
 	field.add_child(panda)
+
+	# Материал снаряда отличается от материала групп блоков и панд.
+	var shot := MeshInstance3D.new()
+	shot.mesh = field.bullet_mesh
+	shot.material_override = field.color_material(Color.WHITE)
+	shot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shot.position = Vector3(4, 2, 0)
+	field.add_child(shot)

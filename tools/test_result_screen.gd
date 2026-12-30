@@ -8,7 +8,27 @@ func _initialize() -> void:
 	run.call_deferred()
 
 
+func check_warmup(number: int, timed: bool) -> void:
+	var sample := ResultScreen.TextWarmup.new(number, timed)
+	root.add_child(sample)
+	var seen := {}
+	for frame in 240:
+		await process_frame
+		if not is_instance_valid(sample):
+			break
+		assert(sample.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+		assert(not root.get_visible_rect().intersects(sample.get_global_rect()))
+		seen[sample.text] = true
+	assert(not is_instance_valid(sample))
+	assert(seen.has("Уровень %d" % number))
+	assert(seen.has("ЗАПАС ЗАПОЛНЕН") and seen.has("ВРЕМЯ ВЫШЛО") == timed)
+	assert(seen.has("Все уровни") == (number == Level.count()))
+	assert(seen.has("Забрать") and seen.has("Заново"))
+
+
 func run() -> void:
+	await check_warmup(135, false)
+	await check_warmup(Level.count(), true)
 	# Фоны упакованы без повторного сжатия, включая широкие версии.
 	var background := Wallpaper.new()
 	root.add_child(background)

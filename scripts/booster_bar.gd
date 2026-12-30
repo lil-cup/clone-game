@@ -21,6 +21,7 @@ const KINDS := [
 	{"id": "shuffle", "lesson": "shuffle"},
 ]
 
+var artwork := ButtonArt.new()
 var game: Game
 # Подсказка исчезает до выбора панды. Сохраняем источник до списания.
 var guided_pick := false
@@ -67,6 +68,7 @@ static func draw_icon(id: String, c: CanvasItem, center: Vector2, r: float) -> v
 
 
 func build() -> void:
+	add_child(artwork, false, Node.INTERNAL_MODE_BACK)
 	add_theme_constant_override("separation", 34)
 	set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	grow_horizontal = GROW_DIRECTION_BOTH
@@ -98,7 +100,8 @@ func disc_color(b: Button) -> Color:
 
 func make_disc(action: Callable) -> Button:
 	var b := UI.disc_button(SIZE.x, action)
-	b.draw.connect(func(): UI.draw_disc(b, disc_color(b), SIZE / 2.0, SIZE.x))
+	var color := FACE if action.is_valid() else LOCKED
+	artwork.stamp(b, SIZE / 2.0, color, UI.draw_disc.bind(color, Vector2.ZERO, SIZE.x))
 	return b
 
 
@@ -113,9 +116,11 @@ func speed_multiplier_text() -> String:
 
 
 func make_speed_booster() -> Button:
-	var button := make_disc(game.toggle_speed)
+	# Цвет скорости меняется прямо во время игры.
+	var button := UI.disc_button(SIZE.x, game.toggle_speed)
 	button.process_mode = Node.PROCESS_MODE_PAUSABLE
 	button.draw.connect(func():
+		UI.draw_disc(button, disc_color(button), SIZE / 2.0, SIZE.x)
 		for x in [25, 50]:
 			var arrow := PackedVector2Array([Vector2(x, 21), Vector2(x+13, 21),
 				Vector2(x+28, 36), Vector2(x+13, 51), Vector2(x, 51), Vector2(x+13, 36)])
@@ -163,7 +168,7 @@ func make_booster(id: String) -> Button:
 	# Значок — Node2D: он «дышит», пока бустер ждёт цель, а контролы при этом дёргаются по пикселям.
 	var icon := Node2D.new()
 	icon.position = SIZE / 2.0 - Vector2(0, 6)
-	icon.draw.connect(func(): draw_icon(id, icon, Vector2.ZERO, 34.0))
+	artwork.stamp(icon, Vector2.ZERO, id, func(c): draw_icon(id, c, Vector2.ZERO, 34.0))
 	b.add_child(icon)
 
 	# Кружок со счётчиком в правом нижнем углу; пусто — зелёный плюс.
@@ -194,7 +199,7 @@ func make_locked(level: int) -> Button:
 	var lock := Control.new()
 	lock.position = Vector2(SIZE.x / 2.0, 36)
 	lock.mouse_filter = MOUSE_FILTER_IGNORE
-	lock.draw.connect(func(): draw_lock(lock, true))
+	artwork.stamp(lock, Vector2.ZERO, "lock", draw_lock.bind(true))
 	b.add_child(lock)
 	var l := UI.label("Ур. %d" % level, 23)
 	l.add_theme_color_override("font_color", Color.WHITE)
@@ -391,3 +396,56 @@ static func draw_shuffle_icon(c: CanvasItem, center: Vector2, r: float) -> void:
 			UI.smooth_polygon(c, head, paint, 8 if layer == 0 else 1.5)
 		c.draw_arc(Vector2.ZERO, 25, 3.7, 4.93, 14, Color("fff8cf"), 2.5, true)
 	c.draw_set_transform(Vector2.ZERO)
+
+
+# Кнопки сохраняют ввод и анимацию. Неподвижные детали рисуем один раз
+# в общую текстуру на видеокарте, без копирования изображения на процессор.
+class ButtonArt extends SubViewport:
+	const CELL := 120
+	const COLS := 3
+	var cells := {}
+	var stamps: Array[CanvasItem] = []
+	var ink := CanvasItemMaterial.new()
+	var density := 0.0
+
+	func _init() -> void:
+		transparent_bg = true
+		disable_3d = true
+		gui_disable_input = true
+		render_target_update_mode = UPDATE_DISABLED
+		ink.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+
+	func _ready() -> void:
+		var parent_view := get_parent().get_viewport()
+		parent_view.size_changed.connect(fit)
+		fit()
+
+	func fit() -> void:
+		# Запас для пульсации лапки до 118 %. Цифры остаются живым текстом.
+		var scale_x := get_parent().get_viewport().get_final_transform().get_scale().x
+		var next := maxf(1.0, ceilf(scale_x * 1.2 * 4.0) / 4.0)
+		if next == density:
+			return
+		density = next
+		size = Vector2i(Vector2(COLS, ceilf(float(cells.size()) / COLS)) * CELL * density)
+		canvas_transform = Transform2D.IDENTITY.scaled(Vector2.ONE * density)
+		render_target_update_mode = UPDATE_ONCE
+		for target in stamps:
+			target.queue_redraw()
+
+	func stamp(target: CanvasItem, center: Vector2, key: Variant, draw_art: Callable) -> void:
+		if not cells.has(key):
+			var corner := Vector2(cells.size() % COLS, floori(float(cells.size()) / COLS)) * CELL
+			cells[key] = Rect2(corner, Vector2.ONE * CELL)
+			var painter := Control.new()
+			painter.position = cells[key].get_center()
+			painter.draw.connect(func(): draw_art.call(painter))
+			add_child(painter)
+		target.material = ink
+		target.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		stamps.append(target)
+		target.draw.connect(paint.bind(target, center, cells[key]))
+
+	func paint(target: CanvasItem, center: Vector2, tile: Rect2) -> void:
+		target.draw_texture_rect_region(get_texture(), Rect2(center - tile.size * 0.5, tile.size),
+				Rect2(tile.position * density, tile.size * density))

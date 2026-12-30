@@ -11,6 +11,13 @@ const HEART_DARK := Color("781243")
 const RIBBON_Y := -140.0
 const BADGE_Y := -305.0
 
+const PRIZE_HEADING := "Награда"
+const CLAIM := "Забрать"
+const RETRY := "Заново"
+const OVERFLOW := "Запас заполнен"
+const TIMEOUT := "Время вышло"
+const OVERFLOW_HINT := "Панде не хватило места.\nОтправляй панд из запаса\nдо возвращения следующей."
+
 var won := false
 var dim: ColorRect
 var content: Control
@@ -25,6 +32,59 @@ var button: Button
 var heart_halves: Array[Control] = []
 var sparkle_wait := 0.6
 
+# На плотных экранах браузер растеризует жирный шрифт и обводку при первом
+# показе. Прогреваем именно стиль и строку окна по одному символу за кадр.
+# Пустой или скрытый Label не заполняет кеш глифов.
+class TextWarmup extends Label:
+	var pending: Array = []
+	var line := ""
+	var cursor := 0
+
+	func _init(number: int, timed: bool) -> void:
+		position = Vector2(-4096, -4096)
+		mouse_filter = MOUSE_FILTER_IGNORE
+		horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		# Текст, кегль, толщина обводки, оформление магазина.
+		pending = [
+			[ResultScreen.level_title(number, true), 45, 7, true],
+			[ResultScreen.level_title(number, false), 41, 7, true],
+			[OVERFLOW.to_upper(), 40, 10, false],
+			[CLAIM, 40, 6, true],
+			[RETRY, 40, 6, true],
+			[PRIZE_HEADING, 38, 8, true],
+			[ResultScreen.win_subtitle(number), 31, 5, true],
+			[str(Progress.LEVEL_REWARD), 64, 14, false],
+			[OVERFLOW_HINT, 25, 0, false],
+		]
+		if timed:
+			pending.push_front([TIMEOUT.to_upper(), 40, 10, false])
+
+	func _process(_delta: float) -> void:
+		if cursor == line.length():
+			if pending.is_empty():
+				queue_free()
+				return
+			var row: Array = pending.pop_front()
+			var outline: int = row[2]
+			add_theme_font_size_override("font_size", row[1])
+			if row[3]:
+				UI.Finish.typeface(self, Color.BLACK, outline)
+			else:
+				add_theme_font_override("font", preload("res://fonts/nunito_ui.tres"))
+				add_theme_constant_override("outline_size", outline)
+			line = row[0]
+			cursor = 0
+		cursor += 1
+		text = line.left(cursor)
+
+
+static func level_title(number: int, victory: bool) -> String:
+	return "Все уровни" if victory and number >= Level.count() else "Уровень %d" % number
+
+
+static func win_subtitle(number: int) -> String:
+	return "пройдены!" if number >= Level.count() else "пройден!"
+
 
 static func win(title: String, subtitle: String, reward: int, gems: int, on_claim: Callable) -> ResultScreen:
 	var screen := ResultScreen.new()
@@ -32,7 +92,7 @@ static func win(title: String, subtitle: String, reward: int, gems: int, on_clai
 	screen.build(title, subtitle)
 	screen.rays = screen.canvas(Vector2(0, BADGE_Y - 10), func(c): screen.draw_rays(c, 16, 300.0, GLOW))
 	screen.add_mascot(Art.Panda.WIN, BADGE_Y)
-	var box := screen.add_card("Награда")
+	var box := screen.add_card(PRIZE_HEADING)
 	var coin := CoinIcon.make(140)
 	screen.amount = screen.outlined(str(reward), 64, 14)
 	screen.add_stage(box, coin, Color(0.75, 0.9, 1.0))
@@ -43,7 +103,7 @@ static func win(title: String, subtitle: String, reward: int, gems: int, on_clai
 		screen.stage.add_child(screen.gem_reward)
 		screen.gem_reward.reset_size()
 		screen.gem_reward.scale = Vector2.ZERO
-	screen.add_button(box, "Забрать", UI.GREEN, on_claim)
+	screen.add_button(box, CLAIM, UI.GREEN, on_claim)
 	screen.add_ribbon()
 	return screen
 
@@ -60,9 +120,9 @@ static func fail(title: String, on_retry: Callable, on_close: Callable, reason :
 	screen.build_heart(heart)
 	screen.add_stage(box, heart, Color(1.0, 0.75, 0.85))
 	box.add_child(screen.make_divider(reason))
-	if reason == "Запас заполнен":
-		box.add_child(UI.label("Панде не хватило места.\nОтправляй панд из запаса\nдо возвращения следующей.", 25))
-	screen.add_button(box, "Заново", UI.GREEN, on_retry)
+	if reason == OVERFLOW:
+		box.add_child(UI.label(OVERFLOW_HINT, 25))
+	screen.add_button(box, RETRY, UI.GREEN, on_retry)
 	screen.add_ribbon()
 	screen.add_close(on_close)
 	return screen

@@ -8,6 +8,7 @@ const Icon := SettingsPage.Icon
 const Soundtrack := preload("res://scripts/soundtrack.gd")
 
 const FIELD_BACKGROUND := Color("393c60")
+const PAUSE_RETRY := Color("ffd52b")
 const BALANCE_FONT_SIZE := 26
 
 const MAX_ON_BELT := 5
@@ -215,6 +216,8 @@ func _ready() -> void:
 	update_links()
 	update_belt_label()
 
+	if OS.has_feature("web") and Trials.active < 0 and not Tutorial.replaying:
+		hud.add_child(ResultScreen.TextWarmup.new(level_index + 1, timed_round), false, Node.INTERNAL_MODE_BACK)
 	begin_lessons()
 
 
@@ -296,7 +299,7 @@ func _process(delta: float) -> void:
 		time_left = maxf(0.0, time_left - delta)
 		update_time_label()
 		if time_left == 0.0:
-			show_result(false, "Время вышло")
+			show_result(false, ResultScreen.TIMEOUT)
 			return
 	delta = steady_delta(delta)
 	belt_clock += delta
@@ -655,7 +658,7 @@ func finish_lap(s: Shooter) -> void:
 				panda.slot_slide.custom_step(MOVE_TIME + 0.01)
 			if panda.landing and panda.landing.is_valid():
 				panda.landing.custom_step(MOVE_TIME + 0.01)
-		show_result(false, "Запас заполнен")
+		show_result(false, ResultScreen.OVERFLOW)
 		return
 	slots[i] = s
 	update_reserve_alert()
@@ -1480,7 +1483,7 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 		fail_sound.play()
 		UI.vibrate(250)
 		Progress.lose_life(level_index)
-		result_panel.get_parent().add_child(ResultScreen.fail("Уровень %d" % (level_index + 1), retry, go_to_menu, reason))
+		result_panel.get_parent().add_child(ResultScreen.fail(ResultScreen.level_title(level_index + 1, false), retry, go_to_menu, reason))
 		return
 	if Tutorial.replaying:
 		win_sound.play()
@@ -1496,9 +1499,8 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 	Metrika.completed(level_index + 1, level.attempt_layout, awarded)
 	win_sound.play()
 	UI.vibrate(120)
-	var all_done := level_index + 1 >= Level.count()
-	var title := "Все уровни" if all_done else "Уровень %d" % (level_index + 1)
-	var subtitle := "пройдены!" if all_done else "пройден!"
+	var title := ResultScreen.level_title(level_index + 1, true)
+	var subtitle := ResultScreen.win_subtitle(level_index + 1)
 	if not awarded:
 		show_panel(title, "Награда уже получена")
 		add_button("В меню", claim_reward, UI.GREEN, Icon.HOME)
@@ -1521,15 +1523,15 @@ func show_pause() -> void:
 	get_tree().paused = true
 	show_panel("Пауза", "")
 	add_button("Продолжить", resume, UI.GREEN, Icon.PLAY)
-	result_buttons.add_child(SettingsPage.navigation("Настройки", show_pause_settings, Icon.GEAR))
 	if Trials.active >= 0:
-		add_button("Заново", retry, UI.ROW, Icon.RESET)
+		add_button("Заново", retry, PAUSE_RETRY, Icon.RESET)
 		add_button("К диагностике" if Trials.point == Choice.POINT else "К испытаниям", go_to_menu, UI.PURPLE, Icon.BACK)
-		return
-	if Progress.test_config != null and not Tutorial.replaying:
-		result_buttons.add_child(SettingsPage.navigation("Сменить уровень", show_test_picker, Icon.FLAG))
-	add_button("Заново", leave.bind("Заново", retry), UI.ROW, Icon.RESET)
-	add_button("В меню", leave.bind("Выход", go_to_menu), UI.DANGER, Icon.HOME)
+	else:
+		add_button("Заново", leave.bind("Заново", retry), PAUSE_RETRY, Icon.RESET)
+		add_button("В меню", leave.bind("Выход", go_to_menu), UI.DANGER, Icon.HOME)
+		if Progress.test_config != null and not Tutorial.replaying:
+			result_buttons.add_child(SettingsPage.navigation("Сменить уровень", show_test_picker, Icon.FLAG))
+	result_buttons.add_child(SettingsPage.navigation("Настройки", show_pause_settings, Icon.GEAR))
 
 
 func show_pause_settings() -> void:

@@ -136,10 +136,11 @@ func pause_audio() -> void:
 		await game.result_panel.entrance.finished
 	assert(paused and game.timed_round)
 	var buttons := game.result_buttons.get_children()
-	assert(buttons[0].text == "Продолжить" and buttons[0].get_theme_stylebox("normal").bg_color == UI.Finish.GREEN)
-	assert(buttons[-1].text == "В меню" and buttons[-1].get_theme_stylebox("normal").bg_color == UI.DANGER)
-	for b in buttons.slice(1, -1):
-		assert(b.get_theme_stylebox("normal").bg_color == UI.ROW)
+	var titles := ["Продолжить", "Заново", "В меню", "Сменить уровень", "Настройки"]
+	var colors := [UI.Finish.GREEN, Color("ffd52b"), UI.DANGER, UI.ROW, UI.ROW]
+	assert(buttons.size() == titles.size())
+	for i in buttons.size():
+		assert(buttons[i].text == titles[i] and buttons[i].get_theme_stylebox("normal").bg_color == colors[i])
 	for button in buttons:
 		assert(button.has_node("LeadingIcon") and button.alignment == HORIZONTAL_ALIGNMENT_LEFT)
 		assert(button.has_node("Chevron") == (button.text in ["Настройки", "Сменить уровень"]))
@@ -160,6 +161,7 @@ func pause_audio() -> void:
 	music.value = 25
 	effects.value = 0
 	await pause_action(game, "К паузе")
+	assert(game.result_buttons.get_child(-1).text == "Настройки")
 	assert(Progress.volume(Progress.MUSIC_VOLUME) == 25 and Progress.volume(Progress.EFFECTS_VOLUME) == 0)
 	assert(AudioServer.is_bus_mute(AudioServer.get_bus_index(Soundtrack.EFFECTS)))
 	assert(is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(Soundtrack.MUSIC)), 0.25))
