@@ -31,3 +31,31 @@ static func make(icon: String, tier := 0) -> TextureRect:
 		art.texture = tile
 		art.custom_minimum_size = Vector2(180, 142)
 	return art
+
+
+# Размеры указаны в исходном атласе. Импорт может уменьшить текстуру для телефона.
+enum Panda { WIN, FAIL, GUIDE, SPEED }
+const PANDAS := preload("res://assets/panda_popups.png")
+const REGIONS := [
+	Rect2(34, 3, 550, 623), Rect2(657, 71, 572, 547),
+	Rect2(16, 677, 580, 565), Rect2(604, 682, 637, 556),
+]
+
+
+static func mascot(face: Panda, bounds: Vector2) -> TextureRect:
+	var rect: Rect2 = REGIONS[face]
+	var factor := PANDAS.get_size() / 1254.0
+	var tile := AtlasTexture.new()
+	tile.atlas = PANDAS
+	tile.region = Rect2(rect.position * factor, rect.size * factor)
+	tile.filter_clip = true
+	var picture := TextureRect.new()
+	picture.name = "Panda"
+	picture.texture = tile
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.size = bounds
+	picture.pivot_offset = bounds * 0.5
+	return picture

@@ -4,7 +4,8 @@ class_name Progress
 # пройденные закрыты, открыт только следующий за ними.
 
 const PATH := "user://progress.cfg"
-const SPEED_FROM := 10
+const SHOP_FROM := 15
+const SPEED_FROM := SHOP_FROM
 const SPEED_TRIAL_SECONDS := 30 * 60
 const SPEED_PRICE := 200
 enum SpeedAccess { LOCKED, READY, TRIAL, EXPIRED, OWNED }
@@ -15,7 +16,11 @@ const REVISION_KEY := "revision"
 # Сколько монет даём за пройденный уровень.
 const LEVEL_REWARD := 40
 const DAILY_REWARDS_FROM := 10
-const DAILY_COINS := [40, 40, 40, 40, 60, 60, 120]
+# Порядок значков в календаре и выдача берутся из одной таблицы.
+const DAILY_REWARDS := [
+	{"coins": 200}, {"slot": 1}, {"lives": 1}, {"speed": 30},
+	{"coins": 500}, {"shuffle": 1, "pick": 1}, {"coins": 1000, "lives": 2},
+]
 
 # Жизни: проигрыш или выход из уровня стоит одной, без жизней играть нельзя.
 const MAX_LIVES := 5
@@ -85,23 +90,57 @@ static func daily_status(cfg: ConfigFile) -> Dictionary:
 	var last := int(cfg.get_value("progress", "daily_date", 0))
 	var count := int(cfg.get_value("progress", "daily_count", 0))
 	var available := int(cfg.get_value("progress", "campaign_completed", 0)) + 1 >= DAILY_REWARDS_FROM and today > last
-	var collected := count % DAILY_COINS.size()
+	var collected := count % DAILY_REWARDS.size()
 	if count > 0 and not available and collected == 0:
-		collected = DAILY_COINS.size()
+		collected = DAILY_REWARDS.size()
 	return {"today": today, "available": available, "collected": collected}
 
 
-static func claim_daily() -> int:
-	var cfg := load_config()
+# Номер нажатой карточки сверяем повторно на случай смены даты или двойного тапа.
+static func claim_daily(day := 0) -> Dictionary:
+	var cfg := refill()
 	var status := daily_status(cfg)
-	if not status.available:
-		return 0
-	var amount: int = DAILY_COINS[status.collected]
+	if not status.available or (day != 0 and day != status.collected + 1):
+		return {}
+	var gift: Dictionary = DAILY_REWARDS[status.collected]
+	for item in gift:
+		var amount: int = gift[item]
+		match item:
+			"lives":
+				add_lives(cfg, amount)
+			"speed":
+				add_speed_minutes(cfg, amount)
+			"coins":
+				increment(cfg, "coins", amount)
+			"slot", "shuffle", "pick":
+				increment(cfg, booster_key("boosters", item), amount)
 	cfg.set_value("progress", "daily_date", status.today)
-	cfg.set_value("progress", "daily_count", int(cfg.get_value("progress", "daily_count", 0)) + 1)
-	cfg.set_value("progress", "coins", int(cfg.get_value("progress", "coins", 0)) + amount)
+	increment(cfg, "daily_count", 1)
 	save_config(cfg)
-	return amount
+	return gift
+
+
+static func increment(cfg: ConfigFile, key: String, amount: int) -> void:
+	cfg.set_value("progress", key, int(cfg.get_value("progress", key, 0)) + amount)
+
+
+# До первого запуска сохраняем минуты вместе с пробой. После пробы подарок действует сразу.
+static func add_speed_minutes(cfg: ConfigFile, minutes: int) -> void:
+	match speed_access(cfg):
+		SpeedAccess.LOCKED, SpeedAccess.READY:
+			increment(cfg, "speed_minutes", minutes)
+		SpeedAccess.TRIAL:
+			increment(cfg, "speed_trial_until", 60 * minutes)
+		SpeedAccess.EXPIRED:
+			cfg.set_value("progress", "speed_trial_until", now() + 60 * minutes)
+			cfg.set_value("progress", "belt_speed_mode", 2)
+
+
+static func speed_minutes(cfg: ConfigFile = null) -> int:
+	if cfg == null:
+		cfg = load_config()
+	var trial := SPEED_TRIAL_SECONDS / 60 if cfg.get_value("progress", "speed_trial_until", 0) == 0 else 0
+	return int(cfg.get_value("progress", "speed_minutes", 0)) + trial
 
 
 static func crystals() -> int:
@@ -116,10 +155,12 @@ static func speed_access(cfg: ConfigFile = null) -> SpeedAccess:
 	if cfg.get_value("progress", "speed_boost", 0) != 0:
 		return SpeedAccess.OWNED
 	var until := int(cfg.get_value("progress", "speed_trial_until", 0))
-	if until > 0:
-		return SpeedAccess.TRIAL if until > now() else SpeedAccess.EXPIRED
+	if until > now():
+		return SpeedAccess.TRIAL
 	if int(cfg.get_value("progress", "campaign_completed", 0)) + 1 < SPEED_FROM:
 		return SpeedAccess.LOCKED
+	if until > 0 and int(cfg.get_value("progress", "speed_minutes", 0)) == 0:
+		return SpeedAccess.EXPIRED
 	return SpeedAccess.READY
 
 
@@ -143,7 +184,8 @@ static func start_speed_trial() -> bool:
 	var cfg := load_config()
 	if speed_access(cfg) != SpeedAccess.READY:
 		return false
-	cfg.set_value("progress", "speed_trial_until", now() + SPEED_TRIAL_SECONDS)
+	cfg.set_value("progress", "speed_trial_until", now() + 60 * speed_minutes(cfg))
+	cfg.set_value("progress", "speed_minutes", 0)
 	cfg.set_value("progress", "belt_speed_mode", 2)
 	save_config(cfg)
 	return true
@@ -264,12 +306,16 @@ static func buy_lives(amount: int, refill_only := false) -> bool:
 	if (refill_only and lost < amount) or balance < price:
 		return false
 	cfg.set_value("progress", "coins", balance - price)
-	cfg.set_value("progress", "lives_lost", maxi(lost - amount, 0))
-	if amount > lost:
-		var extra := int(cfg.get_value("progress", "extra_lives", 0))
-		cfg.set_value("progress", "extra_lives", extra + amount - lost)
+	add_lives(cfg, amount)
 	save_config(cfg)
 	return true
+
+
+static func add_lives(cfg: ConfigFile, amount: int) -> void:
+	var lost := int(cfg.get_value("progress", "lives_lost", 0))
+	cfg.set_value("progress", "lives_lost", maxi(lost - amount, 0))
+	if amount > lost:
+		increment(cfg, "extra_lives", amount - lost)
 
 
 # Через сколько секунд появится следующая жизнь (0 — жизни полные).

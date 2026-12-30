@@ -21,7 +21,7 @@ const STEP := 210.0       # расстояние между уровнями п�
 const AHEAD := 3          # сколько следующих уровней видно
 const CURRENT_AT := 0.83  # высота текущего уровня (доля высоты дорожки сверху)
 const SETTINGS_COLOR := Color("5074cb")
-const SHOP_FROM := 15
+const SHOP_FROM := Progress.SHOP_FROM
 const SpeedOffer := preload("res://scripts/speed_offer.gd")
 
 var speed_badge: PanelContainer
@@ -42,7 +42,6 @@ var settings_card: PanelContainer
 var settings_content: VBoxContainer
 var settings_page: SettingsPage
 var settings_scroll := 0
-static var local_build := ""
 var buttons: Array[HexButton] = []
 var badge: PanelContainer
 var coins_shown := 0
@@ -57,7 +56,7 @@ var sparkles: Control     # слой искорок под летящими мо
 var sparkle_wait := 0.0
 var coin_sound: AudioStreamPlayer
 var coins_burst_sound: AudioStreamPlayer
-var settings_panel: ColorRect
+var settings_panel: UI.PopupLayer
 var settings_buttons: VBoxContainer
 var settings_title: Label
 var install_bridge: JavaScriptObject
@@ -606,9 +605,11 @@ func show_daily_rewards() -> void:
 		return
 	if daily_rewards == null:
 		daily_rewards = DailyRewards.new()
-		daily_rewards.claimed.connect(func(amount: int):
-			coins_shown += amount
-			coins_label.text = str(maxi(0, coins_shown)))
+		daily_rewards.claimed.connect(func(gift: Dictionary):
+			coins_shown += int(gift.get("coins", 0))
+			coins_label.text = str(maxi(0, coins_shown))
+			update_lives()
+			refresh_speed_badge())
 		add_child(daily_rewards)
 	daily_rewards.refresh()
 	daily_rewards.show()
@@ -718,7 +719,7 @@ func refresh_speed_badge() -> void:
 	if access == Progress.SpeedAccess.EXPIRED:
 		speed_badge.add_child(UI.crystal_amount(Progress.SPEED_PRICE, 23, 28))
 	elif speed_badge.visible:
-		speed_caption = UI.label("30 мин", 23)
+		speed_caption = UI.label("%d мин" % Progress.speed_minutes(), 23)
 		if access == Progress.SpeedAccess.TRIAL:
 			speed_trial_end = Progress.read("speed_trial_until")
 			speed_caption.text = UI.timer_text(maxi(0, speed_trial_end - Progress.now()))
@@ -753,48 +754,27 @@ func make_settings_button() -> Button:
 	button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	button.grow_horizontal = GROW_DIRECTION_BEGIN
 	button.position.x -= 24
-	var gear := Control.new()
-	gear.position = Vector2(44, 42)
-	gear.mouse_filter = MOUSE_FILTER_IGNORE
-	gear.draw.connect(func(): draw_gear(gear, SETTINGS_COLOR))
-	button.add_child(gear)
+	button.name = "SettingsButton"
+	button.add_child(SettingsPage.make_icon(SettingsPage.Icon.GEAR, true))
 	return button
-
-
-func draw_gear(canvas: Control, hole: Color) -> void:
-	var teeth := 8
-	for k in teeth:
-		var angle := TAU * k / teeth
-		var dir := Vector2.from_angle(angle)
-		var side := dir.orthogonal() * 5.0
-		var points := PackedVector2Array([dir * 12 - side, dir * 22 - side, dir * 22 + side, dir * 12 + side])
-		UI.smooth_polygon(canvas, points, Color.WHITE, 1.5)
-	canvas.draw_circle(Vector2.ZERO, 16, Color.WHITE, true, -1.0, true)
-	canvas.draw_circle(Vector2.ZERO, 7, hole, true, -1.0, true)
 
 
 # Затемнение и карточка по центру, как пауза в игре.
 func make_settings_panel() -> void:
-	settings_panel = ColorRect.new()
+	settings_panel = UI.PopupLayer.new()
 	settings_panel.z_index = 3
-	settings_panel.color = UI.POPUP_DIM
-	settings_panel.set_anchors_preset(PRESET_FULL_RECT)
-	settings_panel.hide()
 	settings_panel.hidden.connect(discard_page)
 	add_child(settings_panel)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	settings_panel.add_child(center)
-	settings_card = UI.card()
-	center.add_child(settings_card)
+	settings_card = settings_panel.card
 	settings_content = VBoxContainer.new()
 	var box := settings_content
 	box.add_theme_constant_override("separation", 20)
 	settings_card.add_child(box)
-	settings_title = UI.label("", 56)
+	settings_title = UI.label("", 50)
+	UI.Finish.heading(settings_title)
 	box.add_child(settings_title)
 	settings_text = UI.label("", 30)
+	UI.Finish.typeface(settings_text, UI.INSET, 4)
 	box.add_child(settings_text)
 	settings_coins = VBoxContainer.new()
 	box.add_child(settings_coins)
@@ -825,14 +805,7 @@ func show_settings_card(title: String, text: String, actions: Array) -> void:
 		if "@" in a[0]:
 			UI.put_price(b, a[0])
 		settings_buttons.add_child(b)
-	show_overlay()
-
-
-func show_overlay() -> void:
-	if not settings_panel.visible:
-		settings_panel.show()
-		settings_panel.modulate.a = 0.0
-		settings_panel.create_tween().tween_property(settings_panel, "modulate:a", 1.0, 0.3)
+	settings_panel.open()
 
 
 func update_install_button() -> void:
@@ -970,7 +943,7 @@ func show_lessons(page := 0) -> void:
 	var offset := page * 3
 	for i in range(offset, mini(offset + 3, entries.size())):
 		var entry: Array = entries[i]
-		actions.append([entry[1], UI.LESSON, repeat_tutorial.bind(entry[0])])
+		actions.append([entry[1], UI.ROW, repeat_tutorial.bind(entry[0])])
 	if offset + 3 < entries.size():
 		actions.append(["Ещё уроки", UI.PURPLE, show_lessons.bind(page + 1)])
 	var back := show_settings if page == 0 else show_lessons.bind(page - 1)
@@ -986,9 +959,9 @@ func show_diagnostics() -> void:
 		var text := "%s\n%s · %d × %d\n%d кадров/с · %.1f МБ" % [
 			build_caption(), OS.get_name(), get_window().size.x, get_window().size.y,
 			Engine.get_frames_per_second(), memory]
-		show_settings_card("Диагностика", text, [["Назад", UI.PURPLE, show_settings]])
+		show_settings_card("Диагностика", text, [["Назад", UI.INSET, show_developer]])
 		return
-	probe.open()
+	probe.open(build_caption())
 	var root := get_tree().root
 	if root.has_node("WebDiagnosticTimer"):
 		return
@@ -1027,42 +1000,23 @@ func open_page() -> void:
 	settings_content.hide()
 	settings_page = SettingsPage.new()
 	settings_card.add_child(settings_page)
-	show_overlay()
+	settings_panel.open()
 
 
 func show_settings() -> void:
 	if not settings_panel.visible:
 		settings_scroll = 0
 	open_page()
-	var test_caption := "Тестовый уровень" if Progress.test_config == null else "Тестовый режим"
-	settings_page.add_navigation("Фоны", show_wallpapers, UI.APPEARANCE, SettingsPage.Icon.LANDSCAPE)
-	settings_page.add_navigation("Повторить обучение", show_lessons, UI.LESSON, SettingsPage.Icon.BOOK)
+	settings_page.add_navigation("Фоны", show_wallpapers, SettingsPage.Icon.LANDSCAPE)
+	settings_page.add_navigation("Повторить обучение", show_lessons, SettingsPage.Icon.BOOK)
+	settings_page.add_navigation("Для разработчика", show_developer, SettingsPage.Icon.CODE)
 	settings_page.add_row("Сбросить прогресс", confirm_reset, UI.DANGER, SettingsPage.Icon.RESET)
-	settings_page.add_navigation(test_caption, show_test_settings, UI.TEST_LEVEL, SettingsPage.Icon.FLAG)
-	settings_page.add_navigation("Диагностика", show_diagnostics, UI.ROW, SettingsPage.Icon.PULSE)
-	settings_page.add_navigation("Статистика", show_stats, UI.STATS, SettingsPage.Icon.BARS)
 	settings_page.build_home(settings_panel.hide, build_caption())
 	settings_page.list.set_deferred("scroll_vertical", settings_scroll)
 
 
 func build_caption() -> String:
-	if OS.has_feature("web"):
-		var updates := JavaScriptBridge.get_interface("gameUpdates")
-		if updates != null and updates.build is String and not updates.build.is_empty():
-			return "Сборка " + str(updates.build).left(8)
-	var version := str(ProjectSettings.get_setting("application/config/version", ""))
-	if not version.is_empty():
-		return "Сборка " + version
-	if OS.has_feature("editor"):
-		# У запусков из редактора нет номера релиза. Узнаём редакцию по коду игры.
-		if local_build == "":
-			var sources := ""
-			for path in DirAccess.get_files_at("res://scripts"):
-				if path.ends_with(".gd"):
-					sources += FileAccess.get_md5("res://scripts/" + path)
-			local_build = "Сборка dev-" + sources.sha256_text().left(8)
-		return local_build
-	return "Сборка " + str(FileAccess.get_modified_time(OS.get_executable_path()))
+	return "Тестовая сборка " + str(ProjectSettings.get_setting("application/config/version"))
 
 
 func show_trials() -> void:
@@ -1178,11 +1132,11 @@ func start_trial(id: int, point := 0, layout := 0) -> void:
 	start(Choice.CARDS[id].number - 1 if point == Choice.POINT else Trials.STAGE - 1)
 
 
-func show_stats() -> void:
-	show_settings_card("Статистика", "", [["К настройкам", UI.PURPLE, show_settings]])
-	var stats := preload("res://scripts/stats.gd").new(completed, SHOP_FROM)
-	settings_buttons.add_child(stats)
-	settings_buttons.move_child(stats, 0)
+func show_developer() -> void:
+	show_settings_card("Для разработчика", "", [])
+	settings_buttons.add_child(SettingsPage.navigation("Тестовый режим", show_test_settings, SettingsPage.Icon.FLAG))
+	settings_buttons.add_child(SettingsPage.navigation("Диагностика", show_diagnostics, SettingsPage.Icon.PULSE))
+	settings_buttons.add_child(UI.popup_button("К настройкам", UI.INSET, show_settings))
 
 
 func show_test_settings() -> void:
@@ -1190,7 +1144,7 @@ func show_test_settings() -> void:
 	var actions := [["Играть", UI.GREEN, apply_test_level.bind(picker)]]
 	if Progress.test_config != null:
 		actions.append(["Выйти из теста", UI.DANGER, stop_test_level])
-	actions.append(["Назад", UI.PURPLE, show_settings])
+	actions.append(["Назад", UI.INSET, show_developer])
 	show_settings_card("Тестовый режим", "Уровни 1–%d" % Level.count(), actions)
 	settings_buttons.add_child(picker)
 	settings_buttons.move_child(picker, 0)

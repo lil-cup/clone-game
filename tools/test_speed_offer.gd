@@ -21,7 +21,7 @@ func reload_profile() -> void:
 
 func run() -> void:
 	root.size = Vector2i(320, 568)
-	Progress.write("campaign_completed", 8)
+	Progress.write("campaign_completed", 13)
 	Progress.write("belt_speed_mode", 2)
 	Progress.write("guide_skip", 1)
 	for kind in BoosterBar.KINDS:
@@ -29,11 +29,11 @@ func run() -> void:
 	var menu = await load_screen("menu")
 	assert(menu.get_node("SpeedBoostButton").disabled)
 	assert(not Progress.start_speed_trial() and not Progress.speed_boost_enabled())
-	Game.level_index = 8
+	Game.level_index = 13
 	var game = await load_screen("game")
 	game.toggle_speed()
 	assert(game.booster_bar.speed_button == null and not game.speed_boost_active)
-	Progress.complete(8)
+	Progress.complete(13)
 	menu = await load_screen("menu")
 	assert(menu.settings_panel.visible and menu.settings_title.text == "Скорость ×2")
 	var offer = menu.settings_buttons.get_node("SpeedOffer")
@@ -74,7 +74,7 @@ func run() -> void:
 	Progress.reset()
 	reload_profile()
 	assert(not Progress.start_speed_trial())
-	Progress.write("campaign_completed", 9)
+	Progress.write("campaign_completed", 14)
 	Progress.write("crystals", 199)
 	game = await load_screen("game")
 	game.booster_bar.speed_button.pressed.emit()
@@ -105,7 +105,7 @@ func run() -> void:
 	offer.primary.pressed.emit()
 	assert(Progress.has_speed_boost() and Progress.crystals() == 300)
 	assert(menu.coins_panel.find_child("CrystalAmount", true, false).text == "300")
-	print("PASS ×2 на №10, отказ, 30 минут, перезапуск, истечение в раунде, 199/200, однократная покупка из игры и меню")
+	print("PASS ×2 на №15, отказ, 30 минут, перезапуск, истечение в раунде, 199/200, однократная покупка из игры и меню")
 	root.get_node("Soundtrack").stop()
 	unload_current_scene()
 	for i in 12:

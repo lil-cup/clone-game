@@ -86,7 +86,7 @@ func build() -> void:
 	add_child(content)
 
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.surface(UI.CARD, 38))
+	UI.Finish.window(card, 18)
 	card.custom_minimum_size.x = WIDTH
 	card.mouse_filter = MOUSE_FILTER_IGNORE
 	content.add_child(card)
@@ -96,20 +96,26 @@ func build() -> void:
 	card.add_child(column)
 
 	var header := PanelContainer.new()
-	header.add_theme_stylebox_override("panel", UI.surface(UI.CARD, 38, 22))
-	header.add_child(UI.label(title_text, 36 if price > 0 else 46))
+	header.add_theme_stylebox_override("panel", UI.surface(Color.TRANSPARENT, 20, 12))
+	var title := UI.label(title_text, 36 if price > 0 else 43)
+	title.custom_minimum_size.y = 68
+	if on_cancel.is_valid():
+		header.get_theme_stylebox("panel").content_margin_right = 76
+	UI.Finish.heading(title, not on_cancel.is_valid())
+	header.add_child(title)
 	column.add_child(header)
 
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 18)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 34)
+		margin.add_theme_constant_override("margin_" + side, 18)
 	margin.add_child(body)
 	column.add_child(margin)
 
 	stage = Control.new()
-	stage.custom_minimum_size.y = 300
+	stage.custom_minimum_size.y = 272
+	stage.draw.connect(UI.Finish.well.bind(stage))
 	stage.clip_contents = true
 	stage.mouse_filter = MOUSE_FILTER_IGNORE
 	body.add_child(stage)
@@ -124,12 +130,11 @@ func build() -> void:
 		icon.position = stage.size / 2.0)
 
 	var caption := UI.label(caption_text, 28 if price > 0 else 36)
-	if price > 0:
-		caption.add_theme_color_override("font_color", UI.SECONDARY)
+	UI.Finish.typeface(caption, UI.INSET, 4)
 	body.add_child(caption)
 
 	# Кнопка в обёртке: контейнер сбрасывает масштаб детям, а ей нужно выпрыгнуть.
-	button = UI.popup_button(button_text, UI.ACCEPT, ok, Vector2(448, 96), 40)
+	button = UI.popup_button(button_text, UI.ACCEPT if sparkles else UI.DANGER, ok, Vector2(448, 96), 40)
 	if price > 0:
 		UI.put_price(button, button_text)
 		button.accessibility_name = "Купить за %d монет" % price
@@ -150,7 +155,7 @@ func build() -> void:
 	var align := func():
 		card.position = -card.size / 2.0
 		if close:
-			close.position = card.position + Vector2(card.size.x - 72 - 16, 14)
+			close.position = card.position + Vector2(card.size.x - 72 - 24, 23)
 	card.resized.connect(align)
 	card.reset_size()
 	align.call()

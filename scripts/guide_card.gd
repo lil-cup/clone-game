@@ -1,5 +1,7 @@
 extends PanelContainer
 
+const Art := preload("res://scripts/shop_art.gd")
+
 var title := UI.label("", 30)
 var body := UI.label("", 26)
 var next: Button
@@ -11,12 +13,11 @@ var entrance: Tween
 
 func build(advance: Callable, skip: Callable) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	var style := UI.surface(UI.CARD, 30)
+	var style := UI.Finish.window(self)
 	style.content_margin_left = 18
 	style.content_margin_right = 18
-	style.content_margin_top = 14
-	style.content_margin_bottom = 20
-	add_theme_stylebox_override("panel", style)
+	style.content_margin_top = 19
+	style.content_margin_bottom = 26
 	var column := VBoxContainer.new()
 	column.mouse_filter = MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 10)
@@ -40,7 +41,9 @@ func build(advance: Callable, skip: Callable) -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_child(label)
-	title.add_theme_color_override("font_color", UI.ACCENT)
+	UI.Finish.typeface(title, UI.Finish.EDGE, 5)
+	UI.Finish.typeface(body, UI.INSET, 3)
+	title.add_theme_color_override("font_color", Color("ffe465"))
 	body.add_theme_color_override("font_color", Color.WHITE)
 	var actions := HBoxContainer.new()
 	actions.mouse_filter = MOUSE_FILTER_IGNORE
@@ -53,44 +56,16 @@ func build(advance: Callable, skip: Callable) -> void:
 	actions.add_child(next)
 
 func draw_icon() -> void:
-	icon.draw_circle(Vector2(50, 50), 50, UI.INSET, true, -1, true)
-	icon.draw_circle(Vector2(50, 48), 44, UI.SECONDARY, true, -1, true)
+	UI.draw_disc(icon, Color("ffb621"), Vector2(50, 48), 91)
 	if booster != "":
-		BoosterBar.draw_icon(booster, icon, Vector2(50, 50), 40)
+		BoosterBar.draw_icon(booster, icon, Vector2(50, 46), 40)
 
-# Модель статична. Рисуем портрет один раз, не нагружая мобильный GPU каждый кадр.
+
 func make_portrait() -> void:
-	portrait = TextureRect.new()
-	portrait.mouse_filter = MOUSE_FILTER_IGNORE
-	portrait.size = Vector2(100, 100)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait = Art.mascot(Art.Panda.GUIDE, Vector2(110, 108))
+	portrait.position = Vector2(-4, -10)
 	icon.add_child(portrait)
-	var view := SubViewport.new()
-	view.size = Vector2i(160, 160)
-	view.own_world_3d = true
-	view.transparent_bg = true
-	view.render_target_update_mode = SubViewport.UPDATE_ONCE
-	portrait.add_child(view)
-	portrait.texture = view.get_texture()
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35, -28, 0)
-	sun.light_energy = 1.6
-	view.add_child(sun)
-	var camera := Camera3D.new()
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.environment = Environment.new()
-	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	camera.environment.ambient_light_color = Color.WHITE
-	camera.environment.ambient_light_energy = 0.6
-	camera.size = 2.7
-	camera.position = Vector3(0, 1.3, 5)
-	camera.rotation_degrees.x = -6
-	view.add_child(camera)
-	var panda := Shooter.new()
-	view.add_child(panda)
-	panda.setup("Y", 1)
-	panda.label.hide()
-	panda.rotation_degrees.y = 165
+
 
 func present(heading: String, message: String, action: String, id: String, skippable: bool) -> void:
 	title.text = heading

@@ -132,7 +132,8 @@ static func background(item: Control) -> Control:
 
 static func raised(button: Button, color: Color, radius := 25) -> void:
 	for state in ["normal", "hover", "pressed"]:
-		var style := StyleBoxEmpty.new()
+		var style := UI.surface(color, radius)
+		style.draw_center = false
 		style.content_margin_top = 6 if state == "pressed" else 0
 		style.content_margin_bottom = 2 if state == "pressed" else 8
 		button.add_theme_stylebox_override(state, style)
@@ -169,3 +170,53 @@ static func canopy(c: Control, height: float) -> void:
 		var bottom := height - radius - 11
 		c.draw_arc(Vector2(x + w * 0.5, bottom), radius - 6, 1.95, 2.86, 16, Color("ffffff44"), 5, true)
 		c.draw_rect(Rect2(x + 2, 0, w - 4, height * 0.49), Color("ffffff19"))
+
+
+# Окна меню и уровня делят с витриной кромку, объём, шрифт и подсветку.
+static func window(panel: Control, padding := 24) -> StyleBoxFlat:
+	var style := UI.surface(Color.TRANSPARENT, 36, padding)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.draw.connect(draw_window.bind(panel))
+	return style
+
+
+static func draw_window(panel: Control) -> void:
+	var r := Rect2(Vector2.ZERO, panel.size)
+	if minf(r.size.x, r.size.y) < 70:
+		return
+	slab(panel, Rect2(0, 9, r.size.x, r.size.y), 38, Color("07143366"))
+	slab(panel, r, 38, EDGE)
+	slab(panel, r.grow(-4), 34, Color("083979"))
+	r = r.grow(-4)
+	r.size.y -= 9
+	gradient(panel, r, 34, Color("9fffff"), Color("009cff"))
+	gradient(panel, r.grow(-5), 29, Color("049fff"), Color("0062d5"))
+	gradient(panel, r.grow(-12), 23, Color("144ba2"), Color("022865"))
+	gradient(panel, r.grow(-15), 20, Color("197eed"), Color("193e9e"))
+	rim(panel, r.grow(-6), 27, Color("ffffffb0"))
+
+
+static func well(c: Control, top := Color("003687"), bottom := Color("0d58b7")) -> void:
+	var r := Rect2(Vector2.ZERO, c.size)
+	if minf(r.size.x, r.size.y) < 30:
+		return
+	slab(c, r, 24, Color("56bcff"))
+	r.size.y -= 3
+	slab(c, r, 24, Color("092760"))
+	gradient(c, r.grow(-4), 20, top, bottom)
+
+
+static func heading(label: Label, stars := true) -> void:
+	typeface(label, EDGE, 8)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if stars:
+		label.draw.connect(func():
+			var font := label.get_theme_font("font")
+			var width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, -1,
+					label.get_theme_font_size("font_size")).x
+			if label.size.x < width + 110:
+				return
+			for side in [-1, 1]:
+				var pos := label.size * 0.5 + Vector2(side * (width * 0.5 + 32), 0)
+				sparkle(label, pos, 11, Color("fff184"))
+				sparkle(label, pos + Vector2(side * 15, 8), 5, GOLD))

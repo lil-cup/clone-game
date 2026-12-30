@@ -62,7 +62,6 @@ func build_header() -> void:
 		child.size_flags_vertical = SIZE_SHRINK_CENTER
 	exit_button.name = "Close"
 	exit_button.accessibility_name = "Вернуться в игру" if return_to_game.is_valid() else "Закрыть магазин"
-	Finish.raised(exit_button, Finish.RED, 36)
 	add_child(exit_button)
 	var title := UI.label("Магазин", 50)
 	title.name = "Title"
@@ -126,7 +125,6 @@ func build_feed() -> void:
 		buy.name = "Lives%d" % count
 		buy.mouse_filter = MOUSE_FILTER_PASS
 		buy.accessibility_name = "Купить %s за %s монет" % [title, price]
-		Finish.raised(buy, Finish.GREEN)
 		Finish.typeface(buy, Color("093739"))
 		UI.put_price(buy, price + " @")
 		item.add_child(buy)
@@ -199,7 +197,6 @@ func product(parent: GridContainer, icon: String, tier: int, title: String) -> V
 # без обработчика платежа, звука, вибрации и выдачи товара.
 func rubles(value: int, id: String) -> Button:
 	var button := UI.popup_button(number(value) + " ₽", UI.ACCEPT, Callable(), Vector2(0, 76), 32, 16, false)
-	Finish.raised(button, Finish.GREEN)
 	Finish.typeface(button, Color("093739"))
 	button.name = id
 	button.mouse_filter = MOUSE_FILTER_PASS

@@ -515,6 +515,7 @@ window.pandaDiagnostics = (() => {
 		const os = navigator.userAgent.match(/OS [0-9_]+/)?.[0] || 'н/д';
 		return ['P4 ' + PAGE_BUILD + ' ' + mode + ' ' + os + ' ' + screen.width + 'x' + screen.height +
 			' DPR ' + devicePixelRatio + ' Hz ' + (audio?.sampleRate || '-'),
+			panel.querySelector('[data-version]').textContent,
 			'Интервалов ' + observations + ', худший кадр ' + worst + ' мс, фон отдельно ' + Math.round(backgroundMs) + ' мс',
 			'События (с)', ...events,
 			'с FPS_браузера max_мс кадров>50мс уровень(0=меню) FPS_Godot drawCalls память_МиБ аудио Δчасов_мс base_мс output_мс ΣΔ_мс оценкаВывода_мс',
@@ -531,7 +532,7 @@ window.pandaDiagnostics = (() => {
 		panel.querySelector('[data-copy]').hidden = !events;
 		panel.querySelector('[data-view]').hidden = recording || !events;
 	}
-	function open() {
+	function open(version = "") {
 		if (!panel) {
 			panel = document.createElement('dialog');
 			panel.id = 'panda-probe';
@@ -547,7 +548,7 @@ window.pandaDiagnostics = (() => {
 			#panda-probe button:focus-visible{outline:2px solid #ffbf38;outline-offset:2px}
 			#panda-probe output{white-space:pre-line;color:#ffe09c}
 			#panda-probe textarea{box-sizing:border-box;width:100%;margin-top:10px;padding:10px;border:0;border-radius:10px;background:#173774;color:white;font-size:16px;user-select:text;-webkit-user-select:text}
-			</style><strong>Диагностика</strong><p>Начни запись, вернись в игру и повтори проблему. Затем открой это окно и скопируй отчёт. До 30 минут, только в этой вкладке.</p>
+			</style><strong>Диагностика</strong><div data-version></div><p>Начни запись, вернись в игру и повтори проблему. Затем открой это окно и скопируй отчёт. До 30 минут, только в этой вкладке.</p>
 			<output></output><button data-start></button><button data-mark>Отметить событие</button>
 			<button data-copy>Скопировать отчёт</button><button data-view>Показать текст отчёта</button><div role="status"></div><textarea hidden readonly rows="3" aria-label="Отчёт"></textarea>
 			<button data-repair>Восстановить звук</button><button data-close>Назад</button>`;
@@ -582,6 +583,7 @@ window.pandaDiagnostics = (() => {
 				}
 			};
 		}
+		if (version) panel.querySelector('[data-version]').textContent = version;
 		panel.showModal();
 		refresh();
 	}

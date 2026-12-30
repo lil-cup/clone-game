@@ -95,7 +95,7 @@ func check_offer(card: CardScreen, price: int) -> void:
 	var close := card.content.get_child(-1) as Button
 	var end_x := title.get_global_rect().get_center().x + title.get_minimum_size().x / 2
 	assert(end_x + 14 <= close.global_position.x, card.title_text)
-	assert(card.button.get_child(0).get_child(0).get_child(1) is CoinIcon)
+	assert(card.button.get_node("Price").get_child(0).get_child(1) is CoinIcon)
 
 
 func insufficient(id: String, n: int) -> void:
@@ -132,7 +132,7 @@ func insufficient(id: String, n: int) -> void:
 	check_offer(card, price)
 	assert(not str(price - 1) in card.caption_text)
 	# Даже при нажатии на сам значок монеты кнопка должна сработать.
-	await tap(card.button.get_child(0).get_child(0).get_child(1))
+	await tap(card.button.get_node("Price").get_child(0).get_child(1))
 	card.ok()
 	for i in 40:
 		await process_frame

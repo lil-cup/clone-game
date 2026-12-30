@@ -25,7 +25,7 @@
 - [grid_map.gd](../scripts/grid_map.gd) отвечает за поле. Для каждого цвета используется `MultiMesh`. Сбитый блок уменьшается до нуля. Пересборка меша после каждого попадания вызывала задержки.
 - [shooter.gd](../scripts/shooter.gd) отвечает за модель, заряды, скрытый вид и связь с напарницей. [Подробности модели](visuals.md#модель-панды).
 - [conveyor.gd](../scripts/conveyor.gd) задаёт траекторию ленты. [ui.gd](../scripts/ui.gd) содержит общие кнопки, звук нажатия, вибрацию, глянцевое сердце и `smooth_polygon`.
-- `result_screen.gd` показывает итог, `card_screen.gd` — карточки бустеров и подтверждений, `novelty_screen.gd` — окно новинки. За подсказки отвечают `tutorial.gd` и `pointer_hand.gd`.
-- Панель бустеров, салют, кнопка уровня и монета описаны в `booster_bar.gd`, `fireworks.gd`, `hex_button.gd` и `coin_icon.gd`.
+- `result_screen.gd` показывает итог, `card_screen.gd` — карточки бустеров и подтверждений, `daily_rewards.gd` — календарь наград. За подсказки отвечают `tutorial.gd`, `guide_card.gd` и `pointer_hand.gd`.
+- Панель бустеров, кнопка уровня и монета описаны в `booster_bar.gd`, `hex_button.gd` и `coin_icon.gd`. Окна используют общие элементы витрины из `shop_finish.gd` и `shop_art.gd`.
 
 [Правила игры](gameplay.md) · [Проверки](development.md) · [В начало](../README.md)

@@ -21,8 +21,8 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(472, 286)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	stretch = true
-	stretch_shrink = 2
-	viewport.size = Vector2i(236, 143)
+	stretch_shrink = 1
+	viewport.size = Vector2i(472, 286)
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(viewport)
@@ -30,7 +30,7 @@ func _ready() -> void:
 	var lighting := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("20264a")
+	environment.background_color = Color("123376")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color.WHITE
 	environment.ambient_light_energy = 0.65

@@ -1,36 +1,21 @@
 class_name ResultScreen
 extends Control
 
-# Итог уровня поверх игры: затемнение и синяя карточка с лентой.
-# Победа: из-за ленты выскакивает кубок с крыльями и лучами, внутри монета награды.
-# Проигрыш: из-за карточки выглядывает череп в облачке, сердце трескается пополам.
-
-const BLUE := UI.CARD
-const BLUE_DARK := UI.INSET
-const RIBBON := UI.ROW
-const RIBBON_DARK := UI.INSET
+# У панды и награды разные анимации. Панда выглядывает из-за ленты.
+const Art := preload("res://scripts/shop_art.gd")
+const Finish := preload("res://scripts/shop_finish.gd")
 const OUTLINE := Color("10224d")
-const WING := Color("f4f9ff")
-const WING_SHADE := Color("a9d4ff")
 const GLOW := Color(1.0, 0.93, 0.55)
-const HEART := Color("ef3b4f")
-const HEART_DARK := Color("8f1022")
-const BONE := Color("f3ead2")
-const BONE_DARK := Color("6b4a3a")
-const CLOUD := Color("8a8c99")
-const RETRY := UI.ACCEPT
-
-const BADGE_Y := -238.0    # кубок или череп над лентой
+const HEART := Color("ff2f69")
+const HEART_DARK := Color("781243")
 const RIBBON_Y := -140.0
-const BADGE_SCALE := 1.3   # кубок и череп рисуются мелко, на экране их увеличиваем
+const BADGE_Y := -305.0
 
 var won := false
 var dim: ColorRect
 var content: Control
 var rays: Control      # только у победы
-var wings: Control     # только у победы
-var cloud: Control     # только у проигрыша
-var badge: Control     # кубок или череп
+var badge: TextureRect
 var stage: Control
 var stage_rays: Control
 var prize: Control     # монета или сердце
@@ -46,8 +31,7 @@ static func win(title: String, subtitle: String, reward: int, gems: int, on_clai
 	screen.won = true
 	screen.build(title, subtitle)
 	screen.rays = screen.canvas(Vector2(0, BADGE_Y - 10), func(c): screen.draw_rays(c, 16, 300.0, GLOW))
-	screen.wings = screen.canvas(Vector2(0, BADGE_Y), screen.draw_wings)
-	screen.badge = screen.canvas(Vector2(0, BADGE_Y), screen.draw_trophy)
+	screen.add_mascot(Art.Panda.WIN, BADGE_Y)
 	var box := screen.add_card("Награда")
 	var coin := CoinIcon.make(140)
 	screen.amount = screen.outlined(str(reward), 64, 14)
@@ -65,8 +49,7 @@ static func win(title: String, subtitle: String, reward: int, gems: int, on_clai
 static func fail(title: String, on_retry: Callable, on_close: Callable, reason := "Не получилось") -> ResultScreen:
 	var screen := ResultScreen.new()
 	screen.build(title, "")
-	screen.cloud = screen.canvas(Vector2(0, RIBBON_Y - 22), screen.draw_cloud)
-	screen.badge = screen.canvas(Vector2(0, RIBBON_Y - 52), screen.draw_skull)
+	screen.add_mascot(Art.Panda.FAIL, BADGE_Y + 64)
 	var box := screen.add_card("")
 	var heart := Control.new()
 	heart.custom_minimum_size = Vector2(150, 140)
@@ -77,7 +60,7 @@ static func fail(title: String, on_retry: Callable, on_close: Callable, reason :
 	box.add_child(screen.make_divider(reason))
 	if reason == "Запас заполнен":
 		box.add_child(UI.label("Панде не хватило места.\nОтправляй панд из запаса\nдо возвращения следующей.", 25))
-	screen.add_button(box, "Заново", RETRY, on_retry)
+	screen.add_button(box, "Заново", UI.GREEN, on_retry)
 	screen.add_ribbon()
 	screen.add_close(on_close)
 	return screen
@@ -101,12 +84,16 @@ func build(title: String, subtitle: String) -> void:
 	dim.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(dim)
 
-	# Порядок детей важен: кубок и череп рисуются раньше карточки и ленты,
-	# поэтому прячутся за ними, пока не выскочат.
 	content = Control.new()
 	content.set_anchors_preset(PRESET_CENTER)
 	content.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(content)
+
+
+func add_mascot(face: Art.Panda, y: float) -> void:
+	badge = Art.mascot(face, Vector2(264, 264))
+	badge.position = Vector2(0, y) - badge.pivot_offset
+	content.add_child(badge)
 
 
 func canvas(pos: Vector2, painter: Callable) -> Control:
@@ -120,12 +107,11 @@ func canvas(pos: Vector2, painter: Callable) -> Control:
 
 func add_card(heading: String) -> VBoxContainer:
 	card = PanelContainer.new()
-	var style := UI.surface(BLUE, 38)
+	var style := Finish.window(card)
 	style.content_margin_top = 96 if won else 120
 	style.content_margin_bottom = 36
 	style.content_margin_left = 34
 	style.content_margin_right = 34
-	card.add_theme_stylebox_override("panel", style)
 	card.custom_minimum_size.x = 540
 	card.position = Vector2(-270, RIBBON_Y)
 	card.mouse_filter = MOUSE_FILTER_IGNORE
@@ -135,7 +121,9 @@ func add_card(heading: String) -> VBoxContainer:
 	box.add_theme_constant_override("separation", 22)
 	card.add_child(box)
 	if heading != "":
-		box.add_child(UI.label(heading, 40))
+		var label := UI.label(heading, 38)
+		Finish.heading(label)
+		box.add_child(label)
 	return box
 
 
@@ -143,7 +131,8 @@ func add_card(heading: String) -> VBoxContainer:
 func add_stage(box: VBoxContainer, item: Control, ray_color: Color) -> void:
 	var frame := PanelContainer.new()
 	var frame_style := StyleBoxFlat.new()
-	frame_style.bg_color = BLUE_DARK
+	frame_style.bg_color = Color.TRANSPARENT
+	frame.draw.connect(Finish.well.bind(frame))
 	frame_style.set_corner_radius_all(28)
 	frame.add_theme_stylebox_override("panel", frame_style)
 	box.add_child(frame)
@@ -214,9 +203,13 @@ func add_ribbon() -> void:
 	text.position = Vector2(-250, -62) if won else Vector2(-250, 0)
 	text.size = Vector2(500, 112 if won else 96)
 	text.mouse_filter = MOUSE_FILTER_IGNORE
-	text.add_child(UI.label(title_text, 46))
+	var title := UI.label(title_text, 45 if won else 41)
+	Finish.typeface(title, Color("71330d") if won else Finish.EDGE, 7)
+	text.add_child(title)
 	if subtitle_text != "":
-		text.add_child(UI.label(subtitle_text, 30))
+		var subtitle := UI.label(subtitle_text, 31)
+		Finish.typeface(subtitle, Color("71330d"), 5)
+		text.add_child(subtitle)
 	ribbon.add_child(text)
 
 
@@ -249,35 +242,22 @@ func _ready() -> void:
 	t.tween_property(content, "modulate:a", 1.0, 0.2)
 	t.tween_property(content, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	# Кубок или череп выпрыгивает из-за ленты.
+	# Панда появляется из-за ленты.
 	var rest := badge.position.y
 	badge.position.y = rest + 90
-	badge.scale = Vector2.ONE * 0.6 * BADGE_SCALE
+	badge.scale = Vector2.ONE * 0.6
 	t = create_tween()
 	t.tween_interval(0.15)
 	t.tween_property(badge, "position:y", rest, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_property(badge, "scale", Vector2.ONE * BADGE_SCALE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(badge, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	if won:
-		# Салют поверх затемнения, но под карточкой.
-		var fireworks := Fireworks.make()
-		add_child(fireworks)
-		move_child(fireworks, dim.get_index() + 1)
-		# Крылья раскрываются от кубка в стороны, за ним разгораются лучи.
-		wings.scale = Vector2(0.0, 0.4) * BADGE_SCALE
-		t = create_tween()
-		t.tween_interval(0.35)
-		t.tween_property(wings, "scale", Vector2.ONE * BADGE_SCALE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		rays.modulate.a = 0.0
-		t = create_tween()
-		t.tween_interval(0.4)
-		t.tween_property(rays, "modulate:a", 1.0, 0.4)
-	else:
-		# Облачко пыли клубится вокруг черепа.
-		cloud.scale = Vector2.ZERO
-		t = create_tween()
-		t.tween_interval(0.2)
-		t.tween_property(cloud, "scale", Vector2.ONE * BADGE_SCALE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		create_tween().tween_property(rays, "modulate:a", 1.0, 0.35)
+		for side in [-1, 1]:
+			for i in 5:
+				var pos := Vector2(side * (145 + randf_range(0, 95)), BADGE_Y + randf_range(-100, 92))
+				Sparkle.spawn(content, pos, randf_range(10, 22))
 
 	await get_tree().process_frame
 	place_prize()
@@ -337,72 +317,6 @@ func draw_rays(c: Control, count: int, radius: float, color: Color) -> void:
 		c.draw_polygon(points, PackedColorArray([Color(color, 0.55), clear, clear]))
 	for k in 5:
 		c.draw_circle(Vector2.ZERO, radius * 0.12 * (5 - k), Color(color, 0.07), true, -1.0, true)
-
-
-# Два крыла по три пера, веером вверх и в стороны.
-func draw_wings(c: Control) -> void:
-	for side in [-1.0, 1.0]:
-		for i in range(2, -1, -1):
-			var angle := deg_to_rad(-15.0 - i * 30.0)
-			var dir := Vector2(cos(angle) * side, sin(angle))
-			var length := 112.0 - i * 14.0
-			var center := Vector2(side * 34.0, -26.0) + dir * length * 0.5
-			for layer in 2:
-				var grow := 1.12 if layer == 0 else 1.0
-				c.draw_set_transform(center, dir.angle(), Vector2(length / 2.0, 17.0 - i * 2.0) * grow)
-				c.draw_circle(Vector2.ZERO, 1.0, WING_SHADE if layer == 0 else WING)
-	c.draw_set_transform(Vector2.ZERO)
-
-
-# Золотой кубок: ручки, чаша с бликом, ножка и подставка.
-func draw_trophy(c: Control) -> void:
-	for side in [-1.0, 1.0]:
-		var from := -PI / 2 if side > 0 else PI / 2
-		c.draw_arc(Vector2(side * 46, -34), 24, from, from + PI, 16, CoinIcon.RIM, 13, true)
-		c.draw_arc(Vector2(side * 46, -34), 24, from, from + PI, 16, CoinIcon.GOLD, 6, true)
-	var bowl := PackedVector2Array()
-	for k in 17:
-		var a := PI * k / 16
-		bowl.append(Vector2(52 * cos(a), -64 + 66 * sin(a)))
-	var outline := bowl.duplicate()
-	outline.append(bowl[0])
-	UI.smooth_polygon(c, bowl, CoinIcon.GOLD, 1.5)
-	c.draw_polyline(outline, CoinIcon.RIM, 5, true)
-	c.draw_rect(Rect2(-58, -74, 116, 16), CoinIcon.EDGE)
-	c.draw_rect(Rect2(-58, -74, 116, 16), CoinIcon.RIM, false, 4)
-	c.draw_line(Vector2(-32, -50), Vector2(-24, -18), CoinIcon.LIGHT, 9)
-	c.draw_rect(Rect2(-10, 0, 20, 24), CoinIcon.EDGE)
-	c.draw_rect(Rect2(-36, 22, 72, 14), CoinIcon.GOLD)
-	c.draw_rect(Rect2(-44, 34, 88, 16), CoinIcon.RIM)
-
-
-# Серое облачко пыли из нескольких кругов.
-func draw_cloud(c: Control) -> void:
-	var puffs := [Vector2(-78, 6), Vector2(-46, -14), Vector2(0, -24), Vector2(46, -14), Vector2(78, 6), Vector2(0, 8)]
-	var sizes := [30.0, 38.0, 42.0, 38.0, 30.0, 44.0]
-	for k in puffs.size():
-		c.draw_circle(puffs[k] + Vector2(0, 5), sizes[k], CLOUD.darkened(0.25), true, -1.0, true)
-	for k in puffs.size():
-		c.draw_circle(puffs[k], sizes[k], CLOUD, true, -1.0, true)
-
-
-# Мультяшный череп с ушками: круглая голова, челюсть с зубами, тёмные глазницы.
-func draw_skull(c: Control) -> void:
-	for side in [-1.0, 1.0]:
-		UI.smooth_polygon(c, PackedVector2Array([
-			Vector2(side * 30, -50), Vector2(side * 52, -78), Vector2(side * 54, -30)]), BONE_DARK, 1.5)
-		UI.smooth_polygon(c, PackedVector2Array([
-			Vector2(side * 33, -48), Vector2(side * 49, -70), Vector2(side * 50, -34)]), BONE, 1.5)
-	c.draw_circle(Vector2(0, -20), 54, BONE_DARK, true, -1.0, true)
-	c.draw_rect(Rect2(-32, 6, 64, 40), BONE_DARK)
-	c.draw_circle(Vector2(0, -20), 49, BONE, true, -1.0, true)
-	c.draw_rect(Rect2(-27, 6, 54, 35), BONE)
-	for side in [-1.0, 1.0]:
-		c.draw_circle(Vector2(side * 20, -18), 14, BONE_DARK, true, -1.0, true)
-	UI.smooth_polygon(c, PackedVector2Array([Vector2(0, 2), Vector2(-6, 12), Vector2(6, 12)]), BONE_DARK, 1.5)
-	for x in [-9.0, 9.0]:
-		c.draw_line(Vector2(x, 26), Vector2(x, 41), BONE_DARK, 4)
-	c.draw_line(Vector2(-27, 26), Vector2(27, 26), BONE_DARK, 4)
 
 
 # Сердце из двух половинок, между ними зигзаг трещины.
@@ -469,22 +383,21 @@ func draw_ribbon(c: Control) -> void:
 		var tail := PackedVector2Array([
 			Vector2(side * 220, -22), Vector2(side * 296, -22), Vector2(side * 270, 14),
 			Vector2(side * 296, 50), Vector2(side * 220, 50)])
-		UI.smooth_polygon(c, tail, RIBBON_DARK, 1.5)
+		UI.smooth_polygon(c, tail, Color("e77711"), 4.0)
 		UI.smooth_polygon(c, PackedVector2Array([Vector2(side * 230, 48), Vector2(side * 250, 48), Vector2(side * 250, 66)]), OUTLINE, 1.5)
-	var style := StyleBoxFlat.new()
-	style.bg_color = RIBBON
-	style.border_color = OUTLINE
-	style.border_width_bottom = 4
-	style.set_corner_radius_all(18)
-	style.draw(c.get_canvas_item(), Rect2(-252, -64, 504, 122))
+	draw_band(c, Rect2(-252, -64, 504, 122), Finish.GOLD)
+	for side in [-1, 1]:
+		Finish.sparkle(c, Vector2(205 * side, -6), 13, Color("fff7a4"))
 
 
-# Шапка карточки проигрыша: полоса во всю ширину со скруглёнными верхними углами.
 func draw_header(c: Control) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = RIBBON
-	style.border_color = OUTLINE
-	style.border_width_bottom = 0
-	style.corner_radius_top_left = 40
-	style.corner_radius_top_right = 40
-	style.draw(c.get_canvas_item(), Rect2(-270, 0, 540, 100))
+	draw_band(c, Rect2(-270, -3, 540, 106), Finish.HEADING)
+
+
+func draw_band(c: Control, rect: Rect2, tone: Color) -> void:
+	Finish.slab(c, rect, 26, Finish.EDGE)
+	Finish.slab(c, rect.grow(-4), 22, tone.darkened(0.39))
+	rect.size.y -= 7
+	Finish.gradient(c, rect.grow(-4), 22, tone.lightened(0.78), tone)
+	Finish.gradient(c, rect.grow(-9), 17, tone.lightened(0.27), tone.darkened(0.08))
+	Finish.rim(c, rect.grow(-8), 18, Color("ffffffa0"))

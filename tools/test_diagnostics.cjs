@@ -22,7 +22,9 @@ vm.runInNewContext(code,{window,document,navigator,screen:{width:390,height:844}
 const d = window.pandaDiagnostics;
 const click = key => element('[data-'+key+']').onclick();
 assert.equal(d.needed(),false);
-d.open();
+const caption = 'Тестовая сборка 0.0.1';
+d.open(caption);
+assert.equal(element('[data-version]').textContent, caption);
 click('start');
 click('close');
 assert(d.needed());
@@ -38,6 +40,7 @@ d.open();click('mark');
 (async()=>{
  await click('copy');
  assert.match(copied,/P4 test PWA/);
+ assert(copied.includes(caption));
  assert.match(copied,/50 20 0 108 60 55 1 running 0/);
  assert.match(copied,/худший кадр 1100 мс/);
  assert.match(copied,/running -1100 н\/д н\/д -1100 н\/д/);

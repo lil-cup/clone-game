@@ -3,6 +3,8 @@ extends Node3D
 
 const Choice = preload("res://scripts/choice_trials.gd")
 const Trials = preload("res://scripts/trials.gd")
+const SettingsPage := preload("res://scripts/settings_page.gd")
+const Icon := SettingsPage.Icon
 const Soundtrack := preload("res://scripts/soundtrack.gd")
 
 const FIELD_BACKGROUND := Color("393c60")
@@ -133,7 +135,7 @@ var belt_badge: Control
 var belt_badge_tween: Tween
 var coins_label: Label
 var coins_counter: HBoxContainer
-var result_panel: Control
+var result_panel: UI.PopupLayer
 var result_title: Label
 var result_text: Label
 var result_buttons: VBoxContainer
@@ -1298,26 +1300,19 @@ func make_hud(background_layer: CanvasLayer) -> void:
 	booster_bar.position.y -= UI.web_safe_vertical(get_viewport(), "bottom")
 
 
-	result_panel = ColorRect.new()
-	result_panel.color = UI.POPUP_DIM
-	result_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	result_panel.hide()
+	result_panel = UI.PopupLayer.new()
 	hud.add_child(result_panel)
-
-	# Карточка с текстом и кнопками по центру экрана (и для итогов, и для паузы).
-	var card := UI.card()
-	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	result_panel.add_child(card)
+	var card := result_panel.card
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 20)
 	card.add_child(box)
 
-	result_title = UI.label("", 56)
+	result_title = UI.label("", 50)
+	UI.Finish.heading(result_title)
 	box.add_child(result_title)
 	result_text = UI.label("", 30)
+	UI.Finish.typeface(result_text, UI.INSET, 4)
 	box.add_child(result_text)
 	result_buttons = VBoxContainer.new()
 	result_buttons.add_theme_constant_override("separation", 14)
@@ -1394,8 +1389,8 @@ func toggle_speed() -> void:
 	booster_bar.refresh_speed_button()
 
 
-func add_button(text: String, action: Callable, color: Color) -> void:
-	result_buttons.add_child(UI.popup_button(text, color, action))
+func add_button(text: String, action: Callable, color: Color, icon: SettingsPage.Icon) -> void:
+	result_buttons.add_child(SettingsPage.make_row(text, action, color, icon))
 
 
 # Показывает карточку поверх игры с новым набором кнопок.
@@ -1404,11 +1399,9 @@ func show_panel(title: String, text: String) -> void:
 	result_text.text = text
 	result_text.visible = text != ""
 	for b in result_buttons.get_children():
+		result_buttons.remove_child(b)
 		b.queue_free()
-	result_panel.show()
-	result_panel.modulate.a = 0.0
-	# Твин привязан к панели: она в HUD, который работает и на паузе.
-	result_panel.create_tween().tween_property(result_panel, "modulate:a", 1.0, 0.3)
+	result_panel.open()
 
 
 func update_time_label() -> void:
@@ -1437,8 +1430,8 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 		else:
 			fail_sound.play()
 		show_panel("Победа!" if won else reason, level.name)
-		add_button("Ещё раз", retry, UI.GREEN)
-		add_button("К диагностике" if Trials.point == Choice.POINT else "К испытаниям", go_to_menu, UI.PURPLE)
+		add_button("Ещё раз", retry, UI.GREEN, Icon.RESET)
+		add_button("К диагностике" if Trials.point == Choice.POINT else "К испытаниям", go_to_menu, UI.PURPLE, Icon.BACK)
 		return
 	Tutorial.record_result(won)
 	if tutorial:
@@ -1454,11 +1447,11 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 		win_sound.play()
 		if level_index + 1 < Tutorial.BASIC_LEVELS:
 			show_panel("Отлично!", "Урок %d пройден" % (level_index + 1))
-			add_button("Дальше", next_lesson, UI.GREEN)
-			add_button("В меню", go_to_menu, UI.PURPLE)
+			add_button("Дальше", next_lesson, UI.GREEN, Icon.PLAY)
+			add_button("В меню", go_to_menu, UI.PURPLE, Icon.HOME)
 			return
 		show_panel("Отлично!", "Тренировка пройдена")
-		add_button("В меню", go_to_menu, UI.GREEN)
+		add_button("В меню", go_to_menu, UI.GREEN, Icon.HOME)
 		return
 	var awarded := Progress.complete(level_index)
 	win_sound.play()
@@ -1468,7 +1461,7 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 	var subtitle := "пройдены!" if all_done else "пройден!"
 	if not awarded:
 		show_panel(title, "Награда уже получена")
-		add_button("В меню", claim_reward, UI.GREEN)
+		add_button("В меню", claim_reward, UI.GREEN, Icon.HOME)
 		return
 	var gems: int = preload("res://scripts/campaign.gd").describe(level_index + 1).crystals
 	result_panel.get_parent().add_child(ResultScreen.win(title, subtitle, Progress.LEVEL_REWARD, gems, claim_reward))
@@ -1487,24 +1480,30 @@ func show_pause() -> void:
 		return
 	get_tree().paused = true
 	show_panel("Пауза", "")
-	add_button("Продолжить", resume, UI.GREEN)
+	add_button("Продолжить", resume, UI.GREEN, Icon.PLAY)
+	result_buttons.add_child(SettingsPage.navigation("Настройки", show_pause_settings, Icon.GEAR))
 	if Trials.active >= 0:
-		add_button("Заново", retry, UI.ORANGE)
-		add_button("К диагностике" if Trials.point == Choice.POINT else "К испытаниям", go_to_menu, UI.PURPLE)
+		add_button("Заново", retry, UI.ROW, Icon.RESET)
+		add_button("К диагностике" if Trials.point == Choice.POINT else "К испытаниям", go_to_menu, UI.PURPLE, Icon.BACK)
 		return
 	if Progress.test_config != null and not Tutorial.replaying:
-		add_button("Сменить уровень", show_test_picker, UI.PURPLE)
-	add_button("Заново", leave.bind("Заново", retry), UI.ORANGE)
-	add_button("В меню", leave.bind("Выход", go_to_menu), UI.PURPLE)
+		result_buttons.add_child(SettingsPage.navigation("Сменить уровень", show_test_picker, Icon.FLAG))
+	add_button("Заново", leave.bind("Заново", retry), UI.ROW, Icon.RESET)
+	add_button("В меню", leave.bind("Выход", go_to_menu), UI.DANGER, Icon.HOME)
 
+
+func show_pause_settings() -> void:
+	show_panel("Настройки", "")
+	result_buttons.add_child(SettingsPage.audio_controls())
+	add_button("К паузе", show_pause, UI.PURPLE, Icon.BACK)
 
 
 func show_test_picker() -> void:
 	var picker := UI.TestLevelPicker.new(level_index + 1)
 	show_panel("Тестовый уровень", "Уровни 1–%d" % Level.count())
 	result_buttons.add_child(picker)
-	add_button("Играть", switch_test_level.bind(picker), UI.GREEN)
-	add_button("Назад", show_pause, UI.PURPLE)
+	add_button("Играть", switch_test_level.bind(picker), UI.GREEN, Icon.PLAY)
+	add_button("Назад", show_pause, UI.PURPLE, Icon.BACK)
 	picker.field.text_submitted.connect(func(_value: String): switch_test_level(picker))
 
 

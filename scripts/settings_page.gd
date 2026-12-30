@@ -1,13 +1,12 @@
 extends VBoxContainer
 
-enum Icon { NONE, LANDSCAPE, BOOK, RESET, FLAG, PULSE, BARS, SHIELD, DOCUMENT, COOKIE, HEADSET }
+enum Icon { NONE, LANDSCAPE, BOOK, RESET, FLAG, PULSE, CODE, SHIELD, DOCUMENT, COOKIE, HEADSET, GEAR, PLAY, HOME, BACK }
 
 const Soundtrack := preload("res://scripts/soundtrack.gd")
 const Wallpaper := preload("res://scripts/wallpaper.gd")
 const ROW_HEIGHT := 90
 const GAP := 14
 const SCROLL_GAP := 12
-const TRACK_HEIGHT := 20.0
 const KNOB_RADIUS := 21.0
 
 var list := preload("res://scripts/smooth_scroll.gd").new()
@@ -69,7 +68,8 @@ func fit_height() -> void:
 
 
 func heading(title: String, close: Callable) -> void:
-	var header := UI.label(title, 58)
+	var header := UI.label(title, 52)
+	UI.Finish.heading(header, false)
 	header.custom_minimum_size.y = 90
 	header.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(header)
@@ -84,12 +84,9 @@ func heading(title: String, close: Callable) -> void:
 
 func build_home(close: Callable, build: String) -> void:
 	heading("Настройки", close)
-	var controls := VBoxContainer.new()
-	controls.add_theme_constant_override("separation", 8)
+	var controls := audio_controls()
 	add_child(controls)
 	move_child(controls, 1)
-	add_volume(controls, "Музыка", Soundtrack.MUSIC, Progress.MUSIC_VOLUME)
-	add_volume(controls, "Звуковые эффекты", Soundtrack.EFFECTS, Progress.EFFECTS_VOLUME)
 	add_row("Политика конфиденциальности", Callable(), UI.ROW, Icon.SHIELD)
 	add_row("Лицензионное соглашение", Callable(), UI.ROW, Icon.DOCUMENT)
 	add_row("Информация о Cookie", Callable(), UI.ROW, Icon.COOKIE)
@@ -103,10 +100,12 @@ func build_home(close: Callable, build: String) -> void:
 
 
 # Стрелка обозначает переход к следующему экрану. Подтверждение действия сюда не относится.
-func add_navigation(title: String, action: Callable, color: Color, icon := Icon.NONE) -> void:
-	var button := add_row(title, action, color, icon)
-	if button.disabled:
-		return
+func add_navigation(title: String, action: Callable, icon: Icon) -> void:
+	rows.add_child(navigation(title, action, icon))
+
+
+static func navigation(title: String, action: Callable, icon: Icon) -> Button:
+	var button := make_row(title, action, UI.ROW, icon)
 	var arrow := Line2D.new()
 	arrow.name = "Chevron"
 	arrow.points = PackedVector2Array([Vector2(-7, -12), Vector2(5, 0), Vector2(-7, 12)])
@@ -118,9 +117,14 @@ func add_navigation(title: String, action: Callable, color: Color, icon := Icon.
 		arrow.position = Vector2(button.size.x - 35, button.size.y / 2 - 2))
 	for state in ["normal", "hover", "pressed"]:
 		button.get_theme_stylebox(state).content_margin_right = 64
+	return button
 
 
-func add_row(title: String, action: Callable, color := UI.ROW, icon := Icon.NONE) -> Button:
+func add_row(title: String, action: Callable, color := UI.ROW, icon := Icon.NONE) -> void:
+	rows.add_child(make_row(title, action, color, icon))
+
+
+static func make_row(title: String, action: Callable, color: Color, icon: Icon) -> Button:
 	var font_size := 32 if action.is_valid() else 30
 	var button := UI.popup_button(title, color, action, Vector2(0, ROW_HEIGHT), font_size)
 	button.name = title
@@ -132,19 +136,12 @@ func add_row(title: String, action: Callable, color := UI.ROW, icon := Icon.NONE
 		style.content_margin_left = 28 if icon == Icon.NONE else 82
 		style.content_margin_right = 20
 	if icon != Icon.NONE:
-		var symbol := Control.new()
-		symbol.name = "LeadingIcon"
+		var symbol := make_icon(icon)
 		if button.disabled:
 			symbol.self_modulate = button.get_theme_color("font_disabled_color")
-		symbol.mouse_filter = MOUSE_FILTER_IGNORE
-		symbol.set_anchors_preset(PRESET_CENTER_LEFT)
-		symbol.offset_left = 26
-		symbol.offset_right = 66
-		symbol.offset_top = -22
-		symbol.offset_bottom = 18
-		symbol.draw.connect(draw_row_icon.bind(symbol, icon))
 		button.add_child(symbol)
 	if button.disabled:
+		button.add_theme_constant_override("outline_size", 0)
 		button.accessibility_name = title + ". Пока недоступно"
 		var disabled := button.get_theme_stylebox("disabled") as StyleBoxFlat
 		disabled.content_margin_bottom = 30
@@ -153,8 +150,21 @@ func add_row(title: String, action: Callable, color := UI.ROW, icon := Icon.NONE
 		hint.position = Vector2(disabled.content_margin_left, 50)
 		hint.mouse_filter = MOUSE_FILTER_IGNORE
 		button.add_child(hint)
-	rows.add_child(button)
 	return button
+
+
+# У кнопок меню и паузы общий набор значков в сетке 40 × 40.
+static func make_icon(icon: Icon, centered := false) -> Control:
+	var symbol := Control.new()
+	symbol.name = "LeadingIcon"
+	symbol.mouse_filter = MOUSE_FILTER_IGNORE
+	symbol.set_anchors_preset(PRESET_CENTER if centered else PRESET_CENTER_LEFT)
+	symbol.offset_left = -20 if centered else 26
+	symbol.offset_right = symbol.offset_left + 40
+	symbol.offset_top = -22
+	symbol.offset_bottom = 18
+	symbol.draw.connect(draw_row_icon.bind(symbol, icon))
+	return symbol
 
 
 # Значок слева обозначает смысл кнопки, стрелка справа — переход.
@@ -162,6 +172,31 @@ static func draw_row_icon(symbol: Control, icon: Icon) -> void:
 	const INK := Color.WHITE
 	const PEN := 3.5
 	match icon:
+		Icon.GEAR:
+			var center := Vector2(20, 20)
+			var rim := PackedVector2Array()
+			var tooth := PackedVector2Array([Vector2(-5.4, -12.4), Vector2(-4.3, -13.1),
+					Vector2(-3.4, -17.2), Vector2(-2.5, -18), Vector2(2.5, -18),
+					Vector2(3.4, -17.2), Vector2(4.3, -13.1), Vector2(5.4, -12.4)])
+			for i in 6:
+				for point in tooth:
+					rim.append(center + point.rotated(i * TAU / 6.0))
+			rim.append(rim[0])
+			symbol.draw_polyline(rim, INK, PEN, true)
+			symbol.draw_arc(center, 5.8, 0, TAU, 32, INK, PEN, true)
+		Icon.PLAY:
+			symbol.draw_polyline(PackedVector2Array([Vector2(8, 20), Vector2(8, 6),
+					Vector2(10, 5), Vector2(35, 19), Vector2(35, 21), Vector2(10, 35),
+					Vector2(8, 34), Vector2(8, 20)]), INK, PEN, true)
+		Icon.HOME:
+			symbol.draw_polyline(PackedVector2Array([Vector2(5, 23), Vector2(5, 16),
+					Vector2(20, 4), Vector2(35, 16), Vector2(35, 35), Vector2(25, 35),
+					Vector2(25, 23), Vector2(15, 23), Vector2(15, 35), Vector2(5, 35),
+					Vector2(5, 23)]), INK, PEN, true)
+		Icon.BACK:
+			symbol.draw_polyline(PackedVector2Array([Vector2(18, 6), Vector2(4, 20),
+					Vector2(18, 34)]), INK, PEN, true)
+			symbol.draw_line(Vector2(5, 20), Vector2(37, 20), INK, PEN, true)
 		Icon.LANDSCAPE:
 			var frame := UI.surface(Color.TRANSPARENT, 5)
 			frame.set_border_width_all(3)
@@ -188,10 +223,12 @@ static func draw_row_icon(symbol: Control, icon: Icon) -> void:
 			symbol.draw_polyline(PackedVector2Array([Vector2(1, 21), Vector2(10, 21),
 					Vector2(16, 5), Vector2(24, 35), Vector2(30, 21), Vector2(39, 21)]),
 					INK, PEN, true)
-		Icon.BARS:
-			symbol.draw_line(Vector2(7, 34), Vector2(7, 21), INK, 7, true)
-			symbol.draw_line(Vector2(20, 34), Vector2(20, 5), INK, 7, true)
-			symbol.draw_line(Vector2(33, 34), Vector2(33, 13), INK, 7, true)
+		Icon.CODE:
+			symbol.draw_polyline(PackedVector2Array([Vector2(12, 10), Vector2(2, 20),
+					Vector2(12, 30)]), INK, PEN, true)
+			symbol.draw_line(Vector2(24, 4), Vector2(16, 36), INK, PEN, true)
+			symbol.draw_polyline(PackedVector2Array([Vector2(28, 10), Vector2(38, 20),
+					Vector2(28, 30)]), INK, PEN, true)
 		Icon.SHIELD:
 			symbol.draw_polyline(PackedVector2Array([Vector2(20, 3), Vector2(35, 9),
 					Vector2(35, 19), Vector2(32, 27), Vector2(27, 32), Vector2(20, 37),
@@ -222,14 +259,29 @@ static func draw_row_icon(symbol: Control, icon: Icon) -> void:
 			symbol.draw_circle(Vector2(20, 35), 3, INK, true, -1, true)
 
 
-func add_volume(box: VBoxContainer, title: String, bus: StringName, key: String) -> void:
+# Одна пара ползунков в меню и на паузе. Уровень под окном остаётся остановленным.
+static func audio_controls() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "AudioControls"
+	panel.add_theme_stylebox_override("panel", UI.surface(Color.TRANSPARENT, 24, 16))
+	panel.draw.connect(UI.Finish.well.bind(panel))
+	var controls := VBoxContainer.new()
+	controls.add_theme_constant_override("separation", 6)
+	panel.add_child(controls)
+	add_volume(controls, "Музыка", Soundtrack.MUSIC, Progress.MUSIC_VOLUME)
+	add_volume(controls, "Звуковые эффекты", Soundtrack.EFFECTS, Progress.EFFECTS_VOLUME)
+	return panel
+
+
+static func add_volume(box: VBoxContainer, title: String, bus: StringName, key: String) -> void:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 16)
 	var icon := Control.new()
-	icon.custom_minimum_size = Vector2(66, 50)
+	icon.custom_minimum_size = Vector2(52, 48)
 	icon.draw.connect(draw_symbol.bind(icon, bus == Soundtrack.MUSIC))
 	line.add_child(icon)
-	var label := UI.label(title, 34)
+	var label := UI.label(title, 32)
+	UI.Finish.typeface(label, UI.INSET, 5)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.add_child(label)
 	box.add_child(line)
@@ -275,7 +327,7 @@ func add_volume(box: VBoxContainer, title: String, bus: StringName, key: String)
 
 
 static func draw_symbol(icon: Control, music: bool) -> void:
-	var c := Vector2(42, icon.size.y * 0.5)
+	var c := Vector2(27, icon.size.y * 0.5)
 	if music:
 		icon.draw_polyline(PackedVector2Array([c + Vector2(-11, 16), c + Vector2(-11, -11),
 				c + Vector2(15, -17), c + Vector2(15, 11)]), Color.WHITE, 6, true)
@@ -293,11 +345,14 @@ static func draw_slider(slider: HSlider) -> void:
 	var left := Vector2(KNOB_RADIUS, slider.size.y * 0.5)
 	var right := Vector2(slider.size.x - KNOB_RADIUS, left.y)
 	var knob := left.lerp(right, slider.ratio)
-	slider.draw_line(left, right, UI.INSET, TRACK_HEIGHT, true)
-	slider.draw_circle(right, TRACK_HEIGHT / 2, UI.INSET, true, -1, true)
-	slider.draw_line(left, knob, UI.ACCENT, TRACK_HEIGHT, true)
-	slider.draw_circle(left, TRACK_HEIGHT / 2, UI.ACCENT, true, -1, true)
-	slider.draw_circle(knob, KNOB_RADIUS, Color.WHITE, true, -1, true)
+	var groove := Rect2(left.x - 12, left.y - 14, right.x - left.x + 24, 28)
+	UI.Finish.slab(slider, groove, 14, UI.Finish.EDGE)
+	UI.Finish.gradient(slider, groove.grow(-3), 11, Color("07235f"), Color("1655bc"))
+	groove.size.x = knob.x - left.x + 24
+	UI.Finish.gradient(slider, groove.grow(-3), 11, Color("fffc57"), Color("ff9415"))
+	if knob.x > left.x + 8:
+		slider.draw_line(left - Vector2(0, 6), knob - Vector2(0, 6), Color("ffffa2"), 4, true)
+	UI.draw_disc(slider, Color("f5fcff"), knob, KNOB_RADIUS * 2.2)
 
 
 func build_wallpapers(current: int, confirm: Callable, back: Callable) -> void:
@@ -344,6 +399,7 @@ func wallpaper_tile(id: int) -> Button:
 	picture.apply(id)
 	clip.add_child(picture)
 	var label := UI.label(Wallpaper.THEMES[id - 1].name, 27)
+	UI.Finish.typeface(label, UI.INSET, 5)
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	label.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 	label.offset_top = -56

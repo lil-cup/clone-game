@@ -16,7 +16,6 @@ func run() -> void:
 	await process_frame
 	var saved := profile.encode_to_text()
 	current_scene.show_settings()
-	current_scene.settings_page.footer.text = "Сборка 12345678"
 	await check_panel()
 	current_scene.show_choice_trials()
 	await check_panel()

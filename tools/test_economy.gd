@@ -14,7 +14,7 @@ func calendar_cycle() -> void:
 	Progress.test_config = ConfigFile.new()
 	for i in 8:
 		assert(Progress.complete(i))
-	assert(Progress.claim_daily() == 0)
+	assert(Progress.claim_daily().is_empty())
 	assert(Progress.complete(8))
 	assert(Progress.take_coins_to_show() == 360)
 	var expected := 360
@@ -24,19 +24,24 @@ func calendar_cycle() -> void:
 			Progress.write("daily_date", 20000101 + i)
 		var status := Progress.daily_status(Progress.test_config)
 		assert(status.available and status.collected == i % 7)
-		var amount: int = [40,40,40,40,60,60,120][i % 7]
-		assert(Progress.claim_daily() == amount)
-		expected += amount
+		var gift: Dictionary = [{"coins":200}, {"slot":1}, {"lives":1}, {"speed":30},
+				{"coins":500}, {"shuffle":1,"pick":1}, {"coins":1000,"lives":2}][i % 7]
+		assert(Progress.claim_daily((i+1) % 7 + 1).is_empty())
+		assert(Progress.claim_daily(i % 7 + 1) == gift)
+		expected += int(gift.get("coins", 0))
 		reload_profile()
-		assert(Progress.claim_daily() == 0 and Progress.coins() == expected)
+		assert(Progress.claim_daily().is_empty() and Progress.coins() == expected)
 		assert(Progress.daily_status(Progress.test_config).collected == i % 7 + 1)
-	assert(expected == 1160 and Progress.take_coins_to_show() == 0)
+	assert(Progress.lives() == 11 and Progress.speed_access() == Progress.SpeedAccess.LOCKED)
+	for item in ["slot", "pick", "shuffle"]:
+		assert(Progress.boosters(item) == 2)
+	assert(expected == 3760 and Progress.take_coins_to_show() == 0)
 	Progress.reset()
 	for i in 9:
 		assert(not Progress.complete(i))
-	assert(Progress.claim_daily() == 0 and Progress.coins() == expected)
+	assert(Progress.claim_daily().is_empty() and Progress.coins() == expected)
 	Progress.write("daily_date", 29991231)
-	assert(Progress.claim_daily() == 0 and Progress.read("daily_count") == 14)
+	assert(Progress.claim_daily().is_empty() and Progress.read("daily_count") == 14)
 	print("PASS calendar cycles, repeat, rollback, reset")
 
 
@@ -96,7 +101,7 @@ func budget(slot_interval: int, life_interval: int, days: int) -> void:
 		assert(Progress.complete(n - 1))
 		if n >= 9 and n < 9 + days:
 			Progress.write("daily_date", 20000101)
-			daily += Progress.claim_daily()
+			daily += int(Progress.claim_daily().get("coins", 0))
 		if slot_interval > 0 and n % slot_interval == 0:
 			if Progress.buy_booster("slot"):
 				bought += 1
@@ -137,7 +142,7 @@ func run() -> void:
 	menu.show_daily_rewards()
 	assert(menu.daily_rewards == null)
 	assert(Progress.complete(8))
-	Progress.write("coins", 960)
+	Progress.write("coins", 800)
 	Progress.lose_life(2)
 	Progress.lose_life(2)
 	reload_current_scene()
@@ -147,15 +152,18 @@ func run() -> void:
 	menu = current_scene
 	menu.show_daily_rewards()
 	var panel = menu.daily_rewards
-	assert(panel.visible and not panel.claim.disabled and panel.progress.value == 0)
+	assert(panel.visible and not panel.tiles[0].disabled and panel.progress.value == 0)
 	for i in 10:
 		await process_frame
-	panel.claim.pressed.emit()
-	panel.collect()
-	assert(Progress.coins() == 1000 and panel.claim.disabled and panel.progress.value == 1)
+	assert(panel.find_child("ClaimReward", true, false) == null)
+	panel.tiles[2].pressed.emit()
+	assert(Progress.coins() == 800)
+	panel.tiles[0].pressed.emit()
+	panel.collect(1)
+	assert(Progress.coins() == 1000 and panel.tiles[0].disabled and panel.progress.value == 1)
 	panel.hide()
 	menu.show_daily_rewards()
-	assert(panel.claim.disabled)
+	assert(panel.tiles[0].disabled)
 	panel.hide()
 	for i in 2:
 		menu.offer_life()
@@ -168,7 +176,7 @@ func run() -> void:
 		await process_frame
 	assert(menu.coins_label.text == "0")
 	reload_profile()
-	assert(Progress.claim_daily() == 0 and Progress.lives() == 5)
+	assert(Progress.claim_daily().is_empty() and Progress.lives() == 5)
 	print("PASS calendar UI, double tap, life purchases, coin animation")
 	root.get_node("Soundtrack").stop()
 	unload_current_scene()

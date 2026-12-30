@@ -25,6 +25,7 @@ var game: Game
 var buttons := {}  # id -> {button, badge, label}
 var active_tween: Tween
 var speed_button: Button
+var offer_minutes := 0
 
 
 static func make(for_game: Game) -> BoosterBar:
@@ -123,7 +124,7 @@ func make_speed_booster() -> Button:
 		var value := speed_multiplier_text()
 		var font_size := 29
 		if not game.timed_round and game.speed_access == Progress.SpeedAccess.READY:
-			value = "30 мин"
+			value = "%d мин" % offer_minutes
 			font_size = 21
 		if not game.timed_round and game.speed_access == Progress.SpeedAccess.EXPIRED:
 			button.draw_set_transform(Vector2(51, 74), 0, Vector2.ONE * 0.6)
@@ -144,7 +145,8 @@ func refresh_speed_button() -> void:
 		else:
 			label += ". На уровне с таймером последние пять панд ускоряются автоматически."
 	elif game.speed_access == Progress.SpeedAccess.READY:
-		label = "Попробовать ускорение на 30 минут"
+		offer_minutes = Progress.speed_minutes()
+		label = "Включить ускорение на %d мин" % offer_minutes
 	elif game.speed_access == Progress.SpeedAccess.EXPIRED:
 		label = "Купить ускорение за %d кристаллов" % Progress.SPEED_PRICE
 	speed_button.accessibility_name = label

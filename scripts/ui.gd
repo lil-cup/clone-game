@@ -1,23 +1,21 @@
 class_name UI
 
+const Finish := preload("res://scripts/shop_finish.gd")
+
 # Общие элементы интерфейса для меню и игры.
 
 const GREEN := Color("4cc46a")
 const ORANGE := Color("ff9f43")
 const PURPLE := Color("7d6fc4")
-# Общая матовая палитра окон меню и игры.
+# Цвета действий в окнах меню и игры.
 const CARD := Color("2b53a1")
 const POPUP_DIM := Color("0d193bc4")
-const ROW := Color("3f70c8")
+const ROW := Color("178af5")
 const INSET := Color("173774")
 const ACCENT := Color("ffbf38")
 const ACCEPT := Color("13857f")
 const SECONDARY := Color("c4d6fa")
-const DANGER := Color("c23b43")
-const APPEARANCE := Color("7352bc")
-const LESSON := Color("208055")
-const TEST_LEVEL := Color("b55918")
-const STATS := Color("097a91")
+const DANGER := Color("ff425d")
 
 # Цвета соответствуют порядку Level.DIFFICULTY_NAMES.
 const TIMED_LEVEL_COLOR := Color("f0bc28")
@@ -222,7 +220,7 @@ static func disc_button(diameter: float, action: Callable) -> Button:
 	return b
 
 
-static func draw_disc(b: Button, color: Color, center: Vector2, diameter: float) -> void:
+static func draw_disc(b: Control, color: Color, center: Vector2, diameter: float) -> void:
 	b.draw_set_transform(center, 0, Vector2.ONE * diameter / 104.0)
 	var at := Vector2.ZERO
 	var edge := color.lightened(0.56)
@@ -245,7 +243,7 @@ static func round_button(title: String, color: Color, diameter: float, action: C
 
 
 static func close_button(action: Callable, diameter: float) -> Button:
-	var b := popup_button("", INSET, action, Vector2.ONE * diameter, 28, roundi(diameter / 2))
+	var b := popup_button("", DANGER, action, Vector2.ONE * diameter, 28, roundi(diameter * 0.45))
 	b.accessibility_name = "Закрыть"
 	b.draw.connect(func():
 		var at := b.size / 2.0
@@ -474,6 +472,7 @@ static func put_price(b: Button, text: String) -> void:
 			l.add_theme_constant_override("outline_size", outline)
 		return l)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.name = "Price"
 	row.offset_bottom = -8  # тёмная «подошва» снизу кнопки не в счёт
 	b.add_child(row)
 
@@ -525,10 +524,38 @@ static func button_style(color: Color, pressed: bool, radius := 26) -> StyleBoxF
 
 
 # Карточка меню и паузы.
+# Неподвижный фон сразу блокирует касания. Двигается только содержимое окна.
+class PopupLayer extends ColorRect:
+	var card := UI.card()
+	var center := CenterContainer.new()
+	var entrance: Tween
+
+	func _init() -> void:
+		hide()
+		color = UI.POPUP_DIM
+		set_anchors_preset(PRESET_FULL_RECT)
+		add_child(center)
+		center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		center.resized.connect(func(): center.pivot_offset = center.size / 2.0)
+		center.add_child(card)
+
+	func open() -> void:
+		# Внутри уже открытого окна меняем страницу без повторного появления.
+		if visible:
+			return
+		if entrance != null and entrance.is_valid():
+			entrance.kill()
+		center.pivot_offset = center.size / 2.0
+		center.scale = Vector2.ONE * 0.93
+		show()
+		entrance = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		entrance.tween_property(center, "scale", Vector2.ONE, 0.17)
+
+
 static func card() -> PanelContainer:
 	var c := PanelContainer.new()
 	c.custom_minimum_size.x = 660
-	c.add_theme_stylebox_override("panel", surface(CARD, 38, 24))
+	Finish.window(c)
 	return c
 
 
@@ -547,7 +574,7 @@ static func focus_ring() -> StyleBoxFlat:
 	return style
 
 
-# У кнопок в окнах только тонкая нижняя кромка. Кнопки на карте не меняются.
+# У всех окон общая с магазином кнопка. Недоступные строки остаются приглушёнными.
 static func popup_button(text: String, color: Color, action: Callable, min_size := Vector2(380, 92),
 		font_size := 34, radius := 16, click_sound := true) -> Button:
 	var button := Button.new()
@@ -556,33 +583,22 @@ static func popup_button(text: String, color: Color, action: Callable, min_size 
 	button.add_theme_font_size_override("font_size", font_size)
 	button.add_theme_stylebox_override("focus", focus_ring())
 	var fill := color
-	if color == GREEN:
-		fill = ACCEPT
-	elif color == PURPLE:
-		fill = INSET
+	if color in [GREEN, ACCEPT]:
+		fill = Finish.GREEN
+	elif color == PURPLE or color == INSET:
+		fill = Color("1759b9")
 	elif color == ORANGE:
 		fill = ROW
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var shade := fill
-		if state == "hover":
-			shade = fill.lightened(0.08)
-		elif state == "pressed":
-			shade = fill.darkened(0.12)
-		elif state == "disabled":
-			shade = fill.lerp(CARD, 0.6)
-		var style := surface(shade, radius)
-		style.content_margin_left = 12
-		style.content_margin_right = 12
-		if radius < 30:
-			style.border_color = fill.darkened(0.36)
-			style.border_width_bottom = 1 if state == "pressed" else 4
-			style.content_margin_bottom = style.border_width_bottom
-		button.add_theme_stylebox_override(state, style)
+	Finish.raised(button, fill, 25 if radius == 16 else radius)
+	Finish.typeface(button, Color("093739") if fill == Finish.GREEN else Finish.EDGE, 6 if font_size >= 30 else 4)
+	var disabled := surface(Color("29559c"), 22)
+	disabled.border_color = Color("133474")
+	disabled.set_border_width_all(3)
+	button.add_theme_stylebox_override("disabled", disabled)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(state, Color.WHITE)
 	button.add_theme_color_override("font_disabled_color", SECONDARY)
-	button.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	button.add_theme_constant_override("outline_size", 0)
+
 	if click_sound:
 		button.pressed.connect(play_click.bind(button))
 	if action.is_valid():
