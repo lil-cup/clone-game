@@ -51,8 +51,9 @@ static func draw_heart(c: CanvasItem, center: Vector2, width: float, cracked := 
 	smooth_polygon(c, heart_shape(center - Vector2(0, 3.5 * k + width * 0.05), k * 0.84), RED_LIGHT.lerp(RED, 0.28), 1.5)
 	smooth_polygon(c, heart_shape(center - Vector2(0, 3.5 * k + width * 0.02), k * 0.73), RED.lerp(RED_LIGHT, 0.12), 1.5)
 	# Блики: вытянутый овал на левой половинке и точка рядом.
-	c.draw_set_transform(center + Vector2(-8.5, -8.5) * k, -0.7, Vector2(4.2, 2.4) * k)
-	c.draw_circle(Vector2.ZERO, 1.0, Color(1, 1, 1, 0.8), true, -1.0, true)
+	# Сглаживание растягивается вместе с радиусом, поэтому сжимаем только малую ось.
+	c.draw_set_transform(center + Vector2(-8.5, -8.5) * k, -0.7, Vector2(1.0, 2.4 / 4.2))
+	c.draw_circle(Vector2.ZERO, 4.2 * k, Color(1, 1, 1, 0.8), true, -1.0, true)
 	c.draw_set_transform(Vector2.ZERO)
 	c.draw_circle(center + Vector2(-3.5, -11) * k, 1.1 * k, Color(1, 1, 1, 0.8), true, -1.0, true)
 	if cracked:

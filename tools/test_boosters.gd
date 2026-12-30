@@ -144,7 +144,7 @@ func insufficient(id: String, n: int) -> void:
 	await tap(bar.button_of(id))
 	assert(paused and game.hud.get_child(-1) == shop and game.belt_clock == clock)
 	assert(before == Progress.test_config.encode_to_text())
-	assert(root.get_visible_rect().encloses(shop.find_child("BackButton", true, false).get_global_rect()))
+	assert(root.get_visible_rect().encloses(shop.find_child("Close", true, false).get_global_rect()))
 	if id == "shuffle":
 		var key := InputEventKey.new()
 		key.keycode = KEY_ESCAPE
@@ -153,7 +153,7 @@ func insufficient(id: String, n: int) -> void:
 		key.pressed = false
 		root.push_input(key, true)
 	else:
-		await tap(shop.find_child("Close" if id == "pick" else "BackButton", true, false))
+		await tap(shop.find_child("Close", true, false))
 	for i in 4:
 		await process_frame
 	assert(not paused and not is_instance_valid(shop) and current_scene == game)

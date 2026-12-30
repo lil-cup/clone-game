@@ -10,7 +10,7 @@ const SCROLL_GAP := 12
 const TRACK_HEIGHT := 20.0
 const KNOB_RADIUS := 21.0
 
-var list := ScrollContainer.new()
+var list := preload("res://scripts/smooth_scroll.gd").new()
 var rows := VBoxContainer.new()
 var footer: Label
 var apply_button: Button
@@ -25,7 +25,6 @@ func _init() -> void:
 	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list.size_flags_vertical = SIZE_EXPAND_FILL
 	list.follow_focus = true
-	list.scroll_deadzone = 10
 	var bar := list.get_v_scroll_bar()
 	var track := UI.surface(UI.CARD, 4)
 	track.content_margin_left = 10

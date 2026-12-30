@@ -61,9 +61,8 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", GAP)
 	card.add_child(column)
 
-	scroll = ScrollContainer.new()
+	scroll = preload("res://scripts/smooth_scroll.gd").new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = 10
 	var bar := scroll.get_v_scroll_bar()
 	var track := UI.surface(Color("eef0f5"), 4)
 	track.content_margin_left = 5

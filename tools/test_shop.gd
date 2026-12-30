@@ -98,6 +98,49 @@ func swipe(button: Button) -> void:
 	Input.emulate_touch_from_mouse = previous
 
 
+func check_art() -> void:
+	var ticket_count := 0
+	var benefits: HBoxContainer = shop.feed.find_child("PassBenefits", true, false)
+	var captions := ["х2 награды за уровни", "Бустер скорости", "По 5 шт. каждого бустера."]
+	assert(benefits.get_child_count() == captions.size())
+	for i in captions.size():
+		var stack := benefits.get_child(i).get_child(0)
+		var art := stack.get_child(0)
+		var info := stack.get_child(1) as Label
+		assert(info.text.replace("\n", " ") == captions[i])
+		assert(info.get_minimum_size().x <= info.size.x)
+		if i == 0:
+			assert(art.get_child(0) is CoinIcon)
+		elif i == 1:
+			assert(art.get_child(0).texture == UI.SPEED_ICON)
+		else:
+			assert(art.draw.has_connections())
+	var coins: Array[Node] = shop.feed.find_children("Reward_coins", "Control", true, false)
+	var hearts: Array[Node] = shop.feed.find_children("Reward_heart", "Control", true, false)
+	assert(coins.size() == shop.BUNDLES.size() and hearts.size() == coins.size())
+	for cell in coins:
+		assert(cell.get_child_count() == 1 and cell.get_child(0) is CoinIcon)
+	for cell in hearts:
+		assert(cell.get_child_count() == 0 and cell.draw.has_connections())
+	var regions := []
+	for icon in shop.feed.find_children("*", "TextureRect", true, false):
+		assert(icon.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+		assert(icon.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
+		assert(icon.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+		if icon.texture is AtlasTexture:
+			var tile := icon.texture as AtlasTexture
+			assert(tile.filter_clip and tile.region.has_area())
+			assert(Rect2(Vector2.ZERO, tile.atlas.get_size()).encloses(tile.region))
+			assert(icon.get_parent().get_parent() is PanelContainer)
+			for other in regions:
+				assert(not tile.region.intersects(other))
+			regions.append(tile.region)
+		elif icon.texture != UI.SPEED_ICON:
+			assert(icon.texture.resource_path == "res://assets/panda_pass.png")
+			ticket_count += 1
+	assert(ticket_count == 1 and regions.size() == 9)
+
+
 func run() -> void:
 	life_packs()
 	Progress.test_config = ConfigFile.new()
@@ -111,6 +154,7 @@ func run() -> void:
 	await scene_changed
 	await settle()
 	shop = current_scene
+	check_art()
 	var rubles := {"PandaPass":499, "Coins1000":49, "Coins5000":199, "Coins10000":349,
 		"Coins25000":699, "Coins50000":1199, "Coins100000":1999,
 		"Bundle2000":199, "Bundle10000":399, "Bundle25000":899}
@@ -126,12 +170,16 @@ func run() -> void:
 		await settle()
 		assert(root.get_visible_rect().encloses(shop.header.get_global_rect()))
 		var rect: Rect2 = shop.header.get_global_rect()
+		var close_rect := button("Close").get_global_rect()
+		assert(absf(close_rect.end.x - shop.size.x + 16) < 1 and close_rect.position.y < 24)
+		assert(not rect.intersects(close_rect))
+		assert(not shop.find_child("BackButton", true, false))
 		assert(shop.scroll.get_h_scroll_bar().max_value <= shop.scroll.size.x)
 		assert(shop.feed.get_global_rect().end.x + 10 <= shop.scroll.get_v_scroll_bar().global_position.x)
 		shop.scroll.scroll_vertical = 9999
 		await settle()
 		assert(shop.scroll.get_global_rect().encloses(button("Bundle25000").get_global_rect()))
-		assert(shop.header.get_global_rect() == rect)
+		assert(shop.header.get_global_rect() == rect and button("Close").get_global_rect() == close_rect)
 		shop.scroll.scroll_vertical = 0
 		await settle()
 		assert(shop.scroll.get_global_rect().encloses(button("PandaPass").get_global_rect()))
@@ -161,7 +209,7 @@ func run() -> void:
 	assert(Progress.coins() == 0 and Progress.lives() == 21)
 	await tap(button("Lives1"))
 	assert(Progress.coins() == 0 and Progress.lives() == 21 and shop.notice.text == "Не хватает монет")
-	button("BackButton").pressed.emit()
+	button("Close").pressed.emit()
 	await scene_changed
 	await settle()
 	assert(current_scene.lives_shown == 21 and current_scene.coins_label.text == "0")

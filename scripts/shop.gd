@@ -2,23 +2,23 @@ extends Control
 
 const Soundtrack := preload("res://scripts/soundtrack.gd")
 const Art := preload("res://scripts/shop_art.gd")
-const AWNING_HEIGHT := 196.0
-const CANOPY_COLORS := [Color("6264df"), Color("54b8f1")]
+const Finish := preload("res://scripts/shop_finish.gd")
+const AWNING_HEIGHT := 182.0
 const COINS := [[1000, 49], [5000, 199], [10000, 349], [25000, 699], [50000, 1199], [100000, 1999]]
 const BUNDLES := [
-	{"title":"Маленький набор", "coins":2000, "boosters":1, "lives":2, "rub":199, "color":Color("2575ba")},
-	{"title":"Средний набор", "coins":10000, "boosters":2, "lives":5, "rub":399, "color":Color("7750bc")},
-	{"title":"Ультра набор", "coins":25000, "boosters":5, "lives":15, "rub":899, "color":Color("bc5d22")},
+	{"title":"Маленький набор", "coins":2000, "boosters":1, "lives":2, "rub":199, "color":Color("00aff9")},
+	{"title":"Средний набор", "coins":10000, "boosters":2, "lives":5, "rub":399, "color":Color("af36f7")},
+	{"title":"Ультра набор", "coins":25000, "boosters":5, "lives":15, "rub":899, "color":Color("ff9716")},
 ]
-const INK := Color("382454")
 
 # Из раунда открываем ту же витрину поверх игры. Сцену и музыку не меняем.
 var return_to_game: Callable
+var exit_button := UI.close_button(close_shop, 80)
 var top_inset := 0.0
 var header := HBoxContainer.new()
 var lives := UI.label("", 29)
 var coins := UI.label("", 31)
-var scroll := ScrollContainer.new()
+var scroll := preload("res://scripts/smooth_scroll.gd").new()
 var feed := VBoxContainer.new()
 var notice := UI.label("", 28)
 var notice_animation: Tween
@@ -48,13 +48,6 @@ func build_header() -> void:
 	header.add_theme_constant_override("separation", 13)
 	header.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(header)
-	if not return_to_game.is_valid():
-		var back := UI.round_button("Назад", UI.PURPLE, 72, close_shop)
-		back.name = "BackButton"
-		back.draw.connect(draw_back_arrow.bind(back))
-		back.button_down.connect(back.queue_redraw)
-		back.button_up.connect(back.queue_redraw)
-		header.add_child(back)
 	var heart := Control.new()
 	heart.custom_minimum_size = Vector2(49, 50)
 	heart.draw.connect(func(): UI.draw_heart(heart, heart.size / 2.0, 38))
@@ -67,35 +60,28 @@ func build_header() -> void:
 	header.add_child(panel)
 	for child in header.get_children():
 		child.size_flags_vertical = SIZE_SHRINK_CENTER
-	if return_to_game.is_valid():
-		var close := UI.close_button(close_shop, 72)
-		close.name = "Close"
-		header.add_child(close)
-		var resume := UI.popup_button("Вернуться в игру", UI.ACCEPT, close_shop, Vector2(414, 74), 31)
-		resume.name = "BackButton"
-		resume.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
-		resume.grow_horizontal = GROW_DIRECTION_BOTH
-		add_child(resume)
-		resume.grab_focus()
-	else:
-		var title := UI.label("Магазин", 45)
-		title.name = "Title"
-		title.add_theme_color_override("font_outline_color", Color("2f2c77"))
-		title.add_theme_constant_override("outline_size", 9)
-		add_child(title)
-		title.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
+	exit_button.name = "Close"
+	exit_button.accessibility_name = "Вернуться в игру" if return_to_game.is_valid() else "Закрыть магазин"
+	Finish.raised(exit_button, Finish.RED, 36)
+	add_child(exit_button)
+	var title := UI.label("Магазин", 50)
+	title.name = "Title"
+	Finish.typeface(title, Color("133476"), 11)
+	add_child(title)
+	title.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
 
 
 func fit_store() -> void:
 	top_inset = UI.web_safe_vertical(get_viewport(), "top")
 	var width := minf(720, size.x)
 	header.size = header.get_combined_minimum_size()
-	header.scale = Vector2.ONE * minf(1.0, (width - 32) / maxf(header.size.x, 1))
-	header.position = Vector2((size.x - header.size.x * header.scale.x) / 2, top_inset + 18)
-	if return_to_game.is_valid():
-		get_node("BackButton").position = Vector2((size.x - 414) / 2, 102 + top_inset)
-	else:
-		get_node("Title").position.y = 97 + top_inset
+	exit_button.position = Vector2(size.x - exit_button.size.x - 16, top_inset + 11)
+	var room := minf(width - 135, exit_button.position.x - 32)
+	var factor := minf(1.0, room / maxf(header.size.x, 1))
+	header.scale = Vector2.ONE * factor
+	var x := minf((size.x - header.size.x * factor) / 2, exit_button.position.x - 18 - header.size.x * factor)
+	header.position = Vector2(x, top_inset + 48 - header.size.y * factor * 0.5)
+	get_node("Title").position.y = 85 + top_inset
 	var y := AWNING_HEIGHT + top_inset
 	scroll.position = Vector2((size.x - width) / 2, y)
 	scroll.size = Vector2(width, size.y - y - UI.web_safe_vertical(get_viewport(), "bottom"))
@@ -106,24 +92,23 @@ func fit_store() -> void:
 func build_feed() -> void:
 	scroll.name = "ShopScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = 12
 	scroll.follow_focus = true
 	var bar := scroll.get_v_scroll_bar()
-	var track := UI.surface(Color("172756"), 5)
-	track.content_margin_left = 9
+	var track := UI.surface(Color("03165762"), 5)
+	track.content_margin_left = 7
 	bar.add_theme_stylebox_override("scroll", track)
 	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		bar.add_theme_stylebox_override(state, UI.surface(Color("8eb6ff"), 5))
+		bar.add_theme_stylebox_override(state, UI.surface(Color("86e6ffbc"), 5))
 	add_child(scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = SIZE_EXPAND_FILL
-	margin.add_theme_constant_override("margin_top", 22)
-	margin.add_theme_constant_override("margin_left", 20)
-	margin.add_theme_constant_override("margin_right", 15)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 13)
 	margin.add_theme_constant_override("margin_bottom", 40)
 	scroll.add_child(margin)
 	feed.name = "Catalog"
-	feed.add_theme_constant_override("separation", 18)
+	feed.add_theme_constant_override("separation", 21)
 	margin.add_child(feed)
 	add_pass()
 	var packs := grid("Пакеты монет")
@@ -141,6 +126,8 @@ func build_feed() -> void:
 		buy.name = "Lives%d" % count
 		buy.mouse_filter = MOUSE_FILTER_PASS
 		buy.accessibility_name = "Купить %s за %s монет" % [title, price]
+		Finish.raised(buy, Finish.GREEN)
+		Finish.typeface(buy, Color("093739"))
 		UI.put_price(buy, price + " @")
 		item.add_child(buy)
 		i += 1
@@ -161,10 +148,12 @@ static func number(value: int) -> String:
 
 
 func add_heading(text: String) -> void:
-	var heading := UI.label(text, 34)
-	heading.custom_minimum_size.y = 66
+	var heading := UI.label(text, 36)
+	heading.custom_minimum_size.y = 69
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	heading.add_theme_stylebox_override("normal", UI.surface(Color("1a2257"), 24))
+	Finish.typeface(heading)
+	var layer := Finish.background(heading)
+	layer.draw.connect(Finish.banner.bind(layer))
 	feed.add_child(heading)
 
 
@@ -178,16 +167,17 @@ func grid(title: String) -> GridContainer:
 	return items
 
 
-func card(parent: Control, color: Color, padding: int) -> VBoxContainer:
+func card(parent: Control, color: Color, padding: int, well := Color.TRANSPARENT) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = MOUSE_FILTER_PASS
 	panel.size_flags_horizontal = SIZE_EXPAND_FILL
 	parent.add_child(panel)
-	var style := UI.surface(color, 24, padding)
-	style.border_color = color.darkened(0.28)
-	style.border_width_bottom = 6
-	style.content_margin_bottom = padding + 6
+	var style := StyleBoxEmpty.new()
+	style.set_content_margin_all(padding)
+	style.content_margin_top = 18 if well.a > 0 else padding
+	style.content_margin_bottom = 0 if well.a > 0 else padding + 6
 	panel.add_theme_stylebox_override("panel", style)
+	panel.draw.connect(Finish.frame.bind(panel, color, well))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	panel.add_child(column)
@@ -195,10 +185,12 @@ func card(parent: Control, color: Color, padding: int) -> VBoxContainer:
 
 
 func product(parent: GridContainer, icon: String, tier: int, title: String) -> VBoxContainer:
-	var item := card(parent, Color("fff0cb") if icon == "coins" else Color("ffe6ef"), 11)
+	var item := card(parent, Finish.GOLD if icon == "coins" else Finish.PINK, 12,
+			Finish.PAPER if icon == "coins" else Finish.ROSE)
+	item.add_theme_constant_override("separation", 4)
 	item.add_child(Art.make(icon, tier))
-	var label := UI.label(title, 32)
-	label.add_theme_color_override("font_color", INK)
+	var label := UI.label(title, 31 if icon == "lives" else 36)
+	Finish.typeface(label, Finish.EDGE, 9)
 	item.add_child(label)
 	return item
 
@@ -207,45 +199,84 @@ func product(parent: GridContainer, icon: String, tier: int, title: String) -> V
 # без обработчика платежа, звука, вибрации и выдачи товара.
 func rubles(value: int, id: String) -> Button:
 	var button := UI.popup_button(number(value) + " ₽", UI.ACCEPT, Callable(), Vector2(0, 76), 32, 16, false)
+	Finish.raised(button, Finish.GREEN)
+	Finish.typeface(button, Color("093739"))
 	button.name = id
 	button.mouse_filter = MOUSE_FILTER_PASS
 	button.accessibility_name = "%s рублей. Оплата пока недоступна" % number(value)
 	return button
 
 
+func benefit_art(index: int, diameter: int) -> Control:
+	var art := Control.new()
+	art.mouse_filter = MOUSE_FILTER_IGNORE
+	art.size_flags_horizontal = SIZE_SHRINK_CENTER
+	art.size_flags_vertical = SIZE_SHRINK_CENTER | SIZE_EXPAND
+	art.custom_minimum_size = Vector2.ONE * diameter
+	if index == 0:
+		art.add_child(CoinIcon.make(diameter))
+	elif index == 1:
+		var speed := TextureRect.new()
+		speed.texture = UI.SPEED_ICON
+		speed.mouse_filter = MOUSE_FILTER_IGNORE
+		speed.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		speed.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		speed.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		speed.size = Vector2.ONE * diameter * 1.28
+		speed.position = (art.custom_minimum_size - speed.size) / 2.0
+		art.add_child(speed)
+	else:
+		var gap := diameter * 0.97
+		art.custom_minimum_size.x += gap * (BoosterBar.KINDS.size() - 1)
+		art.draw.connect(func():
+			for i in BoosterBar.KINDS.size():
+				var center := Vector2(diameter / 2.0 + gap * i, diameter / 2.0)
+				BoosterBar.draw_icon(BoosterBar.KINDS[i].id, art, center, diameter * 0.47))
+	return art
+
+
 func add_pass() -> void:
-	var pass_card := card(feed, Color("ffcf61"), 20)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 24)
-	pass_card.add_child(row)
-	row.add_child(Art.make("pass"))
-	var text := VBoxContainer.new()
-	row.add_child(text)
+	var pass_card := card(feed, Finish.PASS, 24)
+	pass_card.add_theme_constant_override("separation", 14)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 14)
+	pass_card.add_child(top)
+	var ticket := Art.make("pass")
+	ticket.custom_minimum_size = Vector2(116, 77)
+	top.add_child(ticket)
 	var title := UI.label("Панда пропуск", 40)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	title.add_theme_color_override("font_color", INK)
-	text.add_child(title)
-	var info := UI.label("×2 к наградам за уровни\nСкорость ×2 навсегда\nПо 5 каждого бустера", 28)
-	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info.add_theme_color_override("font_color", Color("583523"))
-	text.add_child(info)
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 16)
-	pass_card.add_child(footer)
-	for kind in BoosterBar.KINDS:
-		var badge := Control.new()
-		badge.mouse_filter = MOUSE_FILTER_IGNORE
-		badge.custom_minimum_size = Vector2(74, 76)
-		badge.draw.connect(BoosterBar.draw_icon.bind(kind.id, badge, Vector2(37, 38), 30.0))
-		footer.add_child(badge)
-	footer.add_spacer(false)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	Finish.typeface(title, Color("83340d"), 8)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	top.add_child(title)
 	var price := rubles(499, "PandaPass")
-	price.custom_minimum_size.x = 244
-	footer.add_child(price)
+	price.custom_minimum_size.x = 174
+	top.add_child(price)
+	var benefits := HBoxContainer.new()
+	benefits.name = "PassBenefits"
+	benefits.add_theme_constant_override("separation", 10)
+	pass_card.add_child(benefits)
+	var labels := ["х2 награды\nза уровни", "Бустер\nскорости", "По 5 шт. каждого\nбустера."]
+	for i in labels.size():
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = SIZE_EXPAND_FILL
+		tile.mouse_filter = MOUSE_FILTER_PASS
+		tile.add_theme_stylebox_override("panel", UI.surface(Finish.PAPER, 19, 12))
+		benefits.add_child(tile)
+		tile.size_flags_stretch_ratio = [1.0, 0.89, 1.4][i]
+		var stack := VBoxContainer.new()
+		tile.add_child(stack)
+		stack.add_theme_constant_override("separation", 8)
+		stack.add_child(benefit_art(i, 75 if i < 2 else 67))
+		var info := UI.label(labels[i], 26)
+		info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		info.add_theme_constant_override("line_spacing", -5)
+		info.add_theme_color_override("font_color", Color("632606"))
+		stack.add_child(info)
 
 
 func add_bundle(offer: Dictionary) -> void:
-	var column := card(feed, offer.color, 16)
+	var column := card(feed, offer.color, 22)
 	var prizes := HBoxContainer.new()
 	prizes.add_theme_constant_override("separation", 7)
 	column.add_child(prizes)
@@ -259,6 +290,7 @@ func add_bundle(offer: Dictionary) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	Finish.typeface(title)
 	row.add_child(title)
 	var price := rubles(offer.rub, "Bundle%d" % offer.coins)
 	price.custom_minimum_size.x = 205
@@ -269,24 +301,27 @@ func prize(prizes: HBoxContainer, kind: String, amount: String) -> void:
 	var cell := PanelContainer.new()
 	cell.mouse_filter = MOUSE_FILTER_PASS
 	cell.size_flags_horizontal = SIZE_EXPAND_FILL
-	cell.add_theme_stylebox_override("panel", UI.surface(Color("19124645"), 17, 7))
+	cell.add_theme_stylebox_override("panel", UI.surface(Color("150d6354"), 17, 7))
 	prizes.add_child(cell)
 	var column := VBoxContainer.new()
 	cell.add_child(column)
 	var art := Control.new()
+	art.name = "Reward_" + kind
 	art.mouse_filter = MOUSE_FILTER_IGNORE
 	art.custom_minimum_size = Vector2(80, 78)
 	art.size_flags_horizontal = SIZE_SHRINK_CENTER
 	column.add_child(art)
 	if kind == "coins":
-		var coin := CoinIcon.make(66)
-		coin.position = Vector2(7, 6)
+		var coin := CoinIcon.make(62)
 		art.add_child(coin)
+		coin.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	elif kind == "heart":
-		art.draw.connect(UI.draw_heart.bind(art, Vector2(40, 40), 58.0))
+		art.draw.connect(UI.draw_heart.bind(art, art.custom_minimum_size / 2.0, 56.0))
 	else:
 		art.draw.connect(BoosterBar.draw_icon.bind(kind, art, Vector2(40, 39), 31.0))
-	column.add_child(UI.label(amount, 26))
+	var count := UI.label(amount, 26)
+	Finish.typeface(count, Finish.EDGE, 5)
+	column.add_child(count)
 
 
 func update_lives() -> void:
@@ -326,33 +361,8 @@ func feedback(text: String) -> void:
 	notice_animation.tween_callback(notice.hide)
 
 
-func draw_back_arrow(button: Button) -> void:
-	var center := button.size / 2.0 + Vector2(0, 0 if button.button_pressed else -4)
-	var points := PackedVector2Array([
-		center + Vector2(5, -12), center + Vector2(-7, 0), center + Vector2(5, 12),
-	])
-	button.draw_polyline(points, Color.WHITE, 7.0, true)
-	for point in points:
-		button.draw_circle(point, 3.5, Color.WHITE, true, -1.0, true)
-
-
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), UI.POPUP_DIM if return_to_game.is_valid() else Color("28336d"))
-	var stripes := maxi(5, roundi(size.x / 104.0))
-	var width := size.x / stripes
-	var radius := roundi(width * 0.45)
-	for index in stripes:
-		var color: Color = CANOPY_COLORS[index % CANOPY_COLORS.size()]
-		var x := index * width
-		var hem := StyleBoxFlat.new()
-		hem.bg_color = color.darkened(0.28)
-		hem.corner_radius_bottom_left = radius
-		hem.corner_radius_bottom_right = radius
-		draw_style_box(hem, Rect2(x, 0, width + 0.5, top_inset + AWNING_HEIGHT))
-		var fabric := hem.duplicate() as StyleBoxFlat
-		fabric.bg_color = color
-		draw_style_box(fabric, Rect2(x, 0, width + 0.5, top_inset + AWNING_HEIGHT - 9))
-		draw_rect(Rect2(x + 2, 0, width - 3, 80), Color(1, 1, 1, 0.10))
+	Finish.canopy(self, top_inset + AWNING_HEIGHT)
 
 
 func _unhandled_input(event: InputEvent) -> void:
