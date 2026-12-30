@@ -1263,5 +1263,5 @@ const MAPS := {
 		".....DDDDDDDDDDDDDDDDDDDDDD.....",
 		"........DDDDDDDDDDDDDDDD........",
 		"................................"
-	], "walls": {Vector2i(0, 8): 5}},
+	], "wall_section": 2, "walls": {Vector2i(1, 4): 24, Vector2i(3, 4): 24}},
 }

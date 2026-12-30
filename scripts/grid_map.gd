@@ -5,7 +5,6 @@ extends Node3D
 const BLOCK_SIZE := Vector3(0.9, 0.6, 0.9)
 const BLOCK_RADIUS := 0.14
 
-const Trials = preload("res://scripts/trials.gd")
 const ObstacleIcon = preload("res://scripts/obstacle_icon.gd")
 var key_icons: Dictionary[Vector2i, Sprite3D] = {}
 var cover_cells: Dictionary[Vector2i, Label3D] = {}
@@ -20,26 +19,19 @@ const Serpent = preload("res://scripts/serpent_view.gd")
 class SnakeView:
 	var model: Serpent
 	var path: Array[Vector2i]
-	var joints: MultiMesh
-	var head: MeshInstance3D
-	var nest: MeshInstance3D
-	var retreat: Tween
 
 var snakes: Array[SnakeView] = []
 var snake_cells := {}
-var trays: Dictionary[Rect2i, int] = {}
+const EggTray := preload("res://scripts/egg_tray.gd")
+var trays: Dictionary[Rect2i, EggTray] = {}
 var pockets: Dictionary[Vector2i, Rect2i] = {}
-var socket_indices: Dictionary[Vector2i, int] = {}
 var eggs_left: Dictionary[Rect2i, int] = {}
-var tray_layer: MultiMesh
-var socket_layer: MultiMesh
-var wall_layer: MultiMesh
+var rail_gap := Conveyor.DEFAULT_GAP
 var frost: Dictionary[Vector2i, int] = {}
 var ice_layers: Dictionary[Vector2i, int] = {}
 var ice_rims: MultiMesh
 var ice_marks: MultiMesh
 var big_blocks: Dictionary[Vector2i, MeshInstance3D] = {}
-var cracks: Dictionary[Vector2i, Node3D] = {}
 var glacier_view: Node3D
 var glacier_number: Label3D
 var level: Level
@@ -48,7 +40,8 @@ var batch_cells: Dictionary[MultiMesh, Array] = {}
 
 
 # field — сторона поля в мире: она постоянная, а блоки масштабируются, чтобы влезть в неё.
-func build_level(new_level: Level, field: float) -> void:
+func build_level(new_level: Level, field: float, gap := Conveyor.DEFAULT_GAP) -> void:
+	rail_gap = gap
 	level = new_level
 	for child in get_children():
 		child.queue_free()
@@ -147,7 +140,7 @@ func build_covers() -> void:
 
 func remove_cover(cell: Vector2i) -> void:
 	if pockets.has(cell):
-		crack_shell(cell)
+		trays[pockets[cell]].crack(cell)
 		return
 	if cover_cells.has(cell):
 		var label := cover_cells[cell]
@@ -206,17 +199,14 @@ func remove_block(cell: Vector2i) -> void:
 			big_blocks[span.position].queue_free()
 			big_blocks.erase(span.position)
 			return
+	if pockets.has(cell):
+		empty_pocket(cell)
+		return
 	if not blocks.has(cell):
 		return
 	var entry: Array = blocks[cell]
 	blocks.erase(cell)
-	if pockets.has(cell):
-		empty_pocket(cell)
 	var multimesh: MultiMesh = entry[0]
-	if not batch_cells.has(multimesh):
-		# У яиц индексы привязаны к ячейкам лотка.
-		multimesh.set_instance_transform(entry[1], Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell)))
-		return
 	var cells := batch_cells[multimesh]
 	var index: int = entry[1]
 	var last: Vector2i = cells.pop_back()
@@ -279,8 +269,6 @@ func cell_to_world(cell: Vector2i) -> Vector3:
 		else:
 			point.z = lane
 		return to_global(point)
-	if pockets.has(cell):
-		return to_global(egg_center(cell))
 	return to_global(cell_center(cell))
 
 
@@ -461,9 +449,6 @@ func oval(parent: Node3D, size: Vector3, pos: Vector3, tint: Color) -> MeshInsta
 
 
 func build_snake() -> void:
-	for view in snakes:
-		if view.retreat:
-			view.retreat.kill()
 	snakes.clear()
 	snake_cells.clear()
 	for path in [level.snake, level.second_snake]:
@@ -477,201 +462,111 @@ func build_serpent(path: Array[Vector2i]) -> void:
 	snakes.append(view)
 	for cell in path:
 		snake_cells[cell] = view
-	var start := view.path[0]
-	var tint: Color = Level.COLORS[level.get_cell(start.x, start.y)]
-	if (Trials.active >= 0 and Trials.point == Trials.PREVIEW) or (Trials.active < 0 and level.index in [103, 107, 112, 116]):
-		for cell in path:
-			var segment: Array = blocks[cell]
-			segment[0].set_instance_transform(segment[1], Transform3D(Basis.from_scale(Vector3.ZERO),cell_center(cell)))
-		view.model = Serpent.new()
-		add_child(view.model)
-		view.model.setup(path,level.get_cell(start.x,start.y))
-		return
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.73
-	ring.outer_radius = 1.09
-	ring.rings = 24
-	ring.ring_segments = 8
-	view.nest = MeshInstance3D.new()
-	view.nest.mesh = ring
-	view.nest.position = cell_center(start) + Vector3.UP * 0.71
-	var rim := StandardMaterial3D.new()
-	rim.albedo_color = tint.lightened(0.35)
-	view.nest.material_override = rim
-	add_child(view.nest)
-	oval(view.nest, Vector3(1.63, 0.28, 1.63), Vector3.ZERO, Color("231e3a"))
-	for cell in view.path:
-		var block: Array = blocks[cell]
-		block[0].set_instance_transform(block[1], Transform3D(Basis().scaled(Vector3.ZERO), cell_center(cell)))
-	# Скруглённые звенья перекрываются на поворотах.
-	var stripe := tint.darkened(0.18) if tint.get_luminance() > 0.65 else tint.lightened(0.29)
-	var tube := CapsuleMesh.new()
-	tube.radius = 0.64
-	tube.height = 1.0 + tube.radius * 2.0
-	tube.radial_segments = 16
-	tube.rings = 5
-	view.joints = obstacle_layer(tube, view.path.size() - 1, stripe)
-	for i in range(1, view.path.size()):
-		var a := cell_center(view.path[i-1])
-		var b := cell_center(view.path[i])
-		var turn := Basis(Vector3.RIGHT if a.x == b.x else Vector3.FORWARD, PI / 2.0)
-		view.joints.set_instance_transform(i - 1, Transform3D(turn, (a + b) * 0.5 + Vector3.UP * 0.35))
-	# Голова проходит весь шаг вместе с мордочкой, даже если исходный блок уже убран.
-	view.head = oval(self, Vector3.ONE, cell_center(view.path.back()), tint)
-	oval(view.head, Vector3(2.15, 1.4, 2.02), Vector3.UP * 0.27, tint)
-	var face := Node3D.new()
-	view.head.add_child(face)
-	for side in [-1, 1]:
-		var eye := Vector3(0.43 * side, 0.72, 0.03)
-		oval(face, Vector3(0.65, 0.32, 0.78), eye + Vector3.UP * 0.29, Color.WHITE)
-		oval(face, Vector3(0.43, 0.27, 0.52), eye + Vector3(0, 0.51, 0.05), Color("302543"))
-		oval(face, Vector3.ONE * 0.17, eye + Vector3(-0.09, 0.67, -0.02), Color.WHITE)
-	oval(face, Vector3(0.38, 0.12, 0.35), Vector3(0, 0.78, 0.85), Color("ff617a"))
+		var segment: Array = blocks[cell]
+		var hidden := Transform3D(Basis.from_scale(Vector3.ZERO), cell_center(cell))
+		segment[0].set_instance_transform(segment[1], hidden)
+	view.model = Serpent.new()
+	add_child(view.model)
+	view.model.setup(path, level.get_cell(path[0].x, path[0].y))
 
 
 func retreat_snake(cell: Vector2i) -> void:
+	# Попадания залпа могут прийти в обратном порядке. Убираем по одной клетке у головы.
 	var view: SnakeView = snake_cells[cell]
-	# Залп одного кадра может прилететь в обратном порядке. Маршрут закреплён за змейкой до конца раунда.
-	if view.retreat:
-		view.retreat.kill()
 	remove_block(view.path.pop_back())
-	if view.model:
-		view.model.retreat(view.path.size())
-		return
-	if view.path.is_empty():
-		view.retreat = create_tween().set_parallel()
-		view.retreat.tween_property(view.head, "position", view.nest.position, 0.13)
-		view.retreat.tween_property(view.head, "scale", Vector3.ZERO, 0.13)
-		view.retreat.tween_property(view.nest, "scale", Vector3.ZERO, 0.10).set_delay(0.10)
-		view.retreat.chain().tween_callback(view.head.queue_free)
-		view.retreat.tween_callback(view.nest.queue_free)
-		return
-	view.joints.visible_instance_count = view.path.size() - 1
-	view.retreat = create_tween()
-	view.retreat.tween_property(view.head, "position", cell_center(view.path.back()), 0.09)
+	view.model.retreat(view.path.size())
 
 
-# Нумерация по ходу ленты. Поворот переносит нижний ряд на остальные стороны.
+# Нумерация по ходу ленты. Дерево остаётся между краем поля и поручнем.
+func wall_depth() -> float:
+	var size := level.wall_section if level.wall_section else 2
+	return minf(size, (rail_gap - Conveyor.RAIL_WIDTH * 0.5 - 0.02) / scale.x)
+
+
 func wall_center(lane: Vector2i) -> Vector3:
-	var center := Vector3(level.size * 0.5, 0.45, level.size * 0.5)
+	var center := Vector3(level.size * 0.5, 0, level.size * 0.5)
 	var turn := Basis(Vector3.UP, lane.x * PI * 0.5)
-	return center + turn * Vector3(lane.y + 0.5 - center.x, 0, center.z + 0.44)
+	var half := wall_depth() * 0.5
+	return center + turn * Vector3(lane.y + 0.5 - center.x, half, center.z + half)
+
+
+# На старых картах делим пролёт поровну, например пять линий на три бруска.
+# Края совпадают с первой и последней закрытыми линиями даже при нечётной длине.
+func wall_section_poses() -> Array[Array]:
+	var size := level.wall_section if level.wall_section else 2
+	var depth := wall_depth()
+	var poses: Array[Array] = [[], [], [], []]
+	for start in level.walls:
+		if level.walls.has(start - Vector2i.DOWN):
+			continue
+		var length := 1
+		while level.walls.has(start + Vector2i.DOWN * length):
+			length += 1
+		var count := ceili(float(length) / size)
+		var width := float(length) / count
+		var origin := wall_center(start)
+		origin.y = 0.0
+		var dir := Basis(Vector3.UP, start.x * PI * 0.5) * Vector3.RIGHT
+		var stretch := Vector3(width, depth, depth) / size
+		if start.x % 2:
+			stretch = Vector3(depth, depth, width) / size
+		for i in count:
+			var pos := origin + dir * ((i + 0.5) * width - 0.5)
+			poses[(start.x + i) % poses.size()].append(Transform3D(Basis.from_scale(stretch), pos))
+	return poses
 
 
 func build_walls() -> void:
-	wall_layer = null
 	if level.walls.is_empty():
 		return
-	var count := level.walls.size()
-	wall_layer = obstacle_layer(RoundedBox.make(Vector3(1.035, 1.15, 1.49), 0.2, 4), count, Color("8f5134"))
-	var index := 0
-	for lane in level.walls:
-		var turn := Basis(Vector3.UP, lane.x * PI * 0.5)
-		var pos := wall_center(lane)
-		wall_layer.set_instance_transform(index, Transform3D(turn, pos))
-		if not level.walls.has(lane - Vector2i.DOWN):
-			var length := 1
-			while level.walls.has(lane + Vector2i(0, length)):
-				length += 1
-			var middle := pos + turn * Vector3((length - 1) * 0.5, 0.49, 0)
-			var rail := part(self, Vector3(length - 0.45, 0.59, 1.26), middle, Color("de9350"), 0.29)
-			rail.basis = turn
-			for i in range(3, length - 1, 3):
-				var band := part(self, Vector3(0.19, 0.65, 1.37), pos + turn * Vector3(i - 0.5, 0.49, 0), Color("ffcb79"), 0.09)
-				band.basis = turn
-		for end in [-1, 1]:
-			if not level.walls.has(lane + Vector2i(0, end)):
-				var cap := part(self, Vector3(0.37, 1.43, 1.63), pos + turn * Vector3(end * 0.36, 0, 0), Color("78442e"), 0.17)
-				cap.basis = turn
-		index += 1
+	var size := level.wall_section if level.wall_section else 2
+	var kit: Node3D = load("res://models/wall_kit.glb").instantiate()
+	var poses := wall_section_poses()
+	for i in poses.size():
+		if poses[i].is_empty():
+			continue
+		var source := kit.get_node("Брусок %d×%d · %d" % [size, size, i + 1]) as MeshInstance3D
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = source.mesh
+		batch.instance_count = poses[i].size()
+		for j in batch.instance_count:
+			batch.set_instance_transform(j, poses[i][j])
+		var layer := MultiMeshInstance3D.new()
+		layer.name = "WallWood%d" % (i + 1)
+		layer.multimesh = batch
+		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(layer)
+	kit.free()
 
 
-# Отдельные слои для коробок, лунок и всех цветов яиц. Визуальный остаток
-# меняется при прилёте, даже если на поле уже рассчитан следующий выстрел.
-# Коробка стоит у левого края рисунка. Расширяем лунки в сторону ленты.
-func egg_center(cell: Vector2i) -> Vector3:
-	var box := pockets[cell]
-	var offset := Vector3(cell.x - box.end.x + 0.5, 0, cell.y - box.position.y - 0.5)
-	return cell_center(cell) + offset * 0.39
-
-
+# Для старых карт сохраняем по одной цели на клетку. Под лотком кубиков нет.
 func build_eggs() -> void:
-	cracks.clear()
 	trays.clear()
-	socket_indices.clear()
 	pockets = level.egg_cells.duplicate()
 	eggs_left = level.egg_counts.duplicate()
-	tray_layer = null
-	socket_layer = null
-	if pockets.is_empty():
-		return
-	tray_layer = obstacle_layer(RoundedBox.make(Vector3(1, 0.26, 1), 0.10, 2), eggs_left.size(), Color("dce5ff"))
 	for box in eggs_left:
-		var center := (egg_center(box.position) + egg_center(box.end - Vector2i.ONE)) * 0.5 + Vector3.UP * 0.27
-		var shape := Basis.from_scale(Vector3(box.size.x * 1.39 + 0.23, 1, box.size.y * 1.39 + 0.23))
-		tray_layer.set_instance_transform(trays.size(), Transform3D(shape, center))
-		trays[box] = trays.size()
-	var socket := CylinderMesh.new()
-	socket.top_radius = 0.46
-	socket.bottom_radius = 0.42
-	socket.height = 0.08
-	socket.radial_segments = 16
-	socket_layer = obstacle_layer(socket, pockets.size(), Level.COLORS.N)
-	var shell := SphereMesh.new()
-	shell.radial_segments = 20
-	shell.rings = 12
-	var arrays := shell.get_mesh_arrays()
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	for i in points.size():
-		var v := points[i]
-		points[i] = Vector3(v.x * (0.84 + 0.25 * v.z), v.y * 0.85, v.z * 0.91)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	var egg := ArrayMesh.new()
-	egg.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var eggs := obstacle_layer(egg, pockets.size(), Level.COLORS.W, true)
-	var index := 0
-	for cell in pockets:
-		var pos := egg_center(cell) + Vector3.UP * 0.54
-		socket_indices[cell] = index
-		socket_layer.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * 1.43), pos - Vector3.UP * 0.09))
-		eggs.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * 1.34), pos + Vector3.UP * 0.12))
-		eggs.set_instance_color(index, Level.COLORS[level.get_cell(cell.x, cell.y)])
-		blocks[cell] = [eggs, index]
-		index += 1
-
-
-func crack_shell(cell: Vector2i) -> void:
-	if not cracks.has(cell):
-		var fissure := Node3D.new()
-		fissure.position = egg_center(cell) + Vector3.UP * 1.29
-		fissure.scale = Vector3.ONE * 1.46
-		add_child(fissure)
-		cracks[cell] = fissure
-	var mark := cracks[cell]
-	var offset := 0.14 if mark.get_child_count() else -0.05
-	for i in 3:
-		var line := part(mark, Vector3(0.105, 0.06, 0.31), Vector3(offset, 0, (i - 1) * 0.21), Color("39233a"), 0.02)
-		line.rotation.y = -0.52 if i == 1 else 0.52
+		var tray := EggTray.new()
+		add_child(tray)
+		tray.build(level, box)
+		trays[box] = tray
 
 
 func empty_pocket(cell: Vector2i) -> void:
-	if cracks.has(cell):
-		cracks[cell].queue_free()
-		cracks.erase(cell)
 	var box := pockets[cell]
+	var tray := trays[box]
+	if not tray.break_shell(cell):
+		return
 	eggs_left[box] -= 1
 	if eggs_left[box] > 0:
 		return
-	var gone := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
-	tray_layer.set_instance_transform(trays[box], gone)
-	trays.erase(box)
 	eggs_left.erase(box)
+	trays.erase(box)
 	for y in range(box.position.y, box.end.y):
 		for x in range(box.position.x, box.end.x):
-			var pocket := Vector2i(x, y)
-			socket_layer.set_instance_transform(socket_indices[pocket], gone)
-			socket_indices.erase(pocket)
-			pockets.erase(pocket)
+			pockets.erase(Vector2i(x, y))
+	tray.finish()
+
 
 
 # Рамка оставляет видимым цвет цели. Снизу по одному кристаллу на слой.

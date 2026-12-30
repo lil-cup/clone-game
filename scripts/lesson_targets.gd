@@ -29,8 +29,12 @@ static func frame(game: Game, key: String) -> Rect2:
 			if pipe.visible:
 				return around(game, pipe.global_position + Vector3.UP, Game.BIG)
 		return area
-	if key == "walls" and game.grid.wall_layer:
+	if key == "walls" and not board.walls.is_empty():
+		# Показываем одну стену крупно, без рамки вокруг всего рисунка.
+		var side: int = board.walls.keys()[0].x
 		for lane in board.walls:
+			if board.wall_section > 0 and lane.x != side:
+				continue
 			var point := game.grid.to_global(game.grid.wall_center(lane))
 			var part := around(game, point, game.grid.scale.x)
 			area = area.merge(part) if area.has_area() else part

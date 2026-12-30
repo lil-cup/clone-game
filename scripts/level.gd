@@ -32,6 +32,8 @@ enum Hit { MISS, COVER, BLOCK, GATE, REFILL, SNAKE, BARRIER }
 
 # Ключ стены — сторона ленты и номер линии по ходу движения.
 var walls: Dictionary[Vector2i, bool] = {}
+# 0 подгоняет бруски под длину стены. Явный размер задаётся в клетках.
+var wall_section := 0
 var egg_cells: Dictionary[Vector2i, Rect2i] = {}
 var egg_counts: Dictionary[Rect2i, int] = {}
 var ice: Dictionary[Vector2i, int] = {}
@@ -56,7 +58,7 @@ var glacier := Rect2i()
 var gates: Dictionary[Rect2i, int] = {}
 var generators: Dictionary[Vector2i, int] = {}
 
-# Труба на поле восстанавливает блоки. Трубы выдачи панд в очереди от неё независимы.
+# Труба на поле восстанавливает блоки. Рощи в очереди панд работают независимо от неё.
 const PIPE_SIDE := 6
 const PIPE_CAPACITY := 8
 # Корпуса независимых генераторов на стенде.
@@ -126,6 +128,7 @@ func fill_map(rows: Array) -> void:
 	var left := floori((size - width) * 0.5)
 	var top := floori((size - rows.size()) * 0.5)
 	walls.clear()
+	wall_section = 0
 	egg_cells.clear()
 	egg_counts.clear()
 	ice.clear()
@@ -186,6 +189,7 @@ func copy_board() -> Level:
 	board.dents = dents.duplicate()
 	board.vaults = vaults.duplicate()
 	board.walls = walls.duplicate()
+	board.wall_section = wall_section
 	board.egg_cells = egg_cells.duplicate()
 	board.egg_counts = egg_counts.duplicate()
 	board.ice = ice.duplicate()
@@ -463,6 +467,8 @@ func add_generator(cell: Vector2i, stock: int) -> bool:
 func add_wall(start: Vector2i, length: int) -> bool:
 	if start.x < 0 or start.x >= 4 or start.y < 0 or length < 1 or length > size - start.y:
 		return false
+	if wall_section > 0 and length % wall_section != 0:
+		return false
 	if not barrier_keys.is_empty() and not barrier_keys[start.x].is_empty():
 		return false
 	for i in length:
@@ -659,7 +665,7 @@ func is_locked(id: String) -> bool:
 	return not id.is_empty() and keys.find_key(id) != null
 
 
-# Запас трубы хранится в конце обычной очереди. Это сохраняет порядок
+# Запас рощи хранится в конце обычной очереди. Это сохраняет порядок
 # решения и общий расход зарядов в игре и симуляторе.
 static func valid_pipes(columns: Array) -> bool:
 	for column in columns:

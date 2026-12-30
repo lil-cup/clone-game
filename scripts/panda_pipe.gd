@@ -1,16 +1,39 @@
 extends Node3D
 
-# Панды запаса остаются данными, пока не освободится выход трубы.
+# Ключ pipe остаётся общим для сохранённых очередей, урока и симулятора.
+const GROVE := preload("res://models/bamboo.glb")
+const CANE_BENDS := [0.136, 0.109, 0.156, 0.078, 0.115]
 var stock: Array[Dictionary] = []
 var counter := Label3D.new()
+var grove: Node3D
+var parts: Array[MeshInstance3D] = []
+var bends: Array[float] = []
+var delays: Array[float] = []
+var rustle: Tween
 
 
 func _ready() -> void:
-	section(1.28, 1.46, 0.75, Color("514987"))
-	section(1.59, 0.80, 1.51, Color("8475cc"))
-	section(1.51, 0.35, 1.89, Color("cecaff"))
-	section(1.25, 0.18, 2.02, Color("39316b"))
-	section(1.09, 0.15, 2.08, Color("6866b3"))
+	grove = GROVE.instantiate()
+	add_child(grove)
+	var green := StandardMaterial3D.new()
+	green.vertex_color_use_as_albedo = true
+	green.roughness = 0.38
+	for mesh in grove.find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.material_override = green
+		parts.append(mesh)
+		var part := String(mesh.name)
+		if part.begins_with("Cane"):
+			var i := part.trim_prefix("Cane").to_int()
+			bends.append(CANE_BENDS[i])
+			delays.append((i % 3) * 0.016)
+		elif part.begins_with("Sprout"):
+			bends.append(0.265)
+			delays.append(0.028)
+		else:
+			bends.append(0.22)
+			delays.append(0.042)
+	# Та же цифра, что у прежнего счётчика. Листья двигаются независимо.
 	counter.font = Shooter.NUMBERS_FONT
 	counter.font_size = 72
 	counter.outline_size = 12
@@ -21,24 +44,28 @@ func _ready() -> void:
 	add_child(counter)
 
 
-func section(radius: float, height: float, y: float, color: Color) -> void:
-	var shape := RoundedBox.make(Vector3.ONE * 2.0, 0.77, 6)
-	var part := MeshInstance3D.new()
-	part.mesh = shape
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.26
-	part.material_override = material
-	part.scale = Vector3(radius, height * 0.5, radius)
-	part.position.y = y
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(part)
+func refresh(animated := false) -> void:
+	counter.text = str(stock.size())
+	counter.visible = not stock.is_empty()
+	if animated:
+		if rustle:
+			rustle.kill()
+		rustle = create_tween()
+		rustle.tween_method(_sway, 0.0, 0.61, 0.61)
+	if stock.is_empty():
+		if not animated:
+			queue_free()
+			return
+		# Последняя панда уже в очереди. Уходит только сама роща.
+		rustle.parallel().tween_property(grove, "scale", Vector3.ZERO, 0.18).set_delay(0.10)
+		rustle.tween_callback(queue_free)
 
 
-func refresh() -> void:
-	var value := str(stock.size())
-	if value != counter.text and not counter.text.is_empty():
-		var pulse := create_tween()
-		pulse.tween_property(self, "scale", Vector3(1.05, 0.8, 1.05), 0.08)
-		pulse.tween_property(self, "scale", Vector3.ONE, 0.13)
-	counter.text = value
+func _sway(elapsed: float) -> void:
+	for i in parts.size():
+		var part := parts[i]
+		var t := clampf(elapsed - delays[i], 0.0, 0.56)
+		var wave := sin(t * 23.5) * exp(-t * 5.2) * minf(1.0, (0.56 - t) * 15.0)
+		var bend := bends[i] * 1.45 * wave
+		var side := -1.0 if part.position.x < 0.0 else 1.0
+		part.rotation = Vector3(-0.2 * bend, -side * bend * 0.62, -side * bend * 0.72)

@@ -71,6 +71,7 @@ func open(number: int) -> Level:
 	for cell in data.get("generators", {}):
 		if not level.add_generator(cell, data.generators[cell]):
 			return null
+	level.wall_section = data.get("wall_section", 0)
 	for start in data.get("walls", {}):
 		if not level.add_wall(start, data.walls[start]):
 			return null
@@ -140,6 +141,8 @@ static func valid(data: Variant) -> bool:
 		return false
 	var rows: Variant = data.get("map")
 	if not rows is Array or rows.is_empty() or not rows[0] is String:
+		return false
+	if data.has("wall_section") and (not data.wall_section is int or data.wall_section not in [1, 2]):
 		return false
 	if data.has("barriers") and not data.barriers is Array:
 		return false

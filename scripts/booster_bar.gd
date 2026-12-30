@@ -95,6 +95,16 @@ func make_disc(action: Callable) -> Button:
 	return b
 
 
+func shows_double_speed() -> bool:
+	if game.timed_round:
+		return game.belt_speed >= Game.SPEED * Game.ENDGAME_BOOST
+	return game.speed_boost_active
+
+
+func speed_multiplier_text() -> String:
+	return "×2" if shows_double_speed() else "×1"
+
+
 func make_speed_booster() -> Button:
 	var button := make_disc(game.toggle_speed)
 	button.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -106,7 +116,7 @@ func make_speed_booster() -> Button:
 			UI.smooth_polygon(button, arrow, FAST_ARROW if game.speed_boost_active else Color("fff7ec"), 2)
 			button.draw_line(Vector2(x+4, 24), Vector2(x+12, 24), Color.WHITE, 3, true)
 		var font := UI.number_font()
-		var value := "×2" if game.speed_boost_active else "×1"
+		var value := speed_multiplier_text()
 		button.draw_string_outline(font, Vector2(0, 82), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 29, 7, ResultScreen.OUTLINE)
 		button.draw_string(font, Vector2(0, 82), value, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 29, Color.WHITE))
 	return button
@@ -114,9 +124,14 @@ func make_speed_booster() -> Button:
 
 func refresh_speed_button() -> void:
 	speed_button.disabled = game.timed_round
-	speed_button.accessibility_name = "Скорость ×2" if game.speed_boost_active else "Скорость ×1"
+	var label := "Скорость " + speed_multiplier_text()
 	if game.timed_round:
-		speed_button.accessibility_name = "Скорость ×1. Ускорение недоступно на время."
+		if shows_double_speed():
+			label += ". Автоматическое ускорение последних пяти панд."
+		else:
+			label += ". На уровне с таймером последние пять панд ускоряются автоматически."
+	speed_button.accessibility_name = label
+	speed_button.tooltip_text = label if game.timed_round else ""
 	speed_button.queue_redraw()
 
 

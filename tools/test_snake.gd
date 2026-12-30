@@ -71,7 +71,7 @@ func run() -> void:
 	change_scene_to_file("res://scenes/game.tscn")
 	await scene_changed
 	var game: Game = current_scene
-	assert(game.grid.masks.has(secret) and game.grid.snake_path.size() == 5)
+	assert(game.grid.masks.has(secret) and game.grid.snakes.size() == 1 and game.grid.snakes[0].path.size() == 5)
 	var red: Shooter = game.columns[0][0]
 	var blue: Shooter = game.columns[1][0]
 	game.send_to_belt(red)
@@ -89,10 +89,13 @@ func run() -> void:
 			if is_instance_valid(panda) and panda.state == Shooter.State.IN_SLOT:
 				game.send_to_belt(panda)
 	assert(opened and game.board_cleared and board.destroyed == 9)
-	for frame in 20:
+	# Даём последнему снаряду долететь и гнезду закрыться.
+	for frame in 45:
+		if not is_instance_valid(game.grid.snakes[0].model):
+			break
 		await process_frame
-	assert(game.grid.blocks.is_empty() and game.grid.snake_path.is_empty())
-	assert(not is_instance_valid(game.grid.face) and not is_instance_valid(game.grid.nest))
+	assert(game.grid.blocks.is_empty() and game.grid.snakes[0].path.is_empty())
+	assert(not is_instance_valid(game.grid.snakes[0].model))
 	root.get_node("Soundtrack").stop()
 	unload_current_scene()
 	for frame in 12:

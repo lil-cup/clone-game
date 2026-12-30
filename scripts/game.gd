@@ -11,7 +11,7 @@ const BALANCE_FONT_SIZE := 26
 const MAX_ON_BELT := 5
 const FIELD := 18.0          # сторона поля в мире — одна на всех уровнях, мельчают только блоки
 const SPEED := 14.0          # единиц мира в секунду
-const ENDGAME_SHOOTERS := 5  # колонки и слоты пусты, а на ленте столько или меньше — лента ускоряется
+const ENDGAME_SHOOTERS := 5  # считаем всех оставшихся панд, включая запас и бамбук
 const ENDGAME_BOOST := 2.0
 const ACCELERATION := 6.0    # насколько быстро лента разгоняется (клеток/с за секунду)
 const SPACING := 3.45         # расстояние между стрелками на ленте
@@ -114,6 +114,9 @@ var piece_mesh: ArrayMesh
 var launch_sound: AudioStreamPlayer
 var unlock_sound: AudioStreamPlayer
 var cover_sound: AudioStreamPlayer
+var rustle_sound: AudioStreamPlayer
+var crack_sound: AudioStreamPlayer
+var break_sound: AudioStreamPlayer
 var pop_sound: AudioStreamPlayer
 var win_sound: AudioStreamPlayer
 var fail_sound: AudioStreamPlayer
@@ -168,7 +171,7 @@ func _ready() -> void:
 		# На ПК сглаживаем контуры сильнее, сохраняя разрешение и геометрию модели.
 		get_viewport().msaa_3d = Viewport.MSAA_4X
 	slots.resize(Level.SLOTS)
-	grid.build_level(level, FIELD)
+	grid.build_level(level, FIELD, conveyor.gap)
 	if not level.sources.is_empty():
 		block_pipe = GeneratorBank.new()
 		block_pipe.load_field(level, grid)
@@ -230,17 +233,26 @@ func spawn_panda(c: int, item: Dictionary) -> Shooter:
 
 
 func release_pipes(animated: bool) -> void:
+	var released := false
 	for c in pipes.keys():
 		var pipe := pipes[c]
-		if columns[c].is_empty():
-			var panda := spawn_panda(c, pipe.stock.pop_front())
-			pipe_stock -= 1
-			panda.position = pipe.position if animated else column_position(c, 0)
-			if pipe.stock.is_empty():
-				pipes.erase(c)
-				pipe.queue_free()
-				continue
-		pipe.refresh()
+		if not columns[c].is_empty():
+			if not animated:
+				pipe.refresh()
+			continue
+		released = true
+		var panda := spawn_panda(c, pipe.stock.pop_front())
+		pipe_stock -= 1
+		panda.position = pipe.position if animated else column_position(c, 0)
+		if pipe.stock.is_empty():
+			pipes.erase(c)
+		pipe.refresh(animated)
+	# Если несколько колонок освободились одновременно, хватает одного шелеста.
+	if animated and released:
+		if not rustle_sound:
+			rustle_sound = make_player(preload("res://sounds/bamboo_rustle.wav"), 1)
+			rustle_sound.volume_db = -8.0
+		rustle_sound.play()
 
 
 func begin_lessons() -> void:
@@ -285,7 +297,12 @@ func _process(delta: float) -> void:
 	delta = steady_delta(delta)
 	belt_clock += delta
 	var target := target_belt_speed()
+	var previous_speed := belt_speed
 	belt_speed = move_toward(belt_speed, target, ACCELERATION * delta)
+	# В раунде с таймером кнопка показывает фактическую скорость после разгона.
+	if timed_round and previous_speed != belt_speed and belt_speed == target:
+		if booster_bar and booster_bar.speed_button:
+			booster_bar.refresh_speed_button()
 	conveyor.scroll(belt_speed * delta)
 	try_enter()
 	belt_snapshot.assign(belt)
@@ -691,7 +708,15 @@ func update_shot_effects(delta: float) -> void:
 				grid.melt_ice(thawed)
 			for opened in bullet.reveals:
 				grid.reveal_block(opened)
-			if bullet.impact == Level.Hit.SNAKE:
+			var egg := grid.pockets.has(bullet.cell)
+			if egg:
+				if bullet.impact == Level.Hit.COVER:
+					grid.remove_cover(bullet.cell)
+					crack_sound.play()
+				else:
+					grid.remove_block(bullet.cell)
+					break_sound.play()
+			elif bullet.impact == Level.Hit.SNAKE:
 				grid.retreat_snake(bullet.cell)
 				pop_effect(bullet.target, bullet.color)
 			elif bullet.impact == Level.Hit.BARRIER:
@@ -717,7 +742,7 @@ func update_shot_effects(delta: float) -> void:
 					block_pipe.impact(bullet.cell)
 				pop_effect(bullet.target, bullet.color)
 			release_effect(flying_bullets, bullet_pool, i)
-			hit = true
+			hit = hit or not egg
 		else:
 			bullet.position = bullet.origin.lerp(bullet.target, bullet.age / BULLET_TIME)
 	if hit and hit_sound_cooldown == 0.0:
@@ -977,13 +1002,18 @@ func rotation_towards(dir: Vector3) -> float:
 # Не доигрываем короткие эффекты прошлого кадра при возврате из фона.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and OS.has_feature("web"):
-		for sound in [launch_sound, pop_sound, cover_sound, unlock_sound]:
+		for sound in [launch_sound, pop_sound, cover_sound, unlock_sound, rustle_sound, crack_sound, break_sound]:
 			if is_instance_valid(sound):
 				sound.stop()
 
 
-# Звуки синтезирует tools/make_sounds.py.
+# Основные эффекты синтезирует tools/make_sounds.py. Шелест загружается при выходе панды.
 func make_sounds() -> void:
+	if not level.egg_counts.is_empty():
+		crack_sound = make_player(load("res://sounds/egg_crack.wav"), 2)
+		crack_sound.volume_db = -4.0
+		break_sound = make_player(load("res://sounds/egg_break.wav"), 2)
+		break_sound.volume_db = -5.0
 	launch_sound = make_player(preload("res://sounds/launch.wav"), 2)
 	launch_sound.volume_db = -14.0
 	# Несколько вариантов сухого «тика» и небольшой разброс высоты, чтобы очередь не звучала механически.

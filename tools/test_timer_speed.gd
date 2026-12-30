@@ -24,9 +24,33 @@ func check_locked(game: Game, fast: bool) -> void:
 		assert(game.belt_speed == Game.SPEED)
 
 
+# Проверяем и движение ленты, и показание кнопки после плавного разгона.
+func check_finish(game: Game, fast: bool) -> void:
+	var bar := game.booster_bar
+	var dt := 1.0 / 60.0
+	var frames := ceili((Game.ENDGAME_BOOST - 1.0) * Game.SPEED / Game.ACCELERATION / dt) + 2
+	assert(bar.speed_multiplier_text() == "×1")
+	var start_time := game.time_left
+	game._process(dt)
+	assert(game.belt_speed > Game.SPEED and game.belt_speed < Game.SPEED * Game.ENDGAME_BOOST)
+	for i in frames - 1:
+		game._process(dt)
+	assert(is_equal_approx(start_time - game.time_left, frames * dt))
+	assert(game.belt_speed == Game.SPEED * Game.ENDGAME_BOOST)
+	var before := game.conveyor.scroll_offset
+	game._process(dt)
+	var distance := fposmod(game.conveyor.scroll_offset - before, game.conveyor.length)
+	assert(is_equal_approx(distance, Game.SPEED * Game.ENDGAME_BOOST * dt * Conveyor.CHEVRON_SPEED))
+	assert(bar.speed_multiplier_text() == "×2")
+	assert("×2" in bar.speed_button.accessibility_name)
+	check_locked(game, fast)
+	assert(Progress.has_speed_boost() and game.belt_speed == Game.SPEED * Game.ENDGAME_BOOST)
+
+
 func run() -> void:
 	Progress.test_config = ConfigFile.new()
 	Progress.write("guide_skip", 1)
+	Progress.unlock_speed_boost()
 	for kind in BoosterBar.KINDS:
 		Progress.take_booster_gift(kind.id)
 	var timers := []
@@ -52,9 +76,13 @@ func run() -> void:
 			game.pipe_stock = 6
 			assert(not game.endgame())
 			check_locked(game, fast)
+			game._process(1.0 / 60.0)
+			assert(game.belt_speed == Game.SPEED)
+			assert("×1" in game.booster_bar.speed_button.accessibility_name)
 			game.pipe_stock = 5
 			assert(game.endgame())
 			check_locked(game, fast)
+			check_finish(game, fast)
 			game.time_left = 0.0
 			check_locked(game, fast)
 			var normal := await load_round(26)
@@ -70,6 +98,8 @@ func run() -> void:
 	print("PASS timer speed x1/x2 ", timers)
 	root.get_node("Soundtrack").stop()
 	unload_current_scene()
+	# Аудиопотоку нужно реальное время для остановки при --fixed-fps.
 	for i in 12:
+		OS.delay_msec(15)
 		await process_frame
 	quit()

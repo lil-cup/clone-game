@@ -30,10 +30,10 @@ func run() -> void:
 	tray.build_level(shells, 2.0)
 	assert(shells.hit(Vector2i.ZERO, "R") == Level.Hit.COVER)
 	tray.remove_cover(Vector2i.ZERO)
-	assert(tray.cracks.has(Vector2i.ZERO) and shells.blocks_left() == 4)
+	assert(tray.trays.values()[0].scars.has(Vector2i.ZERO) and shells.blocks_left() == 4)
 	assert(shells.hit(Vector2i.ZERO, "R") == Level.Hit.BLOCK)
 	tray.remove_block(Vector2i.ZERO)
-	assert(tray.cracks.is_empty() and shells.blocks_left() == 3)
+	assert(tray.trays.values()[0].scars.is_empty() and shells.blocks_left() == 3)
 	tray.queue_free()
 	var board: Level = packs.open(70)
 	assert(board != null and board.blocks_left() == 7)
@@ -107,7 +107,13 @@ func run() -> void:
 	change_scene_to_file("res://scenes/game.tscn")
 	await scene_changed
 	var game: Game = current_scene
-	assert(game.grid.wall_layer.instance_count == 7 and game.grid.pockets.size() == 6)
+	assert(game.grid.pockets.size() == 6 and game.grid.trays[box].shells.size() == 6)
+	var timber := 0
+	for part in game.grid.get_children():
+		if part.name.begins_with("WallWood"):
+			timber += part.multimesh.instance_count
+	assert(timber == 4)  # Четыре и три линии закрыты двумя парами секций.
+	assert(game.crack_sound and game.break_sound)
 	var red: Shooter = game.columns[0][0]
 	var blue: Shooter = game.columns[1][0]
 	game.send_to_belt(red)
