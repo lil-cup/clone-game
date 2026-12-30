@@ -1,7 +1,5 @@
 extends RefCounted
 
-const TICKET := preload("res://assets/panda_pass.png")
-const REWARDS := preload("res://assets/shop_rewards.png")
 # Области с прозрачными полями. В исходнике предметы разного размера.
 const COINS := [
 	Rect2(22, 68, 364, 326), Rect2(433, 38, 370, 364), Rect2(854, 33, 387, 368),
@@ -21,11 +19,11 @@ static func make(icon: String, tier := 0) -> TextureRect:
 	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if icon == "pass":
-		art.texture = TICKET
+		art.texture = load("res://assets/panda_pass.png")
 		art.custom_minimum_size = Vector2(214, 146)
 	else:
 		var tile := AtlasTexture.new()
-		tile.atlas = REWARDS
+		tile.atlas = load("res://assets/shop_rewards.png")
 		tile.region = (COINS if icon == "coins" else LIVES)[tier]
 		tile.filter_clip = true
 		art.texture = tile

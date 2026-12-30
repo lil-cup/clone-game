@@ -48,7 +48,7 @@ body {
 	justify-content: center;
 	align-items: center;
 	visibility: hidden;
-	transition: opacity 0.35s;
+	transition: opacity 0.16s;
 }
 
 /* Рамка сохраняет пропорции и ограничивает масштаб исходной картинки. */
@@ -892,7 +892,11 @@ function updateBackdropEdges() {
 	document.body.style.backgroundColor = bottom;
 }
 
+// Кадр может прийти как до завершения engine.start(), так и после.
+let signalFirstFrame;
+const firstFrame = new Promise(resolve => { signalFirstFrame = resolve; });
 window.gameBackdrop = {
+	firstFrame: signalFirstFrame,
 	headerSpacing: isIOS ? 44 : 0,
 	needsBottomBlend: root.classList.contains('ios-installed'),
 	safeInsetRatio(edge) {
@@ -955,8 +959,7 @@ window.gameInstall = {
 			return;
 		}
 		if (mode === 'hidden') {
-			// Движок запустился, но первые мгновения рисует пустой экран: держим заставку
-			// ещё чуть-чуть. До её исчезновения не пропускаем нажатия к игре.
+			// Заставка перехватывает нажатия до первого нарисованного кадра.
 			initializing = false;
 			window.pandaAudio.resume();
 			function showMenu() {
@@ -966,14 +969,17 @@ window.gameInstall = {
 				updateBackdropEdges();
 				window.pandaAudio.promptIfBlocked(document.getElementById('audio-start'));
 			}
-			if (root.classList.contains('ios-installed') && matchMedia('(orientation: portrait)').matches) {
-				setTimeout(showMenu, 600);
-			} else {
-				setTimeout(() => {
+			// Резервный выход для старого пакета без сигнала первого кадра.
+			const fallback = setTimeout(signalFirstFrame, 600);
+			firstFrame.then(() => {
+				clearTimeout(fallback);
+				if (root.classList.contains('ios-installed') && matchMedia('(orientation: portrait)').matches) {
+					showMenu();
+				} else {
 					statusOverlay.style.opacity = '0';
-					setTimeout(showMenu, 400);
-				}, 600);
-			}
+					setTimeout(showMenu, 170);
+				}
+			});
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';

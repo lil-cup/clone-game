@@ -22,7 +22,7 @@ var prize: Control     # монета или сердце
 var amount: Label
 var gem_reward: HBoxContainer
 var button: Button
-var crack := 0.0       # насколько разошлись половинки сердца, 0..1
+var heart_halves: Array[Control] = []
 var sparkle_wait := 0.6
 
 
@@ -36,11 +36,13 @@ static func win(title: String, subtitle: String, reward: int, gems: int, on_clai
 	var coin := CoinIcon.make(140)
 	screen.amount = screen.outlined(str(reward), 64, 14)
 	screen.add_stage(box, coin, Color(0.75, 0.9, 1.0))
+	screen.amount.scale = Vector2.ZERO
 	screen.stage.add_child(screen.amount)
 	if gems > 0:
 		screen.gem_reward = UI.crystal_amount(gems, 64, 106)
 		screen.stage.add_child(screen.gem_reward)
 		screen.gem_reward.reset_size()
+		screen.gem_reward.scale = Vector2.ZERO
 	screen.add_button(box, "Забрать", UI.GREEN, on_claim)
 	screen.add_ribbon()
 	return screen
@@ -55,7 +57,7 @@ static func fail(title: String, on_retry: Callable, on_close: Callable, reason :
 	heart.custom_minimum_size = Vector2(150, 140)
 	heart.size = heart.custom_minimum_size
 	heart.pivot_offset = heart.size / 2.0
-	heart.draw.connect(func(): screen.draw_heart(heart))
+	screen.build_heart(heart)
 	screen.add_stage(box, heart, Color(1.0, 0.75, 0.85))
 	box.add_child(screen.make_divider(reason))
 	if reason == "Запас заполнен":
@@ -232,62 +234,43 @@ func outlined(text: String, font_size: int, outline: int) -> Label:
 # ---------- Анимация ----------
 
 func _ready() -> void:
-	dim.modulate.a = 0.0
-	create_tween().tween_property(dim, "modulate:a", 1.0, 0.25)
-
-	# Карточка проявляется и чуть сжимается до своего размера.
-	content.modulate.a = 0.0
-	content.scale = Vector2.ONE * 1.12
-	var t := create_tween().set_parallel()
-	t.tween_property(content, "modulate:a", 1.0, 0.2)
-	t.tween_property(content, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-	# Панда появляется из-за ленты.
+	# Пока контейнеры укладывают текст, карточка уже непрозрачна.
+	# Все части появляются за один короткий переход, как в меню паузы.
+	content.scale = Vector2.ONE * 0.93
+	dim.modulate.a = 0.5
 	var rest := badge.position.y
-	badge.position.y = rest + 90
-	badge.scale = Vector2.ONE * 0.6
-	t = create_tween()
-	t.tween_interval(0.15)
-	t.tween_property(badge, "position:y", rest, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_property(badge, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
+	badge.position.y += 46
+	badge.scale = Vector2.ONE * 0.85
+	var entrance := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	entrance.tween_property(dim, "modulate:a", 1.0, 0.16)
+	entrance.tween_property(content, "scale", Vector2.ONE, 0.18)
+	entrance.tween_property(badge, "position:y", rest, 0.25)
+	entrance.tween_property(badge, "scale", Vector2.ONE, 0.25)
 	if won:
-		rays.modulate.a = 0.0
-		create_tween().tween_property(rays, "modulate:a", 1.0, 0.35)
-		for side in [-1, 1]:
-			for i in 5:
-				var pos := Vector2(side * (145 + randf_range(0, 95)), BADGE_Y + randf_range(-100, 92))
-				Sparkle.spawn(content, pos, randf_range(10, 22))
+		entrance.tween_callback(flash).set_delay(0.15)
 
 	await get_tree().process_frame
 	place_prize()
-	if amount:
-		amount.pivot_offset = amount.size / 2.0
-		amount.scale = Vector2.ZERO
-	if gem_reward:
-		gem_reward.pivot_offset = gem_reward.size / 2.0
-		gem_reward.scale = Vector2.ZERO
+	var reveal := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	reveal.tween_property(prize, "scale", Vector2.ONE, 0.22).set_delay(0.04).set_trans(Tween.TRANS_BACK)
+	for label in [amount, gem_reward]:
+		if label:
+			label.pivot_offset = label.size / 2.0
+			reveal.tween_property(label, "scale", Vector2.ONE, 0.17).set_delay(0.10)
 	button.pivot_offset = button.size / 2.0
-	t = create_tween()
-	t.tween_interval(0.25)
-	t.tween_property(prize, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if amount:
-		if gem_reward:
-			t.tween_property(gem_reward, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			t.parallel()
-		t.tween_property(amount, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	else:
-		# Сердце трескается: половинки расходятся, а само сердце вздрагивает.
-		t.tween_method(set_crack, 0.0, 1.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		t.parallel().tween_property(prize, "rotation", 0.12, 0.05)
-		t.chain().tween_property(prize, "rotation", -0.08, 0.06)
-		t.tween_property(prize, "rotation", 0.0, 0.06)
-	t.tween_property(button, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	reveal.tween_property(button, "scale", Vector2.ONE, 0.16).set_delay(0.12)
+	if not won:
+		for half in heart_halves:
+			var side := 1.0 if half == heart_halves[0] else -1.0
+			reveal.tween_property(half, "position", half.position + Vector2(7 * side, 2), 0.16).set_delay(0.19)
+			reveal.tween_property(half, "rotation", 0.1 * side, 0.16).set_delay(0.19)
 
 
-func set_crack(value: float) -> void:
-	crack = value
-	prize.queue_redraw()
+func flash() -> void:
+	for side in [-1, 1]:
+		for i in 3:
+			var pos := Vector2(side * randf_range(145, 240), BADGE_Y + randf_range(-100, 92))
+			Sparkle.spawn(content, pos, randf_range(10, 22))
 
 
 func _process(delta: float) -> void:
@@ -307,22 +290,37 @@ func _process(delta: float) -> void:
 
 # ---------- Рисование ----------
 
-# Лучи из центра: узкие клинья, которые гаснут к краям.
+# Каждый веер рисуется целиком. Между уровнями храним только две геометрии без цвета.
+static var fans := {}
+
+
 func draw_rays(c: Control, count: int, radius: float, color: Color) -> void:
-	var clear := Color(color, 0.0)
-	for i in count:
-		var angle := TAU * i / count
+	if not fans.has(count):
+		var vertices := PackedVector2Array()
+		var colors := PackedColorArray()
 		var half := TAU / count * 0.22
-		var points := PackedVector2Array([Vector2.ZERO, Vector2.from_angle(angle - half) * radius, Vector2.from_angle(angle + half) * radius])
-		c.draw_polygon(points, PackedColorArray([Color(color, 0.55), clear, clear]))
+		for i in count:
+			var angle := TAU * i / count
+			vertices.append(Vector2.ZERO)
+			vertices.append(Vector2.from_angle(angle - half))
+			vertices.append(Vector2.from_angle(angle + half))
+			colors.append(Color(Color.WHITE, 0.55))
+			colors.append(Color(Color.WHITE, 0.0))
+			colors.append(Color(Color.WHITE, 0.0))
+		var data := []
+		data.resize(Mesh.ARRAY_MAX)
+		data[Mesh.ARRAY_VERTEX] = vertices
+		data[Mesh.ARRAY_COLOR] = colors
+		var fan := ArrayMesh.new()
+		fan.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+		fans[count] = fan
+	c.draw_mesh(fans[count], null, Transform2D.IDENTITY.scaled(Vector2.ONE * radius), color)
 	for k in 5:
 		c.draw_circle(Vector2.ZERO, radius * 0.12 * (5 - k), Color(color, 0.07), true, -1.0, true)
 
 
-# Сердце из двух половинок, между ними зигзаг трещины.
-# crack раздвигает половинки в стороны и чуть наклоняет их.
-func draw_heart(c: Control) -> void:
-	var center := c.size / 2.0
+# Строим контуры один раз. При расколе движутся уже нарисованные половины.
+func build_heart(c: Control) -> void:
 	var k := 4.2
 	var right := PackedVector2Array()
 	var left := PackedVector2Array()
@@ -344,18 +342,23 @@ func draw_heart(c: Control) -> void:
 	back.reverse()
 	var left_half := left.duplicate()
 	left_half.append_array(back)
-	for half in [[right_half, 1.0], [left_half, -1.0]]:
-		var side: float = half[1]
-		c.draw_set_transform(center + Vector2(side * 7 * crack, 2 * crack), side * 0.1 * crack)
-		var shape := without_crowding(half[0])
-		var outline := shape.duplicate()
-		outline.append(shape[0])
-		UI.smooth_polygon(c, shape, HEART, 1.5)
-		c.draw_polyline(outline, HEART_DARK, 5, true)
-	# Блик на левой половинке.
-	c.draw_set_transform(center + Vector2(-7 * crack - 30, -28), -0.6, Vector2(14, 8))
-	c.draw_circle(Vector2.ZERO, 1.0, Color(1, 1, 1, 0.75))
-	c.draw_set_transform(Vector2.ZERO)
+	for points in [right_half, left_half]:
+		var half := Control.new()
+		half.position = c.size / 2.0
+		half.mouse_filter = MOUSE_FILTER_IGNORE
+		half.draw.connect(draw_half.bind(half, without_crowding(points), points == left_half))
+		c.add_child(half)
+		heart_halves.append(half)
+
+
+func draw_half(half: Control, shape: PackedVector2Array, highlight: bool) -> void:
+	var outline := shape.duplicate()
+	outline.append(shape[0])
+	UI.smooth_polygon(half, shape, HEART, 1.5)
+	half.draw_polyline(outline, HEART_DARK, 5, true)
+	if highlight:
+		half.draw_set_transform(Vector2(-30, -30), -0.6, Vector2(14, 8))
+		half.draw_circle(Vector2.ZERO, 1.0, Color(1, 1, 1, 0.75))
 
 
 # Убирает точки, стоящие почти вплотную к предыдущей: на таких заливка не может

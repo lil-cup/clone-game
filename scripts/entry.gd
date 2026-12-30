@@ -27,14 +27,24 @@ var copy: VBoxContainer
 var accept_button: Button
 
 
+# При повторном входе ждём уже готовое меню, при первом — окно согласия.
+static func signal_first_frame() -> void:
+	var backdrop := JavaScriptBridge.get_interface("gameBackdrop")
+	if backdrop != null and backdrop.firstFrame != null:
+		RenderingServer.frame_post_draw.connect(func(): backdrop.firstFrame(), CONNECT_ONE_SHOT)
+
+
 func _ready() -> void:
 	# Общий корень живёт и при немедленном переходе в меню с сохранённым согласием.
 	if FieldWarmup.materials.is_empty():
 		get_tree().root.add_child.call_deferred(FieldWarmup.new())
 	if Progress.read(CONSENT_KEY) == CONSENT_VERSION:
+		if OS.has_feature("web"):
+			get_tree().scene_changed.connect(signal_first_frame, CONNECT_ONE_SHOT)
 		open_menu.call_deferred()
 		return
 	if OS.has_feature("web"):
+		signal_first_frame()
 		# Нажатие «Принять» уже разблокирует звук в браузере.
 		var audio := JavaScriptBridge.get_interface("pandaAudio")
 		if audio != null and audio.useConsentGesture != null:

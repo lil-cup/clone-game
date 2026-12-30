@@ -63,11 +63,11 @@ func run() -> void:
 	for n in range(1, 201):
 		var board := maps.open_playable(n)
 		assert(board != null, str(n))
-		if n != 120:
-			assert(board.wall_section == 0)
-			if not board.walls.is_empty():
-				walls += 1
-	assert(walls == 15)
+		# После замены уровней 121–140 крупные секции применяются ещё на трёх картах.
+		assert(board.wall_section == (2 if n in [120, 124, 127, 138] else 0), str(n))
+		if not board.walls.is_empty():
+			walls += 1
+	assert(walls == 14)
 	for slot in 4:
 		Progress.test_config = ConfigFile.new()
 		Progress.write("campaign_layout_119", slot)

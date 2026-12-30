@@ -122,7 +122,7 @@ async function testStart() {
 async function testCache() {
 	const scope = 'https://example.org/game/';
 	const stores = new Map(), downloads = [];
-	let broken = false, active = 0;
+	let broken = false, active = 0, fetching = 0, peak = 0;
 	const caches = {
 		keys: async()=>Array.from(stores.keys()),
 		delete: async name=>stores.delete(name),
@@ -142,6 +142,9 @@ async function testCache() {
 		const fetch = async (url,options)=>{
 			const name = new URL(url).pathname.split('/').pop();
 			downloads.push(name);
+			peak = Math.max(peak, ++fetching);
+			await tick();
+			fetching--;
 			const bytes = read(name);
 			assert.equal(options.integrity,'sha256-'+crypto.createHash('sha256').update(bytes).digest('base64'));
 			if(broken && name==='index.html') throw Error('offline');
@@ -166,13 +169,25 @@ async function testCache() {
 		}
 		const migration=launch(worker);
 		await migration('install');
-		assert.deepEqual(downloads,changed);
+		assert.deepEqual([...downloads].sort(),changed.sort());
 		console.log('PASS migration, downloaded',downloads);
 		stores.clear();downloads.length=0;active=0;
 	}
+	// Обрыв при первой установке не оставляет частично заполненного кеша.
+	const cold = launch(worker);
+	broken = true;
+	await assert.rejects(cold('install'));
+	assert.equal(fetching, 0);
+	assert.equal(stores.size, 0);
+	assert.equal(active, 0);
+	broken = false;
+	downloads.length = 0;
+	peak = 0;
 	const old = launch(worker);
 	await old('install');
 	assert.equal(downloads.length,15);
+	assert.equal(new Set(downloads).size,15);
+	assert.equal(peak,3);
 	await old('activate');
 	const newWorker = launch(worker.replace(id,next));
 	// Отсутствующий файл должен быть получен из сети.

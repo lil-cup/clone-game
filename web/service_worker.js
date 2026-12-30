@@ -29,19 +29,32 @@ async function installBuild() {
 	const previous = await previousBuild();
 	const cache = await caches.open(cacheName);
 	const clients = await self.clients.matchAll({includeUncontrolled:true, type:'window'});
-	let done = 0;
-	try {
-		for (const [url, integrity] of files) {
-			const target = url + '?v=' + BUILD_ID;
-			const response = await reuse(previous, url, integrity) ||
-				await fetch(target, {cache:'no-store', integrity});
-			if (!response.ok) throw new Error('Недоступен ресурс ' + url);
-			await cache.put(target, response);
-			done++;
-			for (const client of clients) {
-				if (client.url.startsWith(root.href)) client.postMessage({installing:BUILD_ID, done, total:files.size});
+	// Не ждём отдельного сетевого ответа для каждого из 15 файлов по очереди.
+	// Если одна загрузка сорвалась, дожидаемся остальных записей до удаления кеша.
+	const pending = files.entries();
+	let done = 0, failure;
+	async function download() {
+		for (const [url, integrity] of pending) {
+			if (failure) return;
+			try {
+				const target = url + '?v=' + BUILD_ID;
+				const response = await reuse(previous, url, integrity) ||
+					await fetch(target, {cache:'no-store', integrity});
+				if (!response.ok) throw new Error('Недоступен ресурс ' + url);
+				await cache.put(target, response);
+				done++;
+				for (const client of clients) {
+					if (client.url.startsWith(root.href)) client.postMessage({installing:BUILD_ID, done, total:files.size});
+				}
+			} catch (error) {
+				failure = error;
+				return;
 			}
 		}
+	}
+	try {
+		await Promise.all([download(), download(), download()]);
+		if (failure) throw failure;
 		await cache.put(manifestURL, new Response(JSON.stringify(Object.fromEntries(files))));
 	} catch (error) {
 		await caches.delete(cacheName);

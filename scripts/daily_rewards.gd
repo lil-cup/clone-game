@@ -41,7 +41,9 @@ func _ready() -> void:
 	frame.clip_children = CLIP_CHILDREN_ONLY
 	card.add_child(frame)
 	var artwork := TextureRect.new()
-	artwork.texture = preload("res://assets/daily_rewards_banner.webp")
+	var banner := UI.read_webp("res://assets/daily_rewards_banner.webp")
+	if banner:
+		artwork.texture = ImageTexture.create_from_image(banner)
 	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	artwork.mouse_filter = MOUSE_FILTER_IGNORE

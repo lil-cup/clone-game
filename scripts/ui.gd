@@ -28,6 +28,15 @@ static func number_font() -> Font:
 	return preload("res://fonts/nunito_numbers.tres")
 
 
+# Готовые WebP в режиме Keep лежат в пакете по исходным путям.
+static func read_webp(path: String) -> Image:
+	var pixels := Image.new()
+	if pixels.load_webp_from_buffer(FileAccess.get_file_as_bytes(path)) != OK:
+		push_error("Не удалось открыть иллюстрацию %s" % path)
+		return null
+	return pixels
+
+
 # Глянцевое сердце в стиле монетки: тёмная подошва снизу, обводка, светлая фаска, блик.
 # Заливка многоугольника в Godot без сглаживания, поэтому каждый слой обводим тонкой
 # сглаженной линией своего же цвета — иначе на маленьком сердце края идут ступеньками.

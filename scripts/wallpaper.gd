@@ -54,16 +54,9 @@ func update_web_edge_colors() -> void:
 		return
 	var top: Color = THEMES[theme_id - 1].top
 	var bottom := top
-	if illustration != null:
-		# get_image() читает текстуру обратно с GPU. Цвета краёв у файла неизменны.
-		if not edge_colors.has(illustration_path):
-			var pixels := illustration.get_image()
-			if pixels != null and not pixels.is_empty() and not pixels.is_compressed():
-				var x := pixels.get_width() / 2
-				edge_colors[illustration_path] = [pixels.get_pixel(x, 0), pixels.get_pixel(x, pixels.get_height() - 1)]
-		if edge_colors.has(illustration_path):
-			top = edge_colors[illustration_path][0]
-			bottom = edge_colors[illustration_path][1]
+	if edge_colors.has(illustration_path):
+		top = edge_colors[illustration_path][0]
+		bottom = edge_colors[illustration_path][1]
 	elif theme_id == CLASSIC:
 		top = Color("1079da")
 		bottom = Color("0d73d9")
@@ -93,12 +86,23 @@ func update_illustration() -> void:
 	var suffix := "-wide" if not portrait_only and size.x > size.y else ""
 	var path := "res://assets/wallpapers/%s%s.webp" % [THEMES[theme_id - 1].image, suffix]
 	if path != illustration_path:
-		illustration = last_texture if path == last_path else load(path)
+		illustration = last_texture if path == last_path else load_wallpaper(path)
 		if not portrait_only and illustration != null:
 			last_texture = illustration
 			last_path = path
 		illustration_path = path
 	queue_redraw()
+
+
+# В пакет входит исходный WebP. Читаем цвета до отправки текстуры на видеокарту.
+func load_wallpaper(path: String) -> Texture2D:
+	var pixels := UI.read_webp(path)
+	if pixels == null or pixels.is_empty():
+		return null
+	if OS.has_feature("web") and not portrait_only:
+		var x := pixels.get_width() / 2
+		edge_colors[path] = [pixels.get_pixel(x, 0), pixels.get_pixel(x, pixels.get_height() - 1)]
+	return ImageTexture.create_from_image(pixels)
 
 
 func _draw() -> void:

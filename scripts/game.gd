@@ -598,8 +598,8 @@ func shoot(s: Shooter, lane: Vector2i) -> bool:
 
 	if blocks_remaining == 0:
 		board_cleared = true
-		# false: таймер стоит, пока игра на паузе.
-		get_tree().create_timer(0.8, false).timeout.connect(show_result.bind(true))
+		# Дожидаемся последнего попадания и рассыпания блока. На паузе время стоит.
+		get_tree().create_timer(BULLET_TIME + FRAGMENT_TIME, false).timeout.connect(show_result.bind(true))
 
 	if s.ammo > 0 or s.linked.any(func(member): return member.ammo > 0):
 		return false
