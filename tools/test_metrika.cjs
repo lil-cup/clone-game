@@ -6,8 +6,8 @@ const read = file => fs.readFileSync(__dirname + '/../' + file, 'utf8');
 const id = 116429582;
 const tag = 'https://mc.yandex.ru/metrika/tag.js?id=' + id;
 function extract(html) {
-	const start = html.indexOf('window.pandaMetrika =');
-	assert.ok(start !== -1, 'Нет отложенного подключения Метрики');
+	const start = html.indexOf('const installedDisplay =');
+	assert.ok(start !== -1 && html.indexOf('window.pandaMetrika =') > start, 'Нет определения режима или подключения Метрики');
 	assert.ok(!html.includes('/watch/' + id), 'Нельзя обходить согласие через noscript');
 	assert.match(html, /ym-hide-content/);
 	assert.match(html, /ym-disable-keys/);
@@ -17,7 +17,7 @@ const code = extract(read('web/shell.html'));
 assert.equal(code, extract(read('web/shell_template.html')));
 if (!process.argv.includes('--source')) assert.equal(code, extract(read('../clone-game-web/index.html')));
 
-function visit({origin='https://pandaball.space', pwa=false, ios=false,
+function visit({origin='https://pandaball.space', pwa=false, ios=false, standalone=ios, fullscreen=false,
 	online=true, cookies='', blocked=false, fail=false, android=false, storage=new Map(), privateMode=false}={}) {
 	const scripts = [], listeners = {};
 	const document = {
@@ -26,8 +26,12 @@ function visit({origin='https://pandaball.space', pwa=false, ios=false,
 		set cookie(value){if (blocked) throw Error('cookies'); cookies = value;},
 		get cookie(){if (blocked) throw Error('cookies'); return cookies;}
 	};
-	const navigator = {standalone:ios,onLine:online, userAgent:ios ? 'iPhone' : android ? 'Android' : 'Macintosh'};
+	const navigator = {standalone,onLine:online, userAgent:ios ? 'iPhone' : android ? 'Android' : 'Macintosh'};
+	const display = pwa ? 'standalone' : fullscreen ? 'fullscreen' : 'browser';
 	const window = {
+		matchMedia(query) {
+			return {matches:query.split(',').some(mode => mode.trim() === '(display-mode: ' + display + ')')};
+		},
 		addEventListener(key,fn,opts){
 			listeners[key] = (...args) => {if (opts?.once) delete listeners[key]; fn(...args);};
 		},
@@ -37,7 +41,7 @@ function visit({origin='https://pandaball.space', pwa=false, ios=false,
 		}
 	};
 	const location = new URL(origin + '/');
-	vm.runInNewContext(code, {window,document,location,navigator,installedDisplay:{matches:pwa}});
+	vm.runInNewContext(code, {window,document,location,navigator});
 	assert.equal(scripts.length,0);
 	assert.equal(window.ym,undefined);
 	assert.equal(Object.keys(listeners).length,0);
@@ -114,6 +118,18 @@ assert.deepEqual(actions(local),[]);
 assert.equal(local.listeners.appinstalled,undefined);
 assert.deepEqual(goals(web),['game_open']);
 assert.equal(web.listeners.appinstalled,undefined);
+// Полноэкранная вкладка остаётся браузером и не тратит первый запуск PWA.
+for (const options of [{}, {android:true}, {ios:true,standalone:false}]) {
+	const storage = new Map();
+	const tab = visit({...options,fullscreen:true,storage});
+	tab.accepted();
+	tab.scripts[0].onload();
+	assert.equal(actions(tab)[0][2].params['Режим запуска'],'Браузер');
+	assert.deepEqual(actions(tab)[1][3],{'Режим запуска':'Браузер'});
+	assert.deepEqual(goals(tab),['game_open']);
+	assert.equal(storage.size,0);
+	assert.equal(typeof tab.listeners.appinstalled,options.android ? 'function' : 'undefined');
+}
 const installer = visit({android:true});
 installer.accepted();
 assert.deepEqual(goals(installer),['game_open']);
