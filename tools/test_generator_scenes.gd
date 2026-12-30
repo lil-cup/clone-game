@@ -4,7 +4,7 @@ const Maps = preload("res://scripts/campaign_maps.gd")
 const PathQueues = preload("res://tools/path_queues.gd")
 const Access = preload("res://tools/block_access.gd")
 const Lessons = preload("res://scripts/lesson_targets.gd")
-const IDS = [70,72,77,79,87,93,97]
+const IDS = [70,72,77,79,87,93,97,126,135]
 var frames := 0
 var scenes := 0
 var practice := 0
@@ -112,7 +112,7 @@ func run() -> void:
 			if n==70: await lesson(game,variant)
 			else: await check_completion(game,n,variant)
 		print("SCENE ",n," slots=4")
-	assert(scenes==28 and practice==4)
+	assert(scenes==IDS.size()*4 and practice==4)
 	print("PASS scenes=",scenes," practice=",practice," frames=",frames)
 	var music := preload("res://scripts/soundtrack.gd")
 	music.player.stop()

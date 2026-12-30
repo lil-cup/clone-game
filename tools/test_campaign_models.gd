@@ -87,6 +87,6 @@ func run() -> void:
 				assert(view.path.is_empty() and previous < 0)
 		grid.queue_free()
 		await process_frame
-	assert(walls == 16 and eggs == 11 and snakes == 10)
+	assert(walls == 14 and eggs == 11 and snakes == 10)
 	print("PASS campaign models ", walls, " walls, ", eggs, " trays, ", snakes, " snake levels")
 	quit()

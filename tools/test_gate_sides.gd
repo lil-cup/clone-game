@@ -3,7 +3,7 @@ extends "res://tools/measure_scene.gd"
 const Maps=preload("res://scripts/campaign_maps.gd")
 const Need=preload("res://tools/path_queues.gd")
 const Verify=preload("res://tools/campaign_queues.gd")
-const STAGES=[55,58,64,68,75,80,84,92,96]
+const STAGES=[55,58,64,68,75,80,84,92,96,121,125,130,133,136]
 const VIEWPORTS=[Vector2i(320,568),Vector2i(1280,720),Vector2i(405,820)]
 var lessons:=0
 var scene_count:=0
@@ -110,11 +110,11 @@ func run()->void:
    if not await probe(n,i):
     quit(1)
     return
- assert(lessons==4 and scene_count==36)
+ assert(lessons==4 and scene_count==STAGES.size()*4)
  root.get_node("Soundtrack").stop()
  unload_current_scene()
  for f in 12:
   OS.delay_msec(15)
   await process_frame
- print("PASS 36 расстановок, 4 урока, 200 карт и 791 вариант")
+ print("PASS расстановок с воротами ",scene_count,", 4 урока, 200 карт и 791 вариант")
  quit()

@@ -1,7 +1,7 @@
 extends "res://tools/campaign_batch.gd"
 
 # --fixed-fps 60. Флаг -- plan добавляет покадровую проверку трёх темпов.
-const PIPE_LEVELS := [102, 107, 111, 118, 126, 130, 146, 156, 162, 167, 173, 180, 186, 192]
+const PIPE_LEVELS := [102, 107, 111, 118, 146, 156, 162, 167, 173, 180, 186, 192]
 const Access = preload("res://tools/block_access.gd")
 const PathQueues = preload("res://tools/path_queues.gd")
 
