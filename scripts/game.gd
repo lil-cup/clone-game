@@ -170,9 +170,7 @@ func _ready() -> void:
 	if mobile_web:
 		fit_3d_resolution()
 		get_window().size_changed.connect(fit_3d_resolution)
-	elif not OS.has_feature("mobile"):
-		# На ПК сглаживаем контуры сильнее, сохраняя разрешение и геометрию модели.
-		get_viewport().msaa_3d = Viewport.MSAA_4X
+	configure_antialiasing(get_viewport())
 	slots.resize(Level.SLOTS)
 	grid.build_level(level, FIELD, conveyor.gap)
 	if not level.sources.is_empty():
@@ -325,6 +323,12 @@ func _process(delta: float) -> void:
 func steady_delta(delta: float) -> float:
 	frame_time = lerpf(frame_time, minf(delta, 0.1), 0.25)
 	return frame_time
+
+
+# Пробный кадр и игра должны использовать одно и то же сглаживание.
+func configure_antialiasing(viewport: Viewport) -> void:
+	if not mobile_web and not OS.has_feature("mobile"):
+		viewport.msaa_3d = Viewport.MSAA_4X
 
 
 # Ограничиваем число пикселей на экранах с высокой плотностью.

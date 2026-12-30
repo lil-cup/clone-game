@@ -1,5 +1,7 @@
 extends Control
 
+const FieldWarmup := preload("res://scripts/field_warmup.gd")
+
 # Меню создаём только после согласия. Возврат из игры открывает меню напрямую.
 const MENU := preload("res://scenes/menu.tscn")
 const Wallpaper := preload("res://scripts/wallpaper.gd")
@@ -26,6 +28,9 @@ var accept_button: Button
 
 
 func _ready() -> void:
+	# Общий корень живёт и при немедленном переходе в меню с сохранённым согласием.
+	if FieldWarmup.materials.is_empty():
+		get_tree().root.add_child.call_deferred(FieldWarmup.new())
 	if Progress.read(CONSENT_KEY) == CONSENT_VERSION:
 		open_menu.call_deferred()
 		return
