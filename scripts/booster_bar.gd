@@ -22,6 +22,8 @@ const KINDS := [
 ]
 
 var game: Game
+# Подсказка исчезает до выбора панды. Сохраняем источник до списания.
+var guided_pick := false
 var buttons := {}  # id -> {button, badge, label}
 var active_tween: Tween
 var speed_button: Button
@@ -235,13 +237,14 @@ func use(id: String) -> void:
 	if Progress.boosters(id) <= 0:
 		offer(id)
 		return
+	var guided := game.tutorial != null and game.tutorial.step == Tutorial.Step.BOOST and game.tutorial.booster == id
 	match id:
 		"slot":
-			spend(id)
 			game.add_belt_slot()
+			spend(id, guided)
 		"shuffle":
 			if game.shuffle_columns():
-				spend(id)
+				spend(id, guided)
 			else:
 				shake(b)
 		"pick":
@@ -249,6 +252,7 @@ func use(id: String) -> void:
 			if game.picking:
 				game.stop_picking()
 			else:
+				guided_pick = guided
 				game.start_picking()
 
 
@@ -285,9 +289,11 @@ func bump(badge: Control) -> void:
 	t.tween_property(badge, "scale", Vector2.ONE, 0.2)
 
 
-func spend(id: String) -> void:
+func spend(id: String, guided: bool) -> void:
 	Progress.use_booster(id)
 	refresh()
+	if not guided:
+		Metrika.booster(id, game.level.index + 1)
 
 
 # Бустер ждёт, пока игрок выберет цель: кнопка «дышит».

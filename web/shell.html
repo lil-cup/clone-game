@@ -536,6 +536,7 @@ window.pandaDiagnostics = (() => {
 		if (!panel) {
 			panel = document.createElement('dialog');
 			panel.id = 'panda-probe';
+			panel.className = 'ym-hide-content';
 			panel.lang = 'ru';
 			panel.setAttribute('aria-label','Диагностика');
 			panel.innerHTML = `<style>
@@ -550,7 +551,7 @@ window.pandaDiagnostics = (() => {
 			#panda-probe textarea{box-sizing:border-box;width:100%;margin-top:10px;padding:10px;border:0;border-radius:10px;background:#173774;color:white;font-size:16px;user-select:text;-webkit-user-select:text}
 			</style><strong>Диагностика</strong><div data-version></div><p>Начни запись, вернись в игру и повтори проблему. Затем открой это окно и скопируй отчёт. До 30 минут, только в этой вкладке.</p>
 			<output></output><button data-start></button><button data-mark>Отметить событие</button>
-			<button data-copy>Скопировать отчёт</button><button data-view>Показать текст отчёта</button><div role="status"></div><textarea hidden readonly rows="3" aria-label="Отчёт"></textarea>
+			<button data-copy>Скопировать отчёт</button><button data-view>Показать текст отчёта</button><div role="status"></div><textarea class="ym-disable-keys" hidden readonly rows="3" aria-label="Отчёт"></textarea>
 			<button data-repair>Восстановить звук</button><button data-close>Назад</button>`;
 			document.body.appendChild(panel);
 			const el = key => panel.querySelector(key), note = el('[role=status]'), box = el('textarea');
@@ -738,6 +739,109 @@ window.gameUpdates = (() => {
 })();
 
 const installedDisplay = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
+
+window.pandaMetrika = (() => {
+	const counter = 116429582;
+	const src = 'https://mc.yandex.ru/metrika/tag.js?id=' + counter;
+	const pwa = Boolean(navigator.standalone || installedDisplay.matches);
+	const android = /Android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android';
+	let started = false;
+
+	function launchParams() {
+		// Общая отметка посещения, без идентификатора игрока и данных профиля.
+		const marker = '__Host-panda-web=1';
+		if (pwa) {
+			let seen = 'Недоступна';
+			try {
+				seen = document.cookie.split(';').some(c => c.trim() === marker) ? 'Есть' : 'Нет';
+			} catch {}
+			return {'Режим запуска': 'PWA', 'Метка браузера': seen};
+		}
+		try {
+			document.cookie = marker + '; Path=/; Max-Age=2592000; Secure; SameSite=Lax';
+		} catch {}
+		return {'Режим запуска': 'Браузер'};
+	}
+
+	// Все имена целей заданы здесь. У рублёвых кнопок есть только события интереса.
+	function send(method, ...args) {
+		if (!started) return;
+		try { window.ym(counter, method, ...args); }
+		catch { /* Ошибка счётчика не влияет на игру и выдачу наград. */ }
+	}
+
+	function levelComplete(number, layout, first) {
+		const kind = first ? 'Первое' : 'Повторное';
+		send('reachGoal', 'level_complete', {'Уровень': {[number]: {[kind]: 'Расстановка ' + layout}}});
+	}
+
+	function boosterUsed(id, number) {
+		if (!['slot', 'pick', 'shuffle'].includes(id)) return;
+		send('reachGoal', 'booster_' + id, {'Уровень': number});
+	}
+
+	function shopClick(item, source, result) {
+		send('params', {'Магазин': {[item]: {[source]: result}}});
+	}
+
+	function boughtLives(count, source) {
+		if (![1, 5, 10].includes(count)) return;
+		send('reachGoal', 'purchase_lives_' + count, {'Источник покупки': source});
+	}
+
+	// Отмечаем первый запуск только после загрузки библиотеки. Без доступа
+	// к хранилищу пропускаем эту цель, иначе каждый вход выглядел бы первым.
+	function firstPwaOpen() {
+		if (!pwa || (!isIOS && !android)) return;
+		const goal = isIOS ? 'pwa_first_ios' : 'pwa_first_android';
+		const key = 'panda.metrika.' + goal;
+		try {
+			if (window.localStorage.getItem(key)) return;
+			window.localStorage.setItem(key, '1');
+			send('reachGoal', goal);
+		} catch { /* Сохранение игры и прочие события работают независимо. */ }
+	}
+
+	function load() {
+		try {
+			if (Array.from(document.scripts).some(script => script.src === src)) return;
+			const script = document.createElement('script');
+			script.async = true;
+			script.src = src;
+			script.onload = firstPwaOpen;
+			document.head.appendChild(script);
+		} catch {
+			// Блокировка внешнего скрипта не должна мешать входу в игру.
+		}
+	}
+
+	// Только стартовая сцена после принятия текущей редакции условий.
+	function start() {
+		if (started || location.origin !== 'https://pandaball.space') return;
+		started = true;
+		try {
+			if (!window.ym) {
+				window.ym = function() { (window.ym.a = window.ym.a || []).push(arguments); };
+				window.ym.l = Date.now();
+			}
+			window.ym(counter, 'init', {
+				ssr: true, webvisor: true, clickmap: true, ecommerce: 'dataLayer',
+				referrer: document.referrer, url: location.href,
+				accurateTrackBounce: true, trackLinks: true, params: launchParams(),
+			});
+			send('reachGoal', 'game_open', {'Режим запуска': pwa ? 'PWA' : 'Браузер'});
+			if (android && !pwa) {
+				window.addEventListener('appinstalled', () => send('reachGoal', 'pwa_install_android'), {once:true});
+			}
+			if (navigator.onLine === false) window.addEventListener('online', load, {once:true});
+			else load();
+		} catch {
+			// Расширение браузера может заменить или отключить счётчик.
+		}
+	}
+	return {start, levelComplete, boosterUsed, shopClick, boughtLives};
+})();
+
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 	(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const root = document.documentElement;

@@ -87,6 +87,7 @@ var color_order := COLORS.keys()
 var settings: Dictionary
 var column_count := COLUMNS
 var campaign_layouts: Array = []
+var attempt_layout := 1  # Номер расстановки на доске, начиная с единицы.
 
 
 func lesson_id() -> String:
@@ -101,6 +102,7 @@ func attempt_columns() -> Array[Array]:
 	assert(not campaign_layouts.is_empty(), "Сначала подготовь раскладки кампании")
 	var rotate := campaign_layouts.size() == 1
 	var turn := Progress.take_layout_variant(index, column_count if rotate else campaign_layouts.size())
+	attempt_layout = 1 if rotate else turn + 1
 	var queue: Array[Array] = []
 	queue.assign(campaign_layouts[0 if rotate else turn].columns.duplicate(true))
 	if rotate:

@@ -114,7 +114,7 @@ func build_feed() -> void:
 	for i in COINS.size():
 		var pack: Array = COINS[i]
 		var item := product(packs, "coins", i, number(pack[0]))
-		item.add_child(rubles(pack[1], "Coins%d" % pack[0]))
+		item.add_child(rubles(pack[1], "Coins%d" % pack[0], number(pack[0]) + " монет"))
 	var hearts := grid("Жизни")
 	var i := 0
 	for count in Progress.LIFE_PACKS:
@@ -193,10 +193,18 @@ func product(parent: GridContainer, icon: String, tier: int, title: String) -> V
 	return item
 
 
-# Цены в рублях пока только для просмотра. У кнопки есть состояние нажатия
-# без обработчика платежа, звука, вибрации и выдачи товара.
-func rubles(value: int, id: String) -> Button:
+func shop_source() -> String:
+	return "Уровень" if return_to_game.is_valid() else "Меню"
+
+
+# До подключения платежей нажатие сообщает только об интересе к товару.
+func ruble_click(item: String) -> void:
+	Metrika.shop(item, shop_source(), "Оплата недоступна")
+
+
+func rubles(value: int, id: String, title: String) -> Button:
 	var button := UI.popup_button(number(value) + " ₽", UI.ACCEPT, Callable(), Vector2(0, 76), 32, 16, false)
+	button.pressed.connect(ruble_click.bind(title + " · " + button.text))
 	Finish.typeface(button, Color("093739"))
 	button.name = id
 	button.mouse_filter = MOUSE_FILTER_PASS
@@ -246,7 +254,7 @@ func add_pass() -> void:
 	Finish.typeface(title, Color("83340d"), 8)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(title)
-	var price := rubles(499, "PandaPass")
+	var price := rubles(499, "PandaPass", title.text)
 	price.custom_minimum_size.x = 174
 	top.add_child(price)
 	var benefits := HBoxContainer.new()
@@ -289,7 +297,7 @@ func add_bundle(offer: Dictionary) -> void:
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	Finish.typeface(title)
 	row.add_child(title)
-	var price := rubles(offer.rub, "Bundle%d" % offer.coins)
+	var price := rubles(offer.rub, "Bundle%d" % offer.coins, offer.title)
 	price.custom_minimum_size.x = 205
 	row.add_child(price)
 
@@ -334,10 +342,18 @@ func update_balance() -> void:
 
 
 func purchase(count: int) -> void:
-	if cooldown or is_queued_for_deletion():
+	if is_queued_for_deletion() or not Progress.LIFE_PACKS.has(count):
+		return
+	var title := "%d %s" % [count, "жизнь" if count == 1 else "жизней"]
+	var item := title + " · " + number(Progress.LIFE_PACKS[count]) + " монет"
+	if cooldown:
+		Metrika.shop(item, shop_source(), "Повторное нажатие")
 		return
 	cooldown = true
-	if Progress.buy_lives(count):
+	var bought := Progress.buy_lives(count)
+	Metrika.shop(item, shop_source(), "Куплено" if bought else "Не хватает монет")
+	if bought:
+		Metrika.lives(count, shop_source())
 		update_balance()
 		feedback("+%d %s" % [count, "жизнь" if count == 1 else "жизней"])
 	else:
@@ -365,12 +381,13 @@ func _draw() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		close_shop()
+		close_shop("Назад")
 
 
-func close_shop() -> void:
+func close_shop(method := "Крестик") -> void:
 	if is_queued_for_deletion():
 		return
+	Metrika.shop("Закрыть", shop_source(), method)
 	if return_to_game.is_valid():
 		hide()
 		queue_free()

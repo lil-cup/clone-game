@@ -133,4 +133,7 @@ func accept_terms() -> void:
 
 
 func open_menu() -> void:
+	# Повторное открытие меню из раунда сюда не попадает.
+	if OS.has_feature("web") and Progress.test_config == null and Progress.read(CONSENT_KEY) == CONSENT_VERSION:
+		get_tree().scene_changed.connect(Metrika.start, CONNECT_ONE_SHOT)
 	get_tree().change_scene_to_packed(MENU)

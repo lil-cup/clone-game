@@ -187,7 +187,8 @@ func run() -> void:
 	for id in rubles:
 		var b := button(id)
 		assert(b.text.ends_with(" ₽") and int(b.text.replace(" ","").trim_suffix(" ₽")) == rubles[id])
-		assert(b.pressed.get_connections().is_empty())
+		var hooks := b.pressed.get_connections()
+		assert(hooks.size() == 1 and hooks[0].callable.get_method() == &"ruble_click")
 		await tap(b)
 		assert(saved == Progress.test_config.encode_to_text() and current_scene == shop)
 	print("PASS 10 рублёвых макетов, цены, состав, порядок и прокрутка на четырёх размерах")

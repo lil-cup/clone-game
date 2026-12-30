@@ -1193,6 +1193,7 @@ func offer_life(title := "Ещё жизнь", after := Callable()) -> void:
 func buy_life(after: Callable) -> void:
 	if not settings_panel.visible or not Progress.buy_life():
 		return
+	Metrika.lives(1, "Быстрая покупка")
 	# Монеты списываем и в счётчике (он может отставать от сохранения, пока «капают» новые).
 	coins_shown -= Progress.LIFE_PRICE
 	coins_label.text = str(maxi(0, coins_shown))

@@ -1458,6 +1458,7 @@ func show_result(won: bool, reason := "Не получилось") -> void:
 		add_button("В меню", go_to_menu, UI.GREEN, Icon.HOME)
 		return
 	var awarded := Progress.complete(level_index)
+	Metrika.completed(level_index + 1, level.attempt_layout, awarded)
 	win_sound.play()
 	UI.vibrate(120)
 	var all_done := level_index + 1 >= Level.count()
@@ -1674,7 +1675,7 @@ func pick_any(s: Shooter) -> void:
 		flash(belt_badge)
 		return
 	stop_picking()
-	booster_bar.spend("pick")
+	booster_bar.spend("pick", booster_bar.guided_pick)
 	launch_group(group)
 
 
