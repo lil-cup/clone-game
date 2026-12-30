@@ -51,6 +51,8 @@ GODOT="/Applications/Godot.app/Contents/MacOS/Godot"
 
 ## Веб-сборка
 
+Адрес игры — [pandaball.space](https://pandaball.space/). После публикации сравни [версию на сайте](https://pandaball.space/version.json) с локальным файлом `clone-game-web/version.json`.
+
 Сборку выполняй по отдельной просьбе. [Скрипт экспорта](../tools/export_web.py) записывает файлы в соседний репозиторий `clone-game-web` для GitHub Pages. Он копирует обе заставки, проверяет комплект ресурсов и готовит версионный service worker. Обычный экспорт Godot перезаписывает service worker. В игровой пакет не включаются `splash.png`, `tools/` и `web/`.
 
 ```sh
